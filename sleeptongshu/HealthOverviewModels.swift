@@ -152,6 +152,9 @@ struct HealthWorkoutRecord: Codable, Identifiable, Equatable {
     var minutes: Double
     var distanceKilometers: Double?
     var energyKilocalories: Double?
+    // Optional for compatibility with snapshots created before typed workout import.
+    var activity: String? = nil
+    var sourceID: String? = nil
 }
 
 struct HealthOverviewArchive: Codable {

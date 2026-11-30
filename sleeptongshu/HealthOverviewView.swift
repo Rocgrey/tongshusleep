@@ -13,6 +13,7 @@ struct HealthOverviewView: View {
     @State private var showsAccount = false
     @State private var detail: HealthMetric?
     @State private var help: MetricHelp?
+    @State private var bodyAgeReport = BodyAgeReport(estimate: nil, factors: [], trend: [], domainScores: [:])
     @AppStorage("healthManualProfile") private var manualProfile = false
     @AppStorage("healthReferenceAge") private var ageText = ""
     @AppStorage("healthReferenceSex") private var sexRaw = HealthReferenceSex.unspecified.rawValue
@@ -22,11 +23,7 @@ struct HealthOverviewView: View {
     private var estimate: (estimate: FitnessAgeEstimate, vo2: Double, count: Int)? {
         FitnessAge.current(health.days(for: .vo2), now: .now, age: age, sex: sex)
     }
-    private var exploratoryAge: ExploratoryAgeEstimate? {
-        let metrics: [HealthMetric] = [.sleep, .steps, .restingHeart, .hrv]
-        return FitnessAge.exploratory(Dictionary(uniqueKeysWithValues: metrics.map { ($0, health.days(for: $0)) }),
-                                      actualAge: age, now: .now)
-    }
+    private var reportKey: String { "\(health.snapshot?.readAt.timeIntervalSince1970 ?? 0)|\(age ?? 0)|\(sex.rawValue)|\(Calendar.current.startOfDay(for: .now))|\(TimeZone.current.identifier)" }
     private var availableMetrics: [HealthMetric] {
         HealthMetric.allCases.filter { !health.days(for: $0).isEmpty || ($0 == .workout && !(health.snapshot?.workouts ?? []).isEmpty) }
     }
@@ -45,10 +42,9 @@ struct HealthOverviewView: View {
                 if let error = health.storageError { Text(error).font(.system(size: 12)).foregroundStyle(.red) }
                 healthConnection
                 SystemSleepImportView(showsReadButton: false)
-                if available > 0 { latestReadings }
-                Divider()
                 ageOverview
                 Divider()
+                if available > 0 { latestReadings }
                 metricGrid
                 if FitnessAge.change(health.days(for: .vo2), now: .now) != nil {
                     Divider()
@@ -71,6 +67,17 @@ struct HealthOverviewView: View {
             .sheet(item: $detail) { metric in HealthMetricDetailView(metric: metric) }
             .refreshable { await health.refresh(in: context) }
             .task { await health.refreshIfNeeded(in: context) }
+            .task(id: reportKey) {
+                let days = Dictionary(uniqueKeysWithValues: HealthMetric.allCases.map { ($0, health.days(for: $0)) })
+                let actualAge = age, referenceSex = sex
+                let workouts = health.snapshot?.truncatedMetrics.contains(.workout) == true ? [] : health.snapshot?.workouts ?? []
+                let sleep = health.snapshot?.sleepRecords ?? []
+                let result = await Task.detached(priority: .userInitiated) {
+                    BodyAgeAnalysis.report(days, actualAge: actualAge, sex: referenceSex, workouts: workouts, sleep: sleep, now: .now)
+                }.value
+                guard !Task.isCancelled else { return }
+                bodyAgeReport = result
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await health.refreshIfNeeded(in: context) } }
             }
@@ -173,73 +180,17 @@ struct HealthOverviewView: View {
     }
 
     private var ageOverview: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-ui-testing-health") {
-                Text("界面测试示例 · 非真实身体年龄").font(.caption).foregroundStyle(SleepPalette.muted)
-            }
-            #endif
-            HStack {
-                Label("身体年龄参考", systemImage: "figure.mind.and.body").font(.system(size: 16, weight: .semibold))
-                Spacer()
-                Button { showAgeHelp() } label: { Image(systemName: "info.circle").frame(width: 36, height: 36) }
-                    .accessibilityLabel("身体年龄参考怎么算").accessibilityIdentifier("fitnessAgeHelp")
-            }
-            HStack(spacing: 22) {
-                HealthAgeDial(completed: exploratoryAge?.signals.count ?? 0, total: 4)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(exploratoryAge.map { "约\($0.age)" } ?? "等待了解你")
-                        .font(.system(size: exploratoryAge == nil ? 26 : 40, weight: .semibold, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(GroveColor.lavender.tint).accessibilityIdentifier("fitnessAgeValue")
-                    Text(exploratoryAge == nil ? "从已有记录开始" : "岁 · 探索性参考值").font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
-                    Text(age.map { "实际年龄 \($0) 岁" } ?? "实际年龄未读取到").font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
-                }
-                Spacer(minLength: 0)
-            }
-            Text("探索性健康年龄 · 观察自己的日常变化").font(.system(size: 12, weight: .medium))
-            Text("今天，给自己一点恢复的时间").font(.headline).foregroundStyle(GroveColor.coral.tint)
-            if let exploratoryAge {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(SleepPalette.awake)
-                    Text("实验估算，尚未经过验证。仅作日常趋势参考，不能说明身体真的变老或变年轻。")
-                        .foregroundStyle(SleepPalette.muted)
-                }.font(.system(size: 12)).lineSpacing(4)
-                Text("按 \(exploratoryAge.date.formatted(.dateTime.month().day())) 的 \(exploratoryAge.signals.count) 项数据计算：\(exploratoryAge.signals.map { "\($0.title) \($0.value.formatted(.number.precision(.fractionLength(0...1)))) \($0.unit)" }.joined(separator: " · "))。每次系统健康更新后重算。")
-                    .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
-                Text("实际年龄 \(exploratoryAge.actualAge) 岁 · 趋势调整 \(exploratoryAge.age - exploratoryAge.actualAge > 0 ? "+" : "")\(exploratoryAge.age - exploratoryAge.actualAge) 岁")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(SleepPalette.muted)
-            } else {
-                Text(age == nil ? "先在健康设置中填写实际年龄，并确保最近 7 天至少有两类完整数据（睡眠、步数、静息心率或 HRV）。" : "最近 7 天至少需要两类同一天的完整数据。普通心率不等同于静息心率。")
-                    .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: age == nil ? "circle.dashed" : "checkmark.circle.fill")
-                        .foregroundStyle(age == nil ? SleepPalette.muted : SleepPalette.teal)
-                    Text(age == nil ? "实际年龄未填写" : "实际年龄 \(age!) 岁")
-                        .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
-                }
-            }
+        VStack(alignment: .leading, spacing: SleepPalette.Layout.section) {
+            BodyAgeInsightsView(report: bodyAgeReport, actualAge: age, onHelp: showAgeHelp,
+                                onConfigure: { showsSources = true })
             if let estimate {
-                Label("研究参考心肺年龄：\(estimate.estimate.display) 岁", systemImage: "figure.run")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(SleepPalette.teal)
+                Label("独立心肺参考：\(estimate.estimate.display) 岁", systemImage: "figure.run")
+                    .font(.subheadline).foregroundStyle(SleepPalette.teal)
                 FitnessAgeScale(estimate: estimate.estimate, actualAge: age)
-                Text("近 30 天有 \(estimate.count) 天最大摄氧量记录；此研究参考只作对照，不是全身生物年龄。")
-                    .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
+                Text("近 30 天有 \(estimate.count) 天最大摄氧量记录；与上面的综合探索值分开显示。")
+                    .font(.caption).foregroundStyle(SleepPalette.muted)
             }
-            if exploratoryAge == nil {
-                Text("已有的健康记录都可以先看。年龄参考会在资料齐备后出现，不需要等到所有项目都有记录。")
-                    .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
-                ViewThatFits(in: .horizontal) {
-                    HStack { ageActions }
-                    VStack(alignment: .leading, spacing: 12) { ageActions }
-                }
-            }
-        }.groveWash(.lavender)
-    }
-    @ViewBuilder private var ageActions: some View {
-        Button { showsAccess = true } label: { Label("健康权限指引", systemImage: "heart.text.clipboard") }
-            .font(.system(size: 12)).accessibilityIdentifier("ageAccessHelp")
-        Button { showsSources = true } label: { Label("补充参考资料", systemImage: "person.crop.circle") }
-            .font(.system(size: 12)).accessibilityIdentifier("configureFitnessAge")
+        }
     }
 
     private var longTermChange: some View {
@@ -331,8 +282,8 @@ struct HealthOverviewView: View {
         }.font(.system(size: 11)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
     }
     private func showAgeHelp() {
-        help = MetricHelp(title: "身体年龄参考怎么算？", body: FitnessAge.exploratoryExplanation + "\n\n另有一项研究参考：如果系统健康提供最大摄氧量，且年龄、参考分组和最近 30 天至少 3 天记录齐全，可展示独立的心肺参考年龄。它不是本探索算法，也不是全身生物年龄。\n\n" + FitnessAge.explanation,
-                          references: [SleepReference(title: "《通过运动测试建立的心肺能力参考标准》（译名）", originalTitle: FitnessAge.referenceTitle, author: FitnessAge.referenceAuthors)])
+        help = MetricHelp(title: "身体年龄参考怎么算？", body: BodyAgeAnalysis.explanation + "\n\n独立心肺参考说明：\n" + FitnessAge.explanation,
+                          references: BodyAgeAnalysis.references)
     }
     private func signed(_ value: Double) -> String { (value > 0 ? "+" : "") + value.formatted(.number.precision(.fractionLength(1))) }
     private func format(_ value: Double, metric: HealthMetric) -> String { value.formatted(.number.precision(.fractionLength(metric == .steps ? 0 : 1))) }
@@ -349,25 +300,6 @@ extension HealthMetric {
     }
 }
 
-struct HealthAgeDial: View {
-    let completed: Int
-    var total = 4
-    var body: some View {
-        ZStack {
-            Circle().stroke(SleepPalette.line, lineWidth: 9)
-            ForEach(0..<total, id: \.self) { index in
-                Circle().trim(from: Double(index) / Double(total) + 0.025, to: Double(index + 1) / Double(total) - 0.025)
-                    .stroke(index < completed ? GroveColor.allCases[index % 5].tint : SleepPalette.line, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            VStack(spacing: 3) {
-                Text("\(completed)/\(total)").font(.system(size: 25, weight: .semibold, design: .rounded)).foregroundStyle(SleepPalette.teal)
-                Text("可用指标").font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-            }
-        }.frame(width: 108, height: 108).padding(5)
-            .accessibilityLabel("探索性参考可使用 \(completed) 项指标，共 \(total) 项")
-    }
-}
 
 struct FitnessAgeScale: View {
     let estimate: FitnessAgeEstimate?

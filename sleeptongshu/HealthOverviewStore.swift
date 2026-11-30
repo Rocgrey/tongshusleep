@@ -358,7 +358,8 @@ final class HealthOverviewStore: ObservableObject {
         let energy = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie())
         return HealthWorkoutRecord(id: workout.uuid.uuidString, title: title, start: workout.startDate, end: workout.endDate,
                                    minutes: minutes, distanceKilometers: distance.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
-                                   energyKilocalories: energy.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+                                   energyKilocalories: energy.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
+                                   activity: title, sourceID: HealthSourceIdentity.key(workout))
     }
     private func read(type: HKSampleType, start: Date, end: Date) async throws -> [HKSample] {
         try await withCheckedThrowingContinuation { continuation in
@@ -480,6 +481,10 @@ final class HealthOverviewStore: ObservableObject {
         snapshot?.workouts = [HealthWorkoutRecord(id: "fixture-run", title: "跑步", start: workoutStart,
                                                  end: workoutStart.addingTimeInterval(1800), minutes: 30,
                                                  distanceKilometers: 4, energyKilocalories: 240)]
+        snapshot?.workouts?.append(.init(id: "fixture-cycle", title: "骑行", start: workoutStart.addingTimeInterval(-86400),
+                                         end: workoutStart.addingTimeInterval(-86400 + 2400), minutes: 40, activity: "骑行"))
+        snapshot?.workouts?.append(.init(id: "fixture-strength", title: "力量训练", start: workoutStart.addingTimeInterval(-2 * 86400),
+                                         end: workoutStart.addingTimeInterval(-2 * 86400 + 1500), minutes: 25, activity: "力量训练"))
         if ProcessInfo.processInfo.arguments.contains("-ui-testing-health-loading") {
             isLoading = true
             progress = "正在读取心率（3/\(HealthMetric.allCases.count)）"

@@ -66,6 +66,7 @@ enum SleepPalette {
         return traits.userInterfaceStyle == .dark ? color.withAlphaComponent(1).lighter : color
     }) }
     static let rose = Color(uiColor: AppAppearance.adaptive(0xB63E58, 0xFFB0BE))
+    static let recovery = Color(uiColor: AppAppearance.adaptive(0x4D5EC5, 0xB8C0FF))
     static let mint = Color(red: 0.37, green: 0.73, blue: 0.67)
     static let deep = Color(red: 0.30, green: 0.37, blue: 0.77)
     static let rem = Color(red: 0.66, green: 0.57, blue: 0.88)
