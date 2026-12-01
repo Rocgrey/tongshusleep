@@ -37,12 +37,16 @@ enum AudioCountdown {
 }
 struct BreathingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var cue = BreathingCuePlayer()
     @State private var running = false
     @State private var preparing = false
     @State private var elapsed: TimeInterval = 0
     @State private var lastTick = Date.now
+    @State private var cycles = 16
+    @State private var completed = false
+    @State private var help: MetricHelp?
     @AppStorage("breathingCueEnabled") private var cues = true
     @AppStorage("breathingVoiceEnabled") private var voice = true
     private var phaseIndex: Int { let second = max(0, Int(elapsed)) % 19; return second < 4 ? 0 : second < 11 ? 1 : 2 }
@@ -51,6 +55,9 @@ struct BreathingView: View {
             let phase = BreathingCycle.phase(elapsed: elapsed)
             ScrollView { VStack(spacing: 28) {
                 GroveSectionBanner(title: "把呼吸，慢慢交给自己", subtitle: preparing ? "听完开场语，再一起吸气" : "跟随声音，也跟随自己的节奏", symbol: "wind", color: .lavender)
+                Picker("练习轮数", selection: $cycles) {
+                    Text("4 轮").tag(4); Text("8 轮").tag(8); Text("16 轮 · 约 5 分钟").tag(16)
+                }.pickerStyle(.segmented).disabled(running || preparing).accessibilityIdentifier("breathingCycles")
                 ZStack {
                     ForEach(0..<3) { index in
                         Circle().stroke(SleepPalette.teal.opacity(0.04 + Double(index) * 0.025), lineWidth: 1)
@@ -59,9 +66,14 @@ struct BreathingView: View {
                     Circle().stroke(GroveColor.coral.tint.opacity(0.25), lineWidth: 20)
                     Circle().fill(GroveColor.lavender.wash).scaleEffect(phase.expanded ? 0.95 : 0.62)
                         .animation(reduceMotion ? nil : .easeInOut(duration: phase.expanded ? 4 : 8), value: phase.expanded)
-                    VStack { Text(preparing ? "准备" : phase.title).font(.largeTitle.bold()); Text(preparing ? "放松肩膀" : "\(phase.remaining)").font(.title.monospacedDigit()) }
+                    VStack {
+                        Text(completed ? "已完成" : preparing ? "准备" : phase.title).font(.largeTitle.bold())
+                        Text(completed ? "好好休息" : preparing ? "放松肩膀" : "\(phase.remaining)").font(.title.monospacedDigit())
+                    }
                 }.frame(width: 230, height: 230).accessibilityElement(children: .combine)
-                HStack(spacing: 18) {
+                ProgressView(value: elapsed, total: Double(cycles * 19)).tint(GroveColor.lavender.tint)
+                    .accessibilityLabel("练习进度").frame(maxWidth: 300)
+                AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 18))) {
                     Label("吸气 4秒", systemImage: "arrow.up")
                     Label("屏息 7秒", systemImage: "pause")
                     Label("呼气 8秒", systemImage: "arrow.down")
@@ -69,15 +81,17 @@ struct BreathingView: View {
                 HStack {
                     Button {
                         if running || preparing { running = false; preparing = false; cue.stop() }
-                        else if elapsed == 0, voice {
-                            preparing = true
-                            cue.introduction { guard preparing else { return }; preparing = false; startClock() }
-                        } else { startClock() }
+                        else {
+                            if completed { elapsed = 0; completed = false }
+                            if elapsed == 0, voice {
+                                preparing = true
+                                cue.introduction { guard preparing else { return }; preparing = false; startClock() }
+                            } else { startClock() }
+                        }
                     } label: { Label(running || preparing ? "暂停" : "开始", systemImage: running || preparing ? "pause.fill" : "play.fill").padding(.vertical, 8) }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).foregroundStyle(SleepPalette.onAccent)
-                    Button { running = false; preparing = false; elapsed = 0; cue.stop() } label: { Label("结束", systemImage: "stop.fill").padding(.vertical, 8) }.buttonStyle(GroveButtonStyle(.secondary))
+                    Button { running = false; preparing = false; elapsed = 0; completed = false; cue.stop() } label: { Label("结束", systemImage: "stop.fill").padding(.vertical, 8) }.buttonStyle(GroveButtonStyle(.secondary))
                 }
                 Toggle("轻声语音引导", isOn: $voice).frame(maxWidth: 300)
-                if voice { Text(cue.voiceDescription).font(.caption).foregroundStyle(SleepPalette.muted).fixedSize(horizontal: false, vertical: true) }
                 Toggle("阶段提示音", isOn: $cues).frame(maxWidth: 300)
                 HStack {
                     Image(systemName: "speaker.wave.1")
@@ -86,15 +100,27 @@ struct BreathingView: View {
                         .accessibilityLabel("试听轻柔提示音").accessibilityIdentifier("previewBreathingCue")
                 }.frame(maxWidth: 350)
                 if let message = cue.message { Text(message).font(.caption).foregroundStyle(SleepPalette.rose) }
-                Text("开场语结束后开始计时，阶段语音与倒计时同步切换。听不到时请检查媒体音量和耳机连接。录音或声音陪伴期间不播放引导。").font(.caption).foregroundStyle(SleepPalette.muted)
-                Text("量力而行，不适时停止，恢复自然呼吸。").font(.caption).foregroundStyle(SleepPalette.muted)
+                HStack {
+                    Text("量力而行，不适时停止").font(.caption).foregroundStyle(SleepPalette.muted)
+                    Button {
+                        help = MetricHelp(title: "呼吸与声音引导", body: "吸气 4 秒、屏息 7 秒、呼气 8 秒。每轮 19 秒，可选 4、8 或 16 轮，结束后自动停止。量力而行，不适时随时结束并恢复自然呼吸。\n\n开场语结束后开始计时，阶段语音与屏幕同步切换。听不到时请检查媒体音量和耳机连接。录音或声音陪伴期间不播放引导。\n\n" + cue.voiceDescription)
+                    } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("呼吸与女声设置说明")
+                }
                 Spacer(minLength: 0)
                 }.padding(24).padding(.top, 30).frame(maxWidth: .infinity) }.background(SleepPalette.background)
-                .onChange(of: context.date) { _, now in if running { elapsed += max(0, now.timeIntervalSince(lastTick)) }; lastTick = now }
+                .onChange(of: context.date) { _, now in
+                    if running {
+                        elapsed = min(Double(cycles * 19), elapsed + max(0, now.timeIntervalSince(lastTick)))
+                        if elapsed >= Double(cycles * 19) { running = false; completed = true; cue.stop() }
+                    }
+                    lastTick = now
+                }
                 .onChange(of: phase.title) { _, _ in
                     if running { cue.play(phase: phaseIndex, tone: cues, voice: voice) }
                 }
         }.navigationTitle("4-7-8 呼吸").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
+            .onChange(of: cycles) { _, _ in elapsed = 0; completed = false }
             .onChange(of: cues) { _, _ in if running { cue.play(phase: phaseIndex, tone: cues, voice: voice) } }
             .onChange(of: voice) { _, _ in preparing = false; if running { cue.play(phase: phaseIndex, tone: cues, voice: voice) } else { cue.stop() } }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in running = false; preparing = false; cue.stop() }
@@ -115,6 +141,7 @@ struct BreathingView: View {
     private let owner = UUID()
     private var player: AVAudioPlayer?
     private var task: Task<Void, Never>?
+    private var rendering: Task<Void, Error>?
     private var operation = UUID()
     private var interruption: NSObjectProtocol?
     private init() {
@@ -131,11 +158,14 @@ struct BreathingView: View {
         AudioCoordinator.shared.stopPlayback = { [weak self] in self?.stop() }
         do {
             if player == nil || sound != next {
-                // Original procedural white noise: no external recording/license or large download.
+                // Original music and soundscapes render off the main actor.
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("sleepgrove-noise-\(request).wav")
                 defer { try? FileManager.default.removeItem(at: url) }
-                try await Task.detached(priority: .utility) { try Self.render(next, to: url) }.value
+                let job = Task.detached(priority: .utility) { try Self.render(next, to: url) }
+                rendering = job
+                try await job.value
                 guard operation == request, !Task.isCancelled, AudioCoordinator.shared.ownsPlayback(owner) else { return }
+                rendering = nil
                 player = try AVAudioPlayer(data: Data(contentsOf: url)); player?.numberOfLoops = -1
                 sound = next
             }
@@ -155,7 +185,7 @@ struct BreathingView: View {
             }
         } catch {
             guard operation == request else { return }
-            stop(); message = "暂时无法播放白噪音，请稍后重试。"
+            stop(); message = "暂时无法播放声音，请稍后重试。"
         }
     }
     func resume() {
@@ -166,9 +196,11 @@ struct BreathingView: View {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "SleepGrove · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
     }
     func pause() { player?.pause(); playing = false; MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0 }
-    func stop() { operation = UUID(); loading = false; task?.cancel(); task = nil; player?.stop(); playing = false; deadline = nil; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; AudioCoordinator.shared.endPlayback(owner: owner) }
+    func stop() { operation = UUID(); loading = false; rendering?.cancel(); rendering = nil; task?.cancel(); task = nil; player?.stop(); playing = false; deadline = nil; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; AudioCoordinator.shared.endPlayback(owner: owner) }
     nonisolated private static func render(_ sound: GroveNoise, to url: URL) throws {
         let rate = 22050.0, samples = sound.samples()
+        try Task.checkCancellation()
+        guard !samples.isEmpty else { throw CocoaError(.fileWriteUnknown) }
         let count = samples.count
         let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
@@ -182,14 +214,25 @@ struct WhiteNoiseView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var minutes = 30
     @State private var selection = 0
+    @State private var category: GroveNoise.Category?
+    @State private var help: MetricHelp?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 controls
-                Text("24 种声音，选一个陪伴今晚").font(.title2.bold())
-                Text("点选即可播放和切换，每次选择重新开启定时。白噪、粉噪、棕噪均在本机合成；风、雨、水声是音色意象，并非自然实录。开始手机录音时自动停止。").font(.caption).foregroundStyle(SleepPalette.muted)
+                HStack {
+                    Text("选一段，慢慢入夜").font(.title2.bold())
+                    Spacer(minLength: 0)
+                    Button {
+                        help = MetricHelp(title: "24 段原创声音", body: "18 段不同乐器音色与旋律的助眠音乐、4 段自然意象音景、2 段柔和噪声。均为原创合成音频，不是现场、歌手或真实乐器录音。\n\n点选声音即可播放。默认 30 分钟后渐弱停止，可在开始前调整。每次换曲重新开始定时。开始手机录音会自动停止声音陪伴。音量保持舒适即可，不保证改善睡眠的效果。")
+                    } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("声音与定时说明")
+                }
+                Picker("声音分类", selection: $category) {
+                    Text("全部 24").tag(Optional<GroveNoise.Category>.none)
+                    ForEach(GroveNoise.Category.allCases, id: \.self) { item in Text(item.title).tag(Optional(item)) }
+                }.pickerStyle(.segmented).accessibilityIdentifier("soundCategory")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 16) {
-                    ForEach(GroveNoise.library) { sound in
+                    ForEach(GroveNoise.library.filter { category == nil || $0.category == category }) { sound in
                         Button {
                             selection = sound.id
                             Task { await audio.start(minutes: minutes, sound: sound) }
@@ -201,7 +244,8 @@ struct WhiteNoiseView: View {
                                     Spacer(minLength: 0)
                                     Image(systemName: selection == sound.id && audio.playing ? "speaker.wave.2.fill" : "play.circle")
                                 }
-                                Text(["白噪 · 细密", "粉噪 · 柔和", "棕噪 · 低沉"][sound.family]).font(.caption).foregroundStyle(SleepPalette.muted)
+                                Text(sound.descriptor.components(separatedBy: " · ").first ?? sound.category.title)
+                                    .font(.caption).foregroundStyle(SleepPalette.muted)
                             }.foregroundStyle(SleepPalette.ink).padding(10)
                                 .background(selection == sound.id ? GroveColor.allCases[sound.id % 5].wash : SleepPalette.surface, in: RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(selection == sound.id ? GroveColor.allCases[sound.id % 5].tint : .clear, lineWidth: 2))
@@ -212,6 +256,7 @@ struct WhiteNoiseView: View {
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background(SleepPalette.background).navigationTitle("声音陪伴").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .onAppear { if audio.deadline != nil { selection = audio.sound.id } }
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
     private var controls: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -242,26 +287,21 @@ struct WhiteNoiseView: View {
 private struct NoiseArtwork: View {
     let sound: GroveNoise
     private var color: GroveColor { GroveColor.allCases[sound.id % 5] }
-    private var symbol: String {
-        ["sparkles", "sun.haze.fill", "wind", "cloud.rain.fill", "cloud.fill", "leaf.fill", "fan.fill", "cloud.drizzle.fill",
-         "waveform", "cloud.rain.fill", "water.waves", "tree.fill", "drop.fill", "cloud.moon.rain.fill", "leaf.fill", "water.waves",
-         "moon.stars.fill", "wind", "water.waves", "cloud.rain.fill", "drop.fill", "cloud.moon.fill", "waveform", "water.waves"][sound.id]
-    }
     var body: some View {
         ZStack {
             color.wash
             Canvas { context, size in
-                for row in 0..<3 {
+                for row in 0..<(sound.id % 3 + 3) {
                     var path = Path()
                     for step in 0...60 {
                         let x = size.width * Double(step) / 60
-                        let y = size.height * 0.7 + Double(row) * 11 + sin(Double(step) / 60 * .pi * Double(sound.id % 4 + 2) + Double(row)) * 7
+                        let y = size.height * 0.65 + Double(row) * 9 + sin(Double(step) / 60 * .pi * Double(sound.id % 7 + 2) + Double(row)) * Double(sound.id % 5 + 4)
                         if step == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
                     }
                     context.stroke(path, with: .color(color.tint.opacity(0.15)), lineWidth: 2)
                 }
             }
-            Image(systemName: symbol).font(.system(size: 36, weight: .light)).symbolRenderingMode(.hierarchical).foregroundStyle(color.tint).offset(y: -8)
+            Image(systemName: sound.symbol).font(.system(size: 36, weight: .light)).symbolRenderingMode(.hierarchical).foregroundStyle(color.tint).offset(y: -8)
         }.accessibilityHidden(true)
     }
 }
@@ -274,7 +314,7 @@ struct GoodnightView: View {
                 Text("今晚，先放下未完成").font(.largeTitle.bold())
                 Text(content.items.first(where: { $0.kind == "goodnight" })?.body ?? "给自己一点不必赶路的时间。放松肩膀，慢慢呼吸，让今天到这里就好。").font(.title3).lineSpacing(9)
                 NavigationLink { BreathingView() } label: { Label("一起慢慢呼吸", systemImage: "wind") }.buttonStyle(GroveButtonStyle(.primary))
-                NavigationLink { WhiteNoiseView() } label: { Label("听一会儿白噪音", systemImage: "waveform") }
+                NavigationLink { WhiteNoiseView() } label: { Label("听一段睡眠曲", systemImage: "music.note") }
             }.padding(24).frame(maxWidth: 680)
         }.background(SleepPalette.background).navigationTitle("晚安").toolbar(.visible, for: .navigationBar)
     }

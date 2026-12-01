@@ -11,7 +11,7 @@ import Combine
         deliveryID = UUID()
     }
     static func valid(_ value: String) -> Bool {
-        ["breathing", "noise", "goodnight", "monitoring", "classroom", "sleep-summary"].contains(value) ||
+        ["breathing", "noise", "goodnight", "monitoring", "classroom", "sleep-summary", "assessment"].contains(value) ||
         value.range(of: "^content/[a-zA-Z0-9_-]{1,80}$", options: .regularExpression) != nil
     }
     func open(_ url: URL) {

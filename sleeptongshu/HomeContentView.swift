@@ -11,12 +11,12 @@ struct HomeContentView: View {
                 NavigationLink { GoodnightView() } label: { Label("晚安卡", systemImage: "moon.stars") }
                 Spacer()
                 NavigationLink { BreathingView() } label: { Label("呼吸", systemImage: "wind") }
-                NavigationLink { WhiteNoiseView() } label: { Label("白噪音", systemImage: "waveform") }
+                NavigationLink { WhiteNoiseView() } label: { Label("睡眠曲", systemImage: "music.note") }
             }
                 VStack(alignment: .leading, spacing: 12) {
                     NavigationLink { GoodnightView() } label: { Label("晚安卡", systemImage: "moon.stars") }
                     NavigationLink { BreathingView() } label: { Label("呼吸", systemImage: "wind") }
-                    NavigationLink { WhiteNoiseView() } label: { Label("白噪音", systemImage: "waveform") }
+                    NavigationLink { WhiteNoiseView() } label: { Label("睡眠曲", systemImage: "music.note") }
                 }
             }.font(.subheadline).buttonStyle(GroveButtonStyle(.secondary))
             if let daily = content.daily() {
@@ -30,8 +30,15 @@ struct HomeContentView: View {
             }
             if let course = content.courses.first(where: \.featured) {
                 NavigationLink { ClassroomDetailView(item: course) } label: {
-                    HStack { Image(systemName: "play.rectangle"); Text(course.title).font(.subheadline); Spacer(); Image(systemName: "chevron.right") }.padding(.vertical, 8)
-                }
+                    VStack(alignment: .leading, spacing: 12) {
+                        ContentCover(name: course.cover, ratio: 2.4)
+                        HStack {
+                            Label("推荐课程", systemImage: "play.circle.fill").font(.caption).foregroundStyle(GroveColor.coral.tint)
+                            Spacer(); Image(systemName: "arrow.up.right")
+                        }
+                        Text(course.title).font(.headline).foregroundStyle(SleepPalette.ink)
+                    }.padding(.vertical, 8)
+                }.buttonStyle(GrovePressStyle())
             }
         }.task { await content.refresh(client: account.client) }
     }

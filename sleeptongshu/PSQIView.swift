@@ -4,7 +4,7 @@ import Charts
 /// A local self-report, deliberately separate from device stages and sleep uploads.
 struct PSQIView: View {
     @EnvironmentObject private var account: AccountStore
-    @StateObject private var history = PSQIHistory()
+    @EnvironmentObject private var history: PSQIHistory
     @State private var takingTest = false
     @State private var selected: PSQIEntry?
     @State private var error: String?
@@ -14,11 +14,14 @@ struct PSQIView: View {
             VStack(alignment: .leading, spacing: 24) {
                 GroveSectionBanner(title: "了解自己的睡眠", subtitle: "回顾近 1 个月，而不是只看昨晚", symbol: "moon.stars.fill", color: .lavender)
                 Text("匹兹堡睡眠质量指数 · PSQI").font(.title2.bold())
-                Text("18 项计分内容，汇总为 7 个方面，总分 0–21。分数越高，表示自己感受到的睡眠困扰越多。中文题目采用便于理解的表述。").foregroundStyle(SleepPalette.muted)
+                HStack(spacing: 24) {
+                    Label("18 项", systemImage: "list.bullet.clipboard")
+                    Label("0–21 分", systemImage: "chart.bar.fill")
+                }.font(.subheadline).foregroundStyle(SleepPalette.muted)
                 Button { takingTest = true } label: {
                     Label("开始睡眠自测", systemImage: "pencil.and.list.clipboard").frame(maxWidth: .infinity).padding(.vertical, 10)
                 }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).foregroundStyle(SleepPalette.onAccent).accessibilityIdentifier("startPSQI")
-                Text("仅作科普参考，不作诊断。困扰方向和改善建议根据你的回答整理，并非 PSQI 官方的失眠类型划分。结果只保存在本机，不随睡眠记录自动上传。")
+                Text("仅作科普参考，不作诊断 · 记录保存在本机")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
                 if let message = history.message { Text(message).foregroundStyle(SleepPalette.rose) }
                 if history.entries.count > 1 {
@@ -50,7 +53,7 @@ struct PSQIView: View {
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background(SleepPalette.background).navigationTitle("睡眠自测").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .task(id: scope) { takingTest = false; selected = nil; history.load(service: account.client.serviceID, userID: account.session?.user.id) }
+            .task(id: scope) { takingTest = false; selected = nil }
             .sheet(isPresented: $takingTest) {
                 NavigationStack { PSQIForm { answers in selected = try history.save(answers); takingTest = false } }
             }
@@ -153,6 +156,7 @@ private struct PSQIForm: View {
 private struct PSQIResultView: View {
     let entry: PSQIEntry
     let history: [PSQIEntry]
+    @State private var help: MetricHelp?
     private var comparison: PSQIComparison { PSQIComparison(entry: entry, history: history) }
     var body: some View {
         ScrollView {
@@ -170,9 +174,15 @@ private struct PSQIResultView: View {
                         Text(entry.result.quality).font(.headline)
                     }
                 }.groveWash(.lavender)
-                Text("分数越高表示自述困扰越多，不是睡眠表现的百分制评分。原研究常以超过 5 分提示值得进一步关注，不能据此判断疾病或严重程度。")
-                    .font(.subheadline).foregroundStyle(SleepPalette.muted)
+                HStack {
+                    Text("仅作科普参考，不作诊断").font(.caption).foregroundStyle(SleepPalette.muted)
+                    Spacer(minLength: 0)
+                    Button {
+                        help = MetricHelp(title: "自测分数怎么看？", body: "分数越高表示自述困扰越多，不是睡眠表现的百分制评分。原研究常以超过 5 分提示值得进一步关注，不能据此判断疾病或严重程度。\n\n困扰方向由入睡耗时、夜间醒来频率与睡眠时长整理，不是官方失眠分型。不能据此判断深睡多少或夜间醒来次数。建议只是练习选择参考。")
+                    } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("自测结果说明")
+                }
                 historySection
+                GroveAssessmentRecommendation(entry: entry)
                 VStack(alignment: .leading, spacing: 18) {
                     Text("七个方面，各 0–3 分").font(.headline)
                     ForEach(Array(entry.result.components.enumerated()), id: \.offset) { offset, value in
@@ -194,16 +204,16 @@ private struct PSQIResultView: View {
                     VStack(alignment: .leading, spacing: 8) { Text(concern.title).font(.headline); Text(concern.suggestion).font(.subheadline) }.groveWash(.honey)
                 }
                 if entry.result.concerns.isEmpty { Text("继续保持规律作息；即使自测分数不高，若长期疲惫或困扰影响生活，也值得寻求专业帮助。") }
-                Text("困扰方向由入睡耗时、夜间醒来频率与睡眠时长整理，不是官方失眠分型。仅作科普参考，不作诊断。").font(.caption).foregroundStyle(SleepPalette.muted)
                 Link(destination: URL(string: "https://sleep.tongshugene.net/#contact")!) {
                     Label("咨询睡眠顾问", systemImage: "bubble.left.and.bubble.right.fill")
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("psqiAdvisor")
                 Text("前往官网的睡眠顾问联系区。自测答案不会随链接发送。")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
-                PSQIReference()
+                DisclosureGroup("计分与参考资料") { PSQIReference() }
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background(SleepPalette.background).navigationTitle("这次自测").navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 16) {

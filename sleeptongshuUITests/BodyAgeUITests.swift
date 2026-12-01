@@ -34,7 +34,12 @@ final class BodyAgeUITests: XCTestCase {
         capture(app, "body-age-domains-dark-test-data")
         let regularity = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "睡眠规律")).firstMatch
         reveal(regularity, app: app)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "未读取到记录")).firstMatch.exists)
+        // Missing values stay blank in the row; their explanation lives beside it.
+        let missing = app.staticTexts["—"].firstMatch
+        XCTAssertTrue(missing.exists)
+        let info = app.buttons["factorHelp-regularity"]
+        reveal(info, app: app); info.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "未读取到记录")).firstMatch.waitForExistence(timeout: 5))
         capture(app, "body-age-missing-factor-test-data")
     }
 
@@ -47,7 +52,10 @@ final class BodyAgeUITests: XCTestCase {
         return app
     }
     private func reveal(_ item: XCUIElement, app: XCUIApplication) {
-        for _ in 0..<22 where !item.isHittable { app.swipeUp() }
+        for _ in 0..<22 where !item.isHittable {
+            if item.exists && item.frame.maxY < 120 { app.swipeDown(velocity: .slow) }
+            else { app.swipeUp(velocity: .slow) }
+        }
     }
     private func capture(_ app: XCUIApplication, _ name: String) {
         let image = XCTAttachment(screenshot: app.screenshot()); image.name = name; image.lifetime = .keepAlways; add(image)

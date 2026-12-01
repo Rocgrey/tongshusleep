@@ -36,6 +36,7 @@ struct AppEntryView: View {
             if !bypassForTests { await account.restore() }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await account.resume() } } }
+        .modifier(GroveOpeningPresentation())
         .sheet(item: $account.presentedDestination) { destination in
             switch destination {
             case .profile: AccountCenterView()

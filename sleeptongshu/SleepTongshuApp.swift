@@ -108,10 +108,11 @@ extension SleepStage {
 }
 
 enum SleepTab: Hashable {
-    case sleep, classroom, relax, products, center
+    case sleep, classroom, assessment, relax, center
 
     static func destination(for route: String) -> Self {
         switch route {
+        case "assessment": .assessment
         case "sleep-summary", "monitoring": .sleep
         case "breathing", "noise", "goodnight": .relax
         default: .classroom
@@ -141,6 +142,7 @@ struct RootTabView: View {
     @StateObject private var automaticSync = AutomaticSyncStore()
     @StateObject private var bioAlgorithm = BIOAlgorithmStore()
     @StateObject private var rawSensors = RawSensorSyncStore()
+    @StateObject private var assessment = PSQIHistory.appStore()
     @AppStorage("automaticHealthSyncV1") private var autoSync = true
     @State private var syncRevision = 0
     @State private var reportMilestone = DeviceReportMilestone(nil)
@@ -152,21 +154,23 @@ struct RootTabView: View {
         TabView(selection: $tab) {
             SleepDashboardView(isSelected: tab == .sleep).tabItem { Label("睡眠", systemImage: "moon.zzz.fill") }.tag(SleepTab.sleep)
             SleepClassroomView(isSelected: tab == .classroom).tabItem { Label("科普", systemImage: "book.closed.fill") }.tag(SleepTab.classroom)
+            NavigationStack { PSQIView() }.tabItem { Label("测睡眠", systemImage: "plus.circle.fill") }.tag(SleepTab.assessment)
             GroveRelaxView(isSelected: tab == .relax).tabItem { Label("助眠", systemImage: "wind") }.tag(SleepTab.relax)
-            GroveProductsView(isSelected: tab == .products).tabItem { Label("掌心安睡仪", systemImage: "hand.raised.fingers.spread.fill") }.tag(SleepTab.products)
-            GroveCenterView().tabItem { Label("用户中心", systemImage: "person.crop.circle") }.tag(SleepTab.center)
+            GroveCenterView(isSelected: tab == .center).tabItem { Label("用户中心", systemImage: "person.crop.circle") }.tag(SleepTab.center)
         }
         .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: routes.target) { _, target in
             if let target {
                 tab = SleepTab.destination(for: target)
                 if target == "monitoring" { showsMonitoring = true; routes.target = nil }
+                if target == "assessment" { routes.target = nil }
             }
         }
         .onAppear {
             if let route = routes.target {
                 tab = SleepTab.destination(for: route)
                 if route == "monitoring" { showsMonitoring = true; routes.target = nil }
+                if route == "assessment" { routes.target = nil }
             }
         }
         .sheet(isPresented: $showsMonitoring) { GroveModuleSheet { MonitoringView() } }
@@ -184,6 +188,10 @@ struct RootTabView: View {
         .environmentObject(automaticSync)
         .environmentObject(bioAlgorithm)
         .environmentObject(rawSensors)
+        .environmentObject(assessment)
+        .task(id: "assessment|\(account.client.serviceID)|\(account.session?.user.id.description ?? "local")") {
+            assessment.load(service: account.client.serviceID, userID: account.session?.user.id)
+        }
         .environmentObject(scanner.encryptedBand)
         .onAppear {
             scanner.wearable.rawUploadScope = { [weak account] in

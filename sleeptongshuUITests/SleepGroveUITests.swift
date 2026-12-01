@@ -113,9 +113,25 @@ final class SleepGroveUITests: XCTestCase {
         XCTAssertTrue(advisor.isHittable)
         capture(app, "psqi-advisor-test-answers")
         app.openGroveSection("助眠")
+        let practice = app.buttons["assessmentPractice"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 5))
+        practice.tap()
+        XCTAssertTrue(app.navigationBars["4-7-8 呼吸"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.segmentedControls["breathingCycles"].exists)
+        app.buttons["完成"].tap()
         for _ in 0..<4 where !app.buttons["groveNoise"].isHittable { app.swipeUp() }
         app.buttons["groveNoise"].tap()
         XCTAssertTrue(app.buttons["noisePlayPause"].isHittable)
+        capture(app, "v060-sounds-controls")
+        let categories = app.segmentedControls["soundCategory"]
+        for _ in 0..<4 where !categories.isHittable { app.swipeUp() }
+        categories.buttons["自然音景"].tap()
+        XCTAssertTrue(app.buttons["noise-18"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["noise-0"].exists)
+        categories.buttons["助眠音乐"].tap()
+        XCTAssertTrue(app.buttons["noise-0"].waitForExistence(timeout: 5))
+        capture(app, "v060-original-sleep-music")
+        categories.buttons["全部 24"].tap()
         for sound in 0..<24 {
             let tile = app.buttons["noise-\(sound)"]
             for _ in 0..<12 where !tile.isHittable { app.swipeUp() }

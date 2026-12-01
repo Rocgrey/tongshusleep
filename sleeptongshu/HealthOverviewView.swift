@@ -44,7 +44,6 @@ struct HealthOverviewView: View {
                 SystemSleepImportView(showsReadButton: false)
                 ageOverview
                 Divider()
-                if available > 0 { latestReadings }
                 metricGrid
                 if FitnessAge.change(health.days(for: .vo2), now: .now) != nil {
                     Divider()
@@ -112,8 +111,6 @@ struct HealthOverviewView: View {
                 }
                 Spacer(minLength: 0)
             }
-            Text("有记录的项目都会展示：活动、睡眠、体征与身体测量。统一读取最近 90 天，无需选择设备。")
-                .font(.system(size: 13)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
             SystemHealthReadButton()
             if health.isLoading { refreshProgress }
             if let message = health.message {
@@ -121,8 +118,6 @@ struct HealthOverviewView: View {
                     .font(.system(size: 12)).foregroundStyle(health.messageIsError ? SleepPalette.awake : SleepPalette.teal).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("healthRefreshMessage")
             }
-            Text("首次使用或新增读取项目时申请授权。之后直接更新，结果显示在这里。已拒绝的项目可在系统健康中开启。")
-                .font(.system(size: 11)).foregroundStyle(SleepPalette.muted).lineSpacing(3)
             if let snapshot = health.snapshot {
                 HStack(spacing: 0) {
                     readStat("数据项目", value: "\(available)", tint: SleepPalette.teal)
@@ -159,24 +154,6 @@ struct HealthOverviewView: View {
             Text(value).font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(tint).monospacedDigit()
             Text(title).font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
         }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var latestReadings: some View {
-        let metrics = Array([HealthMetric.hrv, .heart, .steps, .sleep, .oxygen].filter { !health.days(for: $0).isEmpty }.prefix(3))
-        return HStack(alignment: .top, spacing: 12) {
-            ForEach(metrics) { metric in
-                Button { detail = metric } label: {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Label(metric.title, systemImage: metric.symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(metric.healthTint)
-                        Text(health.days(for: metric).last.map { format($0.value, metric: metric) } ?? "—")
-                            .font(.system(size: 23, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(SleepPalette.ink)
-                        Text(metric.unit).font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-                        Text(health.days(for: metric).last?.date.formatted(.dateTime.month().day()) ?? "")
-                            .font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("healthLatest-\(metric.rawValue)")
-            }
-        }
     }
 
     private var ageOverview: some View {
@@ -245,8 +222,9 @@ struct HealthOverviewView: View {
                     }.contentShape(Rectangle()).padding(.vertical, 5)
                 }.buttonStyle(GrovePressStyle())
             }
-            Text("与前两周比较，每日先取中位数，睡眠用每日时长。HRV 上下波动不一定是心理压力，也受呼吸、运动、测量条件等影响。")
-                .font(.system(size: 11)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
+            Button {
+                help = MetricHelp(title: "恢复线索怎么看？", body: "与前两周比较，每日先取中位数，睡眠用每日时长。HRV 上下波动不一定是心理压力，也受呼吸、运动、测量条件等影响。")
+            } label: { Label("对比说明", systemImage: "info.circle").font(.caption).frame(minHeight: 44) }
         }
     }
 
@@ -257,7 +235,7 @@ struct HealthOverviewView: View {
                 ContentUnavailableView("等待健康记录", systemImage: "heart.text.clipboard",
                                        description: Text("请先读取系统健康。若仍为空，请在健康 App 中允许 SleepGrove 读取信息，并确认设备记录已同步。"))
             }
-            LazyVGrid(columns: [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)], alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(availableMetrics) { metric in
                     HealthMetricTile(metric: metric, days: health.days(for: metric), sourceLabel: health.sourceSummary(for: metric),
                                      truncated: health.snapshot?.truncatedMetrics.contains(metric) == true) { detail = metric }
@@ -270,15 +248,9 @@ struct HealthOverviewView: View {
             if let readAt = health.snapshot?.readAt {
                 Label("上次读取 \(readAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
             }
-            Text("只读取你允许的项目，本机保存，不写回系统健康。回到本页时会检查更新，也可下拉刷新；未读取到不等于身体没有该项数据。")
-            Text("活动、能量与步行跑步距离采用系统每日统计；睡眠每晚采用一份较完整的记录。体能训练单独展示，不与运动分钟相加；身体测量保留记录日期。")
-            if let notices = health.snapshot?.notices, !notices.isEmpty {
-                DisclosureGroup("\(notices.count) 项读取说明") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(notices, id: \.self) { notice in Text(notice) }
-                    }.padding(.vertical, 8)
-                }
-            }
+            Button {
+                help = MetricHelp(title: "健康记录与来源说明", body: "只读取你允许的项目，本机保存，不写回系统健康。回到本页时会检查更新，也可下拉刷新；未读取到不等于身体没有该项数据。\n\n活动、能量与步行跑步距离采用系统每日统计；睡眠每晚采用一份较完整的记录。体能训练单独展示，不与运动分钟相加；身体测量保留记录日期。\n\n" + (health.snapshot?.notices ?? []).joined(separator: "\n\n"))
+            } label: { Label("读取与来源说明", systemImage: "info.circle").frame(minHeight: 44) }
         }.font(.system(size: 11)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
     }
     private func showAgeHelp() {
@@ -338,30 +310,36 @@ struct HealthMetricTile: View {
     let sourceLabel: String
     let truncated: Bool
     let action: () -> Void
+    @State private var help: MetricHelp?
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
+        HStack(spacing: 4) {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(metric.title, systemImage: metric.symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(metric.healthTint)
-                Text(days.last.map { $0.value.formatted(.number.precision(.fractionLength(metric == .steps || metric == .exercise ? 0 : 1))) } ?? "—")
-                    .font(.system(size: 25, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(SleepPalette.ink)
-                Text(metric.unit).font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-                if let last = days.last {
-                    Text("\(last.date.formatted(.dateTime.month().day())) · \(metric.isCumulative ? "当日记录合计" : metric == .sleep ? "睡着时长" : "样本中位数")")
-                        .font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
+            HStack(spacing: 12) {
+                Image(systemName: metric.symbol).font(.title2).foregroundStyle(metric.healthTint)
+                    .frame(width: 44, height: 48).background(metric.healthTint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(metric.title).font(.subheadline.weight(.medium)).foregroundStyle(SleepPalette.ink)
+                    Text((days.last.map { $0.value.formatted(.number.precision(.fractionLength(metric == .steps || metric == .exercise ? 0 : 1))) } ?? "—") + " " + metric.unit)
+                        .font(.headline).monospacedDigit().foregroundStyle(metric.healthTint)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if !days.isEmpty, !typeSize.isAccessibilitySize {
                     Chart(Array(days.suffix(14))) { day in
                         BarMark(x: .value("日期", day.date), y: .value(metric.title, day.value)).foregroundStyle(metric.healthTint.opacity(0.7))
                             .cornerRadius(2)
                     }.chartYScale(domain: .automatic(includesZero: metric.isCumulative || metric == .sleep))
-                        .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 38).accessibilityHidden(true)
-                } else {
-                    Text(truncated ? "记录过多，暂不合计" : "暂无可展示记录").font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-                    Color.clear.frame(height: 28)
+                        .chartXAxis(.hidden).chartYAxis(.hidden).frame(width: 76, height: 40).accessibilityHidden(true)
                 }
-                Text(sourceLabel).font(.system(size: 10)).foregroundStyle(SleepPalette.muted).lineLimit(2)
-            }.frame(maxWidth: .infinity, minHeight: 180, alignment: .topLeading).padding(14)
-                .background(SleepPalette.surface, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(alignment: .topTrailing) { Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(metric.healthTint.opacity(0.6)).padding(14) }
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(metric.healthTint.opacity(0.08)) }.contentShape(Rectangle())
+            }.frame(maxWidth: .infinity, minHeight: 64).contentShape(Rectangle())
         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("healthMetric-\(metric.rawValue)")
+            Button {
+                let date = days.last?.date.formatted(date: .abbreviated, time: .omitted) ?? "暂无可展示记录"
+                let method = metric.isCumulative ? "当日记录合计" : metric == .sleep ? "实际睡着时长" : "样本中位数"
+                help = MetricHelp(title: metric.title, body: sourceLabel + "\n最近记录：" + date + "\n统计方式：" + method + "\n\n" + metric.explanation + (truncated ? "\n\n记录达到读取上限，暂不合计。" : ""))
+            } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }
+                .accessibilityLabel("\(metric.title)来源与说明").accessibilityIdentifier("healthInfo-\(metric.rawValue)")
+        }.padding(12).background(SleepPalette.surface, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(metric.healthTint.opacity(0.12)).allowsHitTesting(false) }
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
 }

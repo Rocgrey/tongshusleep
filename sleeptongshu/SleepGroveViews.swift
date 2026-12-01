@@ -95,12 +95,18 @@ struct GroveRelaxView: View {
     @EnvironmentObject private var content: ContentStore
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var routes: AppRoutes
+    @EnvironmentObject private var assessment: PSQIHistory
     @Environment(\.scenePhase) private var scenePhase
     @State private var route: String?
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
+                    if let entry = assessment.entries.first {
+                        GroveAssessmentRecommendation(entry: entry)
+                    } else {
+                        GroveAssessmentSummary()
+                    }
                     NavigationLink { GoodnightView() } label: {
                         VStack(alignment: .leading, spacing: 12) {
                             ContentCover(name: "kepu-02", ratio: 2)
@@ -128,6 +134,9 @@ struct GroveRelaxView: View {
                     NavigationLink { ReminderSettingsView() } label: {
                         GroveFeatureRow(title: "设置睡前提醒", subtitle: "到点提醒，点击后自主开始监测或放松", icon: "bell.badge", tint: SleepPalette.awake)
                     }.buttonStyle(GrovePressStyle())
+                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
+                        GroveFeatureRow(title: "掌心安睡仪", subtitle: "产品介绍与购买", icon: "hand.raised.fingers.spread.fill", tint: GroveColor.coral.tint)
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                 }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }.background(SleepPalette.background).toolbar(.hidden, for: .navigationBar)
                 .task(id: "\(isSelected)|\(routes.deliveryID)|\(routes.target ?? "")") {
@@ -152,7 +161,6 @@ struct GroveProductsView: View {
     var isSelected = true
     @EnvironmentObject private var content: ContentStore
     var body: some View {
-        NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     Text("掌心安睡仪").font(.title.bold()).foregroundStyle(SleepPalette.ink)
@@ -172,9 +180,9 @@ struct GroveProductsView: View {
                     Label("购买将在京东完成", systemImage: "arrow.up.right.square").font(.caption).foregroundStyle(SleepPalette.muted)
                     ProductIntroductionView()
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).toolbar(.hidden, for: .navigationBar)
+            }.background(SleepPalette.background).navigationTitle("掌心安睡仪").navigationBarTitleDisplayMode(.inline)
+                .toolbar(.visible, for: .navigationBar)
                 .groveCatalogRefresh(isSelected: isSelected)
-        }
     }
 }
 
@@ -199,6 +207,7 @@ extension View {
 }
 
 struct GroveCenterView: View {
+    var isSelected = true
     @EnvironmentObject private var account: AccountStore
     @State private var module: GroveModule?
     var body: some View {
@@ -216,9 +225,12 @@ struct GroveCenterView: View {
                     }.buttonStyle(GrovePressStyle())
                     Button { module = .health } label: {
                         GroveFeatureRow(title: "身体状态", subtitle: "从系统健康读取真实记录", icon: "heart.text.clipboard", tint: GroveColor.coral.tint).groveWash(.coral)
-                    }.buttonStyle(GrovePressStyle())
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveHealth")
                     Divider()
                     SectionHeading(title: "为自己设定节奏")
+                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
+                        GroveFeatureRow(title: "掌心安睡仪", subtitle: "产品介绍与购买", icon: "hand.raised.fingers.spread.fill", tint: GroveColor.coral.tint)
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                     NavigationLink { ReminderSettingsView() } label: {
                         GroveFeatureRow(title: "睡眠计划与提醒", subtitle: "每日内容、睡前时间与通知设置", icon: "bell", tint: SleepPalette.awake)
                     }.buttonStyle(GrovePressStyle())

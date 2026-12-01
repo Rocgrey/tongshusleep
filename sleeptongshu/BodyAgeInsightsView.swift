@@ -8,6 +8,7 @@ struct BodyAgeInsightsView: View {
     let onConfigure: () -> Void
     @State private var period = 30
     @State private var selectedDate: Date?
+    @State private var help: MetricHelp?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var points: [BodyAgePoint] {
@@ -40,15 +41,9 @@ struct BodyAgeInsightsView: View {
             }
             trend
             domains
-            Text("实验估算，尚未经过验证。仅作日常趋势参考，不能说明身体真的变老或变年轻。")
-                .font(.caption).foregroundStyle(SleepPalette.muted).fixedSize(horizontal: false, vertical: true)
-            if let estimate = report.estimate {
-                Text("最新计算依据截至 \(estimate.date.formatted(.dateTime.month().day()))。系统健康更新后重算；不要求所有项目都有记录。")
-                    .font(.caption).foregroundStyle(SleepPalette.muted)
-            } else {
-                Text(actualAge == nil ? "补充实际年龄后可估算。已有健康记录仍可查看。" : "至少两项可评分因素后显示估算；未读到的记录留空。")
-                    .font(.subheadline).foregroundStyle(SleepPalette.muted)
-            }
+            Text(report.estimate.map { "探索参考 · 尚未验证 · 截至 \($0.date.formatted(.dateTime.month().day()))" }
+                 ?? (actualAge == nil ? "补充实际年龄后可估算" : "等待更多可用记录"))
+                .font(.caption).foregroundStyle(SleepPalette.muted)
             Button(action: onConfigure) { Label("补充参考资料", systemImage: "person.crop.circle") }
                 .buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("configureFitnessAge")
             ForEach(BodyAgeDomain.allCases) { domain in
@@ -61,6 +56,7 @@ struct BodyAgeInsightsView: View {
                 }
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier("bodyAgeInsights")
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
 
     private var coverageRing: some View {
@@ -117,8 +113,6 @@ struct BodyAgeInsightsView: View {
                         }
                     }
                 }
-                Text("按当天之前已读到的记录回算。缺测不补零、不连线；数据种类变化也会影响结果。")
-                    .font(.caption).foregroundStyle(SleepPalette.muted)
             } else {
                 Label("尚无可计算的趋势", systemImage: "chart.xyaxis.line")
                     .font(.subheadline).foregroundStyle(SleepPalette.muted).frame(maxWidth: .infinity, minHeight: 120)
@@ -142,7 +136,14 @@ struct BodyAgeInsightsView: View {
             Text("三个部分，一起了解自己").font(.headline)
             ForEach(BodyAgeDomain.allCases) { domain in
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(domain.title, systemImage: domain.symbol).font(.subheadline).foregroundStyle(domain.tint)
+                    HStack {
+                        Label(domain.title, systemImage: domain.symbol).font(.subheadline).foregroundStyle(domain.tint)
+                        Spacer(minLength: 0)
+                        Text(report.domainScores[domain].map { "\(Int($0.rounded())) / 100" } ?? "—")
+                            .font(.caption.monospacedDigit()).foregroundStyle(domain.tint)
+                        Button(action: onHelp) { Image(systemName: "info.circle").frame(width: 44, height: 44) }
+                            .accessibilityLabel("\(domain.title)指数说明")
+                    }
                     if let score = report.domainScores[domain] {
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
@@ -150,42 +151,37 @@ struct BodyAgeInsightsView: View {
                                 Capsule().fill(domain.tint).frame(width: max(0, geometry.size.width * score / 100))
                             }
                         }.frame(height: 8).accessibilityHidden(true)
-                        Text("探索指数 \(Int(score.rounded())) / 100").font(.caption).foregroundStyle(SleepPalette.muted)
-                    } else { Text("— 暂无可评分数据").font(.caption).foregroundStyle(SleepPalette.muted) }
-                }.accessibilityElement(children: .combine)
+                    }
+                }
             }
-            Text("条形长度是自定义探索指数，不是健康达标率；只对已有部分求均值。")
-                .font(.caption).foregroundStyle(SleepPalette.muted)
         }
     }
 
     private func factorRow(_ factor: BodyAgeFactor) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: factor.symbol).font(.title3).foregroundStyle(factor.domain.tint)
                 .frame(width: 32, height: 32).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(factor.title).font(.headline)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(factor.title).font(.subheadline.weight(.medium))
                 Text(factor.value.map { "\($0.formatted(.number.precision(.fractionLength(0...1)))) \(factor.unit)" } ?? "—")
-                    .font(.title3.weight(.semibold)).monospacedDigit()
-                Text(factor.value == nil ? "未读取到记录" : factor.score == nil ? "背景参考 · 不重复计分" : "参与探索估算")
-                    .font(.caption).foregroundStyle(factor.score == nil ? SleepPalette.muted : factor.domain.tint)
-                if let date = factor.date, factor.value != nil {
-                    Text("最近 \(date.formatted(.dateTime.month().day())) · \(factor.count) 个记录日")
-                        .font(.caption).foregroundStyle(SleepPalette.muted)
-                }
-                if factor.series.count >= 2 {
+                    .font(.headline).monospacedDigit()
+            }.frame(maxWidth: .infinity, alignment: .leading)
+                if factor.series.count >= 2, !typeSize.isAccessibilitySize {
                     Chart(factor.series) { day in
                         PointMark(x: .value("日期", day.date), y: .value(factor.title, day.value))
                             .foregroundStyle(factor.domain.tint).symbolSize(18)
                             .accessibilityLabel(day.date.formatted(.dateTime.month().day()))
                             .accessibilityValue("\(day.value.formatted(.number.precision(.fractionLength(0...1)))) \(factor.unit)")
                     }.chartYScale(domain: .automatic(includesZero: false))
-                        .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 52)
+                        .chartXAxis(.hidden).chartYAxis(.hidden).frame(width: 64, height: 36)
                         .accessibilityLabel("\(factor.title)已有日值，缺测不连线")
                 }
-                Text(factor.detail).font(.caption).foregroundStyle(SleepPalette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    let status = factor.value == nil ? "未读取到记录" : factor.score == nil ? "背景参考，不重复计分" : "参与探索估算"
+                    let date = factor.date.map { "\n最近 \($0.formatted(date: .abbreviated, time: .omitted)) · \(factor.count) 个记录日" } ?? ""
+                    help = MetricHelp(title: factor.title, body: status + date + "\n\n" + factor.detail)
+                } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }
+                    .accessibilityLabel("\(factor.title)说明").accessibilityIdentifier("factorHelp-" + factor.id)
         }.accessibilityElement(children: .contain).accessibilityIdentifier("bodyAgeFactor-" + factor.id)
     }
 }

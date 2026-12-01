@@ -112,6 +112,14 @@ struct PSQIEntry: Codable, Identifiable {
     private var scope = ""
     private let directory: URL
     init(directory: URL = .applicationSupportDirectory.appendingPathComponent("PSQIHistory")) { self.directory = directory }
+    static func appStore() -> PSQIHistory {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            return PSQIHistory(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PSQI-UI-" + UUID().uuidString))
+        }
+        #endif
+        return PSQIHistory()
+    }
     private var url: URL { directory.appendingPathComponent(scope + ".json") }
     func load(service: String, userID: Int?) {
         entries = []; message = nil
