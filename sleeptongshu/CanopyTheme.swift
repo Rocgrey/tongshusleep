@@ -145,6 +145,7 @@ enum CanopyTheme {
 }
 
 struct CanopyAppearanceView: View {
+    @EnvironmentObject private var routes: AppRoutes
     @AppStorage("canopyPalette") private var palette = "pine"
     @AppStorage("canopyNight") private var night = true
     @AppStorage("canopyTexture") private var texture = "glass"
@@ -178,6 +179,6 @@ struct CanopyAppearanceView: View {
             }.listRowBackground(SleepPalette.surface)
         }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
             .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
-            .fullScreenCover(isPresented: $replay) { CanopyOpeningView(needsOnboarding: true) { _ in replay = false } }
+            .fullScreenCover(isPresented: $replay) { CanopyOpeningView(needsOnboarding: true) { route in replay = false; if let route { routes.receive(route) } } }
     }
 }

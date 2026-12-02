@@ -28,7 +28,7 @@ final class CanopyUITests: XCTestCase {
         let next = app.buttons["canopyOnboardNext"]
         XCTAssertTrue(next.waitForExistence(timeout: 5)); reveal(app,next); next.tap()
         reveal(app,next); next.tap()
-        let choice = app.buttons["睡眠正困扰着我"]; reveal(app,choice)
+        let choice = app.buttons["睡眠自测"]; reveal(app,choice)
         capture(app,"canopy-reduced-motion-large-onboard")
         choice.tap(); XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
     }
@@ -41,9 +41,9 @@ final class CanopyUITests: XCTestCase {
             XCTAssertTrue(app.buttons["canopyEnter"].waitForExistence(timeout: 5))
             capture(app,"canopy-story-"+story)
             if story == "breathing" {
-                let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["skipOpening"])
-                XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 8),.completed)
-                XCTAssertFalse(app.buttons["skipOpening"].exists)
+                XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 8))
+                app.buttons["了解睡眠"].tap()
+                XCTAssertTrue(app.tabBars.buttons["科普"].isSelected)
             } else {
                 app.buttons["skipOpening"].tap()
                 XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))

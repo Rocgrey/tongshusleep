@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-02",
+    "target": "Sleep Canopy 0.6.3 real continuous habit journey",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "existing fourteen semantic palettes and materials retained",
+    "composition": "twenty-one-day progress ring, dated grid and milestones; user assets share one ledger; actual product image leads the preserved tools page",
+    "motion": "four original finite opening stories preserved; short progress transitions only; reduced-motion and large-type variants",
+    "assets": "existing official product artwork and native Canopy tree/block illustrations, no generated or downloaded replacement assets",
+    "validation": "see docs/RELEASE_V063.md; isolated labeled UI fixtures; no fake redemption, production deployment or phone overwrite"
+  },
+  {
+    "date": "2026-12-02",
     "target": "Sleep Canopy 0.6.2 integrated assessment and sound tools",
     "register": "product",
     "designLanguage": "apple",

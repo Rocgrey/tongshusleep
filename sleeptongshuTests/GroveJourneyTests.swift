@@ -20,6 +20,10 @@ final class GroveJourneyTests: XCTestCase {
             XCTAssertEqual(SleepTab.destination(for: practice.rawValue), .relax)
         }
         XCTAssertTrue(AppRoutes.valid("assessment"))
+        XCTAssertTrue(AppRoutes.valid("relax"))
+        XCTAssertEqual(SleepTab.destination(for: "relax"), .relax)
+        XCTAssertTrue(AppRoutes.valid("classroom"))
+        XCTAssertEqual(SleepTab.destination(for: "classroom"), .classroom)
         XCTAssertEqual(SleepTab.destination(for: "assessment"), .assessment)
         XCTAssertEqual(SleepTab.destination(for: "sleep-summary"), .sleep)
         XCTAssertEqual(SleepTab.destination(for: "content/real-course"), .classroom)

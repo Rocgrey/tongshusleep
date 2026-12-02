@@ -232,7 +232,7 @@ struct CanopyOpeningView: View {
                     }
                     VStack(spacing: 10) {
                         Text("Sleep Canopy").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
-                        Text(step == 1 ? "选一份今晚的声音" : step == 2 ? "从你需要的地方开始" : "让每个夜晚，都被温柔接住")
+                        Text(step == 1 ? "选一份今晚的声音" : step == 2 ? "你今天，想从哪里开始？" : "让每个夜晚，都被温柔接住")
                             .font(.headline).foregroundStyle(SleepPalette.muted).multilineTextAlignment(.center)
                     }
                     if step >= 0 {
@@ -250,9 +250,9 @@ struct CanopyOpeningView: View {
                             }
                         } else {
                             VStack(spacing: 12) {
-                                purpose("想了解睡眠",route: "classroom",kind: 1)
-                                purpose("睡眠正困扰着我",route: "assessment",kind: 2)
-                                purpose("想开始改善",route: "goodnight",kind: 0)
+                                purpose("了解睡眠",route: "classroom",kind: 1)
+                                purpose("改善睡眠",route: "relax",kind: 3)
+                                purpose("睡眠自测",route: "assessment",kind: 2)
                             }.accessibilityElement(children: .contain).accessibilityIdentifier("openingPurposes")
                         }
                         if step < 2 { Button("继续") { withAnimation(.easeOut(duration: 0.25)) { step += 1 } }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("canopyOnboardNext") }
@@ -279,7 +279,7 @@ struct CanopyOpeningView: View {
     }
     private func advance() {
         audio.stop()
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { if needsOnboarding { step = 0 } else { finish(nil) } }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { step = needsOnboarding ? 0 : 2 }
     }
     private func purpose(_ title: String, route: String, kind: Int) -> some View {
         Button { audio.stop(); finish(route) } label: {

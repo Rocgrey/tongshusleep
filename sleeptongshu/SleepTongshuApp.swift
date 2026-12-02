@@ -127,7 +127,7 @@ enum SleepTab: Hashable {
         switch route {
         case "assessment": .assessment
         case "sleep-summary", "monitoring": .sleep
-        case "breathing", "noise", "goodnight": .relax
+        case "breathing", "noise", "goodnight", "relax": .relax
         default: .classroom
         }
     }
@@ -157,11 +157,18 @@ struct RootTabView: View {
     @StateObject private var bioAlgorithm = BIOAlgorithmStore()
     @StateObject private var rawSensors = RawSensorSyncStore()
     @StateObject private var assessment = PSQIHistory.appStore()
+    @StateObject private var sleepPlan = SleepPlanStore.appStore()
     @AppStorage("automaticHealthSyncV1") private var autoSync = true
     @State private var syncRevision = 0
     @State private var reportMilestone = DeviceReportMilestone(nil)
     private var syncIdentity: String {
         "\(account.session?.accessToken ?? "")|\(autoSync)|\(scenePhase == .active)|\(syncRevision)"
+    }
+    private var planUserID: Int? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing"), !ProcessInfo.processInfo.arguments.contains("-ui-testing-account") { return 999 }
+        #endif
+        return account.session?.user.id
     }
 
     var body: some View {
@@ -178,14 +185,14 @@ struct RootTabView: View {
             if let target {
                 tab = SleepTab.destination(for: target)
                 if target == "monitoring" { showsMonitoring = true; routes.target = nil }
-                if target == "assessment" { routes.target = nil }
+                if ["assessment", "relax"].contains(target) { routes.target = nil }
             }
         }
         .onAppear {
             if let route = routes.target {
                 tab = SleepTab.destination(for: route)
                 if route == "monitoring" { showsMonitoring = true; routes.target = nil }
-                if route == "assessment" { routes.target = nil }
+                if ["assessment", "relax"].contains(route) { routes.target = nil }
             }
         }
         .sheet(isPresented: $showsMonitoring) { GroveModuleSheet { MonitoringView() } }
@@ -204,6 +211,21 @@ struct RootTabView: View {
         .environmentObject(bioAlgorithm)
         .environmentObject(rawSensors)
         .environmentObject(assessment)
+        .environmentObject(sleepPlan)
+        .onChange(of: "\(account.client.serviceID)|\(planUserID.map(String.init) ?? "signed-out")", initial: true) { _, _ in
+            sleepPlan.load(service: account.client.serviceID, userID: planUserID)
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { sleepPlan.refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in sleepPlan.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in sleepPlan.refresh() }
+        .task(id: "plan-midnight|\(scenePhase == .active)|\(sleepPlan.ledger?.timeZoneID ?? TimeZone.current.identifier)") {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let delay = max(1, sleepPlan.nextDayBoundary(after: .now).timeIntervalSinceNow)
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                sleepPlan.refresh()
+            }
+        }
         .task(id: "assessment|\(account.client.serviceID)|\(account.session?.user.id.description ?? "local")") {
             assessment.load(service: account.client.serviceID, userID: account.session?.user.id)
         }

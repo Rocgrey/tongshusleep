@@ -12,12 +12,17 @@ final class GroveJourneyUITests: XCTestCase {
         app.buttons["canopyOnboardNext"].tap()
         XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 5))
         capture(app, "v060-opening")
-        app.buttons["睡眠正困扰着我"].tap()
+        app.buttons["睡眠自测"].tap()
         XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.tabBars.buttons.element(boundBy: 2).label, "测睡眠")
         capture(app, "v060-central-selftest")
         app.tabBars.buttons["助眠工具"].tap()
-        XCTAssertTrue(app.buttons["groveBreathing"].waitForExistence(timeout: 5))
+        let breathing = app.buttons["groveBreathing"]
+        for _ in 0..<24 where !breathing.isHittable {
+            let up = !breathing.exists || breathing.frame.minY > app.frame.midY
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.70 : 0.30)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.49 : 0.51)))
+        }
+        XCTAssertTrue(breathing.isHittable)
         XCTAssertFalse(app.buttons["homeAssessment"].exists)
         app.tabBars.buttons["睡眠"].tap()
         app.buttons["homeAssessment"].tap()
@@ -25,8 +30,10 @@ final class GroveJourneyUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.otherElements["openingPurposes"].exists)
+        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 8))
+        app.buttons["改善睡眠"].tap()
+        XCTAssertTrue(app.tabBars.buttons["助眠工具"].isSelected)
+        XCTAssertFalse(app.navigationBars["晚安"].exists)
     }
     func testNotificationBypassesPurposeSelection() {
         let app = XCUIApplication()
@@ -35,14 +42,15 @@ final class GroveJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["noisePlayPause"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.otherElements["openingPurposes"].exists)
     }
-    func testRelocatedProductCanReturnToCenter() {
+    func testRelocatedProductCanReturnToTools() {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-light"]
         app.launch(); app.openGroveSection("掌心安睡仪")
         XCTAssertTrue(app.navigationBars["掌心安睡仪"].waitForExistence(timeout: 5))
         let back = app.navigationBars.buttons.firstMatch
         XCTAssertTrue(back.isHittable); back.tap()
-        XCTAssertTrue(app.buttons["enhancedSettings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["groveProducts"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["助眠工具"].isSelected)
     }
     func testHomeAndCompactHealthHelp() {
         continueAfterFailure = false

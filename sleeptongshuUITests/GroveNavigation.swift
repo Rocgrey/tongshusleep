@@ -19,7 +19,7 @@ extension XCUIApplication {
             XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
             shortcut.tap()
         } else if title == "掌心安睡仪" {
-            tabBars.buttons["用户中心"].tap()
+            tabBars.buttons["助眠工具"].tap()
             let product = buttons["groveProducts"]
             for _ in 0..<8 where !product.isHittable { swipeUp() }
             XCTAssertTrue(product.waitForExistence(timeout: 5))

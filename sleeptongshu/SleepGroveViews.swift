@@ -96,12 +96,25 @@ struct GroveRelaxView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var routes: AppRoutes
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var route: String?
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     Text("助眠工具").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
+                        AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))) {
+                            ContentCover(name: "palm-device-official", ratio: 1.5).frame(width: 112).clipShape(RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("掌心安睡仪").font(.headline)
+                                Text("介绍 · 使用 · 购买").font(.caption).foregroundStyle(SleepPalette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                        }.foregroundStyle(SleepPalette.ink).padding(16).background { CanopyCardSurface() }
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
+                    SleepPlanEntry()
                     NavigationLink { GoodnightView() } label: {
                         VStack(alignment: .leading, spacing: 12) {
                             ContentCover(name: "kepu-02", ratio: 2)
@@ -208,6 +221,9 @@ struct GroveCenterView: View {
                     Button { account.open(.profile) } label: {
                         GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill")
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveAccount")
+                    NavigationLink { SleepAssetsView() } label: {
+                        GroveFeatureRow(title: "睡眠资产", subtitle: "星光 · 里程碑 · 21 天计划", icon: "sparkles", tint: SleepPalette.teal).groveWash(.honey)
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepAssetsEntry")
                     Divider()
                     SectionHeading(title: "记录与设备")
                     Button { module = .monitoring } label: {
@@ -218,9 +234,6 @@ struct GroveCenterView: View {
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveHealth")
                     Divider()
                     SectionHeading(title: "为自己设定节奏")
-                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
-                        GroveFeatureRow(title: "掌心安睡仪", subtitle: "产品介绍与购买", icon: "hand.raised.fingers.spread.fill", tint: GroveColor.coral.tint)
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                     NavigationLink { ReminderSettingsView() } label: {
                         GroveFeatureRow(title: "睡眠计划与提醒", subtitle: "每日内容、睡前时间与通知设置", icon: "bell", tint: SleepPalette.awake)
                     }.buttonStyle(GrovePressStyle())
