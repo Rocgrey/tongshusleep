@@ -124,6 +124,16 @@ struct PSQIEntry: Codable, Identifiable {
     func load(service: String, userID: Int?) {
         entries = []; message = nil
         scope = SHA256.hash(data: Data("\(service)|\(userID.map(String.init) ?? "local")".utf8)).map { String(format: "%02x", $0) }.joined()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing"), ProcessInfo.processInfo.arguments.contains("-ui-testing-psqi-history") {
+            var answers = Dictionary(uniqueKeysWithValues: PSQI.questions.map { ($0.id,0.0) })
+            answers["q1"] = 23*60; answers["q3"] = 7*60; answers["q2"] = 45; answers["q4"] = 6
+            let earlier = PSQIEntry(date: Date.now.addingTimeInterval(-35*86400),answers: answers,result: try! PSQI.score(answers))
+            answers["q2"] = 20; answers["q4"] = 7
+            let latest = PSQIEntry(answers: answers,result: try! PSQI.score(answers))
+            entries = [latest,earlier]; return
+        }
+        #endif
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do {
             let stored = try JSONDecoder().decode([PSQIEntry].self, from: Data(contentsOf: url))

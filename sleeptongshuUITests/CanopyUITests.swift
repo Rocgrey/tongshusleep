@@ -46,47 +46,55 @@ final class CanopyUITests: XCTestCase {
                 XCTAssertFalse(app.buttons["skipOpening"].exists)
             } else {
                 app.buttons["skipOpening"].tap()
-                XCTAssertTrue(app.buttons["canopyExperience"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))
             }
             app.terminate()
         }
     }
-    func testPrototypeQuestionsReportPlanRedeemAndTools() {
+    func testIntegratedHomeAndRealAssessmentReport() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing","-ui-testing-reset-theme","-ui-testing-dark","-ui-testing-psqi-history"]
+        app.launch()
+        XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].isHittable)
+        XCTAssertFalse(app.buttons["canopyExperience"].exists)
+        XCTAssertFalse(app.otherElements["tonightPlan"].exists)
+        capture(app,"v062-streamlined-home")
+        app.buttons["homeAssessment"].tap()
+        let report = app.otherElements["psqiHistoryComparison"]
+        reveal(app,report)
+        let radar = app.descendants(matching: .any)["psqiRealRadar"]
+        reveal(app,radar)
+        XCTAssertTrue(radar.exists)
+        capture(app,"v062-real-questionnaire-report-test-data")
+        let practice = app.buttons["assessmentPractice"]
+        reveal(app,practice); practice.tap()
+        XCTAssertTrue(app.navigationBars["4-7-8 呼吸"].waitForExistence(timeout: 5))
+        app.openGroveSection("用户中心")
+        XCTAssertFalse(app.buttons["夜间交互体验"].exists)
+        app.openGroveSection("科普")
+        XCTAssertEqual(app.segmentedControls["classroomSections"].buttons.count,2)
+    }
+    func testFourMusicSuggestionsAndAllTracks() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing","-ui-testing-reset-theme","-ui-testing-dark"]
-        app.launch()
-        app.buttons["canopyExperience"].tap()
-        XCTAssertTrue(app.staticTexts["交互演示 · 非真实健康记录"].waitForExistence(timeout: 5))
-        capture(app,"canopy-demo-home")
-        scene(app,"睡眠自测")
-        for question in 0..<4 {
-            let answer = app.buttons["canopyAnswer-2"]
-            reveal(app,answer); answer.tap()
-            let next = app.buttons["canopyNextQuestion"]
-            reveal(app,next); next.tap()
-            if question == 3 { XCTAssertTrue(app.staticTexts["M · 混合困扰"].waitForExistence(timeout: 5)) }
+        app.launch(); app.tabBars.buttons["助眠工具"].tap()
+        XCTAssertFalse(app.buttons["homeAssessment"].exists)
+        for (need,first) in [("beforeBed",0),("nightWaking",18),("earlyWaking",19),("lightSleep",16)] {
+            let entry = app.buttons["soundNeed-" + need]
+            reveal(app,entry); capture(app,"v062-music-needs"); entry.tap()
+            XCTAssertTrue(app.buttons["noisePlayPause"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["留一点安静给自己"].exists)
+            let track = app.buttons["noise-\(first)"]
+            reveal(app,track); XCTAssertTrue(track.isHittable)
+            capture(app,"v062-sound-" + need)
+            let all = app.buttons["soundNeed-all"]; revealUp(app,all); all.tap()
+            let firstTrack = app.buttons["noise-0"]; reveal(app,firstTrack)
+            XCTAssertTrue(firstTrack.exists)
+            app.navigationBars.buttons.firstMatch.tap()
         }
-        capture(app,"canopy-demo-result")
-        scene(app,"复测报告"); capture(app,"canopy-demo-report")
-        scene(app,"21 天计划")
-        let check = app.buttons["完成今日练习"]
-        reveal(app,check); check.tap()
-        XCTAssertTrue(app.staticTexts["练习已记下 · 连击 +1 · 星光 +10"].waitForExistence(timeout: 3))
-        capture(app,"canopy-demo-plan")
-        for _ in 2...5 {
-            let tomorrow = app.buttons["体验下一天"]; reveal(app,tomorrow); tomorrow.tap()
-            reveal(app,check); check.tap()
-        }
-        scene(app,"我的星光")
-        app.buttons["电极片兑换 · 50 演示星光"].tap()
-        app.buttons["使用 50 演示星光"].tap()
-        XCTAssertTrue(app.staticTexts["已兑换演示权益，星光 −50"].waitForExistence(timeout: 3))
-        scene(app,"助眠工具")
-        XCTAssertTrue(app.buttons["4-7-8 呼吸"].exists || app.buttons.matching(NSPredicate(format: "label CONTAINS '4-7-8 呼吸'")).firstMatch.exists)
-        capture(app,"canopy-demo-tools")
-        scene(app,"开机引导"); app.buttons["重看三步引导"].tap()
-        XCTAssertTrue(app.buttons["skipOpening"].waitForExistence(timeout: 5)); app.buttons["skipOpening"].tap()
     }
     func testLivePalettesTextureAndDayNightOnCompactScreen() {
         continueAfterFailure = false
@@ -94,10 +102,10 @@ final class CanopyUITests: XCTestCase {
         app.launchArguments = ["-ui-testing","-ui-testing-reset-theme"]
         app.launch(); app.openGroveSection("用户中心")
         let settings = app.buttons["enhancedSettings"]; reveal(app,settings); settings.tap(); app.buttons["外观"].tap()
-        for palette in ["mist","pine","blush","sage","violet","blue","olive"] {
+        for palette in ["mist","pine","blush","sage","violet","blue","olive","coral","apricot","marigold","persimmon","rose","peach","raspberry"] {
             let button = app.buttons["canopyPalette-"+palette]; reveal(app,button); button.tap()
             XCTAssertEqual(button.value as? String,"已选择")
-            if palette == "pine" || palette == "blush" { capture(app,"canopy-theme-"+palette) }
+            if palette == "coral" || palette == "raspberry" { capture(app,"canopy-theme-"+palette) }
         }
         for label in ["标准","磨砂玻璃","毛玻璃","磨砂深色"] {
             let option = app.buttons[label]
@@ -112,10 +120,6 @@ final class CanopyUITests: XCTestCase {
         capture(app,"canopy-day-settings")
         app.tabBars.buttons["睡眠"].tap()
         capture(app,"canopy-day-home")
-    }
-    private func scene(_ app: XCUIApplication,_ title: String) {
-        app.buttons["canopyScenes"].tap(); app.buttons[title].tap()
-        XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 5))
     }
     private func reveal(_ app: XCUIApplication,_ element: XCUIElement) {
         // Small drags avoid skipping a row on the compact 375-point screen.

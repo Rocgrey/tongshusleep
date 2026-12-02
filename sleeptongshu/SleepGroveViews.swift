@@ -95,32 +95,24 @@ struct GroveRelaxView: View {
     @EnvironmentObject private var content: ContentStore
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var routes: AppRoutes
-    @EnvironmentObject private var assessment: PSQIHistory
     @Environment(\.scenePhase) private var scenePhase
     @State private var route: String?
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
-                    if let entry = assessment.entries.first {
-                        GroveAssessmentRecommendation(entry: entry)
-                    } else {
-                        GroveAssessmentSummary()
-                    }
+                    Text("助眠工具").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
                     NavigationLink { GoodnightView() } label: {
                         VStack(alignment: .leading, spacing: 12) {
                             ContentCover(name: "kepu-02", ratio: 2)
                             HStack {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text("今晚的晚安卡").font(.title3.bold())
-                                    Text("放下今天，轻轻说一声晚安").font(.caption).foregroundStyle(SleepPalette.muted)
                                 }
                                 Spacer(); Image(systemName: "arrow.up.right")
                             }
                         }.foregroundStyle(SleepPalette.ink)
                     }.buttonStyle(GrovePressStyle())
-                    GroveSectionBanner(title: "让今晚，慢下来", subtitle: "留一点时间，给呼吸和安静", symbol: "moon.stars.fill", color: .honey)
-                    SectionHeading(title: "睡前的小练习")
                     NavigationLink { BreathingView() } label: {
                         GroveFeatureRow(title: "4-7-8 呼吸", subtitle: "吸气 4 秒 · 屏息 7 秒 · 呼气 8 秒", icon: "wind", tint: GroveColor.lavender.tint).groveWash(.lavender)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveBreathing")
@@ -128,15 +120,13 @@ struct GroveRelaxView: View {
                     NavigationLink { WhiteNoiseView() } label: {
                         GroveFeatureRow(title: "声音陪伴", subtitle: "24 种音色，让声音按时渐弱停下", icon: "waveform", tint: GroveColor.coral.tint).groveWash(.coral)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveNoise")
+                    SleepSoundSuggestions()
                     ForEach(content.items.filter { ["noise", "breathing", "goodnight", "story"].contains($0.kind) }) { item in
                         NavigationLink { ClassroomDetailView(item: item) } label: { ContentTile(item: item) }.buttonStyle(GrovePressStyle())
                     }
                     NavigationLink { ReminderSettingsView() } label: {
                         GroveFeatureRow(title: "设置睡前提醒", subtitle: "到点提醒，点击后自主开始监测或放松", icon: "bell.badge", tint: SleepPalette.awake)
                     }.buttonStyle(GrovePressStyle())
-                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
-                        GroveFeatureRow(title: "掌心安睡仪", subtitle: "产品介绍与购买", icon: "hand.raised.fingers.spread.fill", tint: GroveColor.coral.tint)
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                 }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)
                 .task(id: "\(isSelected)|\(routes.deliveryID)|\(routes.target ?? "")") {
@@ -237,9 +227,6 @@ struct GroveCenterView: View {
                     NavigationLink { AppSettingsView() } label: {
                         GroveFeatureRow(title: "设置", subtitle: "外观、候选语音与本机存储", icon: "gearshape", tint: SleepPalette.deep)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("enhancedSettings")
-                    NavigationLink { CanopyPrototypeView() } label: {
-                        GroveFeatureRow(title: "夜间交互体验", subtitle: "八个场景 · 演示与真实记录分开", icon: "sparkles.rectangle.stack")
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("canopyPrototype")
                     Text("Sleep Canopy · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                         .font(.caption).foregroundStyle(SleepPalette.muted).frame(maxWidth: .infinity).padding(.top, 20)
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)

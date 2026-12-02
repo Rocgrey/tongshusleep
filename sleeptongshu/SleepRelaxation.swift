@@ -210,11 +210,13 @@ struct BreathingView: View {
     }
 }
 struct WhiteNoiseView: View {
+    var initialNeed: SleepSoundNeed? = nil
     @StateObject private var audio = WhiteNoisePlayer.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var minutes = 30
     @State private var selection = 0
     @State private var category: GroveNoise.Category?
+    @State private var need: SleepSoundNeed?
     @State private var help: MetricHelp?
     var body: some View {
         ScrollView {
@@ -231,21 +233,30 @@ struct WhiteNoiseView: View {
                     Text("全部 24").tag(Optional<GroveNoise.Category>.none)
                     ForEach(GroveNoise.Category.allCases, id: \.self) { item in Text(item.title).tag(Optional(item)) }
                 }.pickerStyle(.segmented).accessibilityIdentifier("soundCategory")
+                ScrollView(.horizontal,showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        Button("全部声音") { need = nil; category = nil }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("soundNeed-all")
+                        ForEach(SleepSoundNeed.allCases) { item in
+                            Button { need = need == item ? nil : item; category = nil } label: {
+                                HStack { Text(item.title); if need == item { Image(systemName: "checkmark") } }
+                            }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("soundFilter-" + item.id)
+                                .accessibilityValue(need == item ? "已选择" : "未选择")
+                        }
+                    }
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 16) {
-                    ForEach(GroveNoise.library.filter { category == nil || $0.category == category }) { sound in
+                    ForEach(GroveNoise.library.filter { (category == nil || $0.category == category) && (need == nil || need!.soundIDs.contains($0.id)) }) { sound in
                         Button {
                             selection = sound.id
                             Task { await audio.start(minutes: minutes, sound: sound) }
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
-                                NoiseArtwork(sound: sound).frame(height: 100).clipShape(RoundedRectangle(cornerRadius: 8))
+                                NoiseArtwork(sound: sound).aspectRatio(1.35,contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16))
                                 HStack(alignment: .top) {
                                     Text(sound.title).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 0)
                                     Image(systemName: selection == sound.id && audio.playing ? "speaker.wave.2.fill" : "play.circle")
                                 }
-                                Text(sound.descriptor.components(separatedBy: " · ").first ?? sound.category.title)
-                                    .font(.caption).foregroundStyle(SleepPalette.muted)
                             }.foregroundStyle(SleepPalette.ink).padding(10)
                                 .background(selection == sound.id ? GroveColor.allCases[sound.id % 5].wash : SleepPalette.surface, in: RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(selection == sound.id ? GroveColor.allCases[sound.id % 5].tint : .clear, lineWidth: 2))
@@ -256,6 +267,8 @@ struct WhiteNoiseView: View {
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }.navigationTitle("声音陪伴").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .onAppear { if audio.deadline != nil { selection = audio.sound.id } }
+            .task(id: initialNeed) { need = initialNeed; category = nil }
+            .onChange(of: category) { _, value in if value != nil { need = nil } }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
     private var controls: some View {
@@ -277,34 +290,12 @@ struct WhiteNoiseView: View {
             HStack { Image(systemName: "speaker.wave.1"); Slider(value: $audio.volume, in: 0...1).accessibilityLabel("音量"); Image(systemName: "speaker.wave.3") }.tint(GroveColor.coral.tint)
             Picker(selection: $minutes) { ForEach([5,15,30,45,60,90], id: \.self) { Text("\($0) 分钟").tag($0) } } label: { Label("关闭定时", systemImage: "timer") }
                 .pickerStyle(.menu).disabled(audio.deadline != nil).accessibilityIdentifier("noiseTimer")
-            if let end = audio.deadline { Text("\(end.formatted(date: .omitted, time: .shortened)) 渐弱停止，离开页面仍有效。停止后可重新设置时长。").font(.caption).foregroundStyle(SleepPalette.muted) }
+            if let end = audio.deadline { Label("\(end.formatted(date: .omitted, time: .shortened)) 停止",systemImage: "timer").font(.caption).foregroundStyle(SleepPalette.muted) }
             if let message = audio.message { Text(message).font(.caption).foregroundStyle(SleepPalette.rose) }
         }.groveWash(.lavender)
     }
 }
 
-/// Small native illustrations; each preset has its own color, symbol and wave contour.
-private struct NoiseArtwork: View {
-    let sound: GroveNoise
-    private var color: GroveColor { GroveColor.allCases[sound.id % 5] }
-    var body: some View {
-        ZStack {
-            color.wash
-            Canvas { context, size in
-                for row in 0..<(sound.id % 3 + 3) {
-                    var path = Path()
-                    for step in 0...60 {
-                        let x = size.width * Double(step) / 60
-                        let y = size.height * 0.65 + Double(row) * 9 + sin(Double(step) / 60 * .pi * Double(sound.id % 7 + 2) + Double(row)) * Double(sound.id % 5 + 4)
-                        if step == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
-                    }
-                    context.stroke(path, with: .color(color.tint.opacity(0.15)), lineWidth: 2)
-                }
-            }
-            Image(systemName: sound.symbol).font(.system(size: 36, weight: .light)).symbolRenderingMode(.hierarchical).foregroundStyle(color.tint).offset(y: -8)
-        }.accessibilityHidden(true)
-    }
-}
 struct GoodnightView: View {
     @EnvironmentObject private var content: ContentStore
     var body: some View {

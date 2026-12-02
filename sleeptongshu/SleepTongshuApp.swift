@@ -170,7 +170,7 @@ struct RootTabView: View {
             SleepDashboardView(isSelected: tab == .sleep).tabItem { Label { Text("睡眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 0)) } }.tag(SleepTab.sleep)
             SleepClassroomView(isSelected: tab == .classroom).tabItem { Label { Text("科普") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 1)) } }.tag(SleepTab.classroom)
             NavigationStack { PSQIView() }.tabItem { Label { Text("测睡眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 2)) } }.tag(SleepTab.assessment)
-            GroveRelaxView(isSelected: tab == .relax).tabItem { Label { Text("助眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 3)) } }.tag(SleepTab.relax)
+            GroveRelaxView(isSelected: tab == .relax).tabItem { Label { Text("助眠工具") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 3)) } }.tag(SleepTab.relax)
             GroveCenterView(isSelected: tab == .center).tabItem { Label { Text("用户中心") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 4)) } }.tag(SleepTab.center)
         }
         .toolbarBackground(.visible, for: .tabBar)

@@ -12,6 +12,11 @@ struct PSQIView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-ui-testing-psqi-history") {
+                    Text("问卷界面测试记录 · 非真实健康数据").font(.caption).foregroundStyle(SleepPalette.muted)
+                }
+                #endif
                 GroveSectionBanner(title: "了解自己的睡眠", subtitle: "回顾近 1 个月，而不是只看昨晚", symbol: "moon.stars.fill", color: .lavender)
                 Text("匹兹堡睡眠质量指数 · PSQI").font(.title2.bold())
                 HStack(spacing: 24) {
@@ -21,15 +26,12 @@ struct PSQIView: View {
                 Button { takingTest = true } label: {
                     Label("开始睡眠自测", systemImage: "pencil.and.list.clipboard").frame(maxWidth: .infinity).padding(.vertical, 10)
                 }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).accessibilityIdentifier("startPSQI")
-                Text("仅作科普参考，不作诊断 · 记录保存在本机")
+                Text("仅作科普参考，不作诊断")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
                 if let message = history.message { Text(message).foregroundStyle(SleepPalette.rose) }
-                if history.entries.count > 1 {
-                    Text("自己的变化，比比较更重要").font(.headline)
-                    Chart(history.entries.reversed()) { entry in
-                        LineMark(x: .value("日期", entry.date), y: .value("PSQI", entry.result.total)).foregroundStyle(GroveColor.lavender.tint)
-                        PointMark(x: .value("日期", entry.date), y: .value("PSQI", entry.result.total)).foregroundStyle(GroveColor.coral.tint)
-                    }.chartYScale(domain: 0...21).frame(height: 150).accessibilityLabel("本机 PSQI 自测历史，0 到 21 分")
+                if let latest = history.entries.first {
+                    PSQIReportCard(entry: latest,history: history.entries)
+                    GroveAssessmentRecommendation(entry: latest)
                 }
                 if history.entries.isEmpty { Text("完成后，这里会留下你的自测记录。").font(.subheadline).foregroundStyle(SleepPalette.muted) }
                 ForEach(history.entries) { entry in
@@ -157,7 +159,6 @@ private struct PSQIResultView: View {
     let entry: PSQIEntry
     let history: [PSQIEntry]
     @State private var help: MetricHelp?
-    private var comparison: PSQIComparison { PSQIComparison(entry: entry, history: history) }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -181,7 +182,7 @@ private struct PSQIResultView: View {
                         help = MetricHelp(title: "自测分数怎么看？", body: "分数越高表示自述困扰越多，不是睡眠表现的百分制评分。原研究常以超过 5 分提示值得进一步关注，不能据此判断疾病或严重程度。\n\n困扰方向由入睡耗时、夜间醒来频率与睡眠时长整理，不是官方失眠分型。不能据此判断深睡多少或夜间醒来次数。建议只是练习选择参考。")
                     } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("自测结果说明")
                 }
-                historySection
+                PSQIReportCard(entry: entry,history: history)
                 GroveAssessmentRecommendation(entry: entry)
                 VStack(alignment: .leading, spacing: 18) {
                     Text("七个方面，各 0–3 分").font(.headline)
@@ -201,58 +202,21 @@ private struct PSQIResultView: View {
                 Text("你更值得照顾的方向").font(.title2.bold())
                 Text(entry.result.direction).font(.headline).foregroundStyle(GroveColor.coral.tint)
                 ForEach(entry.result.concerns, id: \.self) { concern in
-                    VStack(alignment: .leading, spacing: 8) { Text(concern.title).font(.headline); Text(concern.suggestion).font(.subheadline) }.groveWash(.honey)
+                    HStack {
+                        Label(concern.title,systemImage: "leaf")
+                        Spacer()
+                        Button { help = MetricHelp(title: concern.title,body: concern.suggestion) } label: { Image(systemName: "info.circle").frame(width: 44,height: 44) }.accessibilityLabel(concern.title + "改善方向")
+                    }
                 }
-                if entry.result.concerns.isEmpty { Text("继续保持规律作息；即使自测分数不高，若长期疲惫或困扰影响生活，也值得寻求专业帮助。") }
+                if entry.result.concerns.isEmpty { Text("继续保持规律作息").font(.subheadline).foregroundStyle(SleepPalette.muted) }
                 Link(destination: URL(string: "https://sleep.tongshugene.net/#contact")!) {
                     Label("咨询睡眠顾问", systemImage: "bubble.left.and.bubble.right.fill")
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                 }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("psqiAdvisor")
-                Text("前往官网的睡眠顾问联系区。自测答案不会随链接发送。")
-                    .font(.caption).foregroundStyle(SleepPalette.muted)
                 DisclosureGroup("计分与参考资料") { PSQIReference() }
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }.navigationTitle("这次自测").navigationBarTitleDisplayMode(.inline)
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
-    }
-    private var historySection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("和上次的自己比一比", systemImage: "chart.xyaxis.line").font(.headline)
-            if let previous = comparison.previous, let delta = comparison.delta {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) { scoreChange(previous, delta: delta) }
-                    VStack(alignment: .leading, spacing: 12) { scoreChange(previous, delta: delta) }
-                }
-                Text(delta < 0 ? "这次比上次少了 \(-delta) 分，自述睡眠困扰有所减少。继续留意哪些习惯让自己睡得更舒服。" : delta > 0 ? "这次比上次多了 \(delta) 分，自述睡眠困扰有所增加。可以从下方分项找到值得照顾的方向。" : "两次总分相同，也可以看看下方各方面的变化。")
-                    .font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                Chart(comparison.timeline) { point in
-                    LineMark(x: .value("自测时间", point.date), y: .value("分数", point.result.total))
-                        .foregroundStyle(GroveColor.lavender.tint)
-                    PointMark(x: .value("自测时间", point.date), y: .value("分数", point.result.total))
-                        .foregroundStyle(GroveColor.coral.tint)
-                }.chartYScale(domain: 0...21).frame(height: 140)
-                    .accessibilityLabel("截至这次的自测历史，分数越低表示自述困扰越少")
-                ForEach(Array(PSQI.componentNames.enumerated()), id: \.offset) { index, name in
-                    HStack {
-                        Text(name); Spacer()
-                        Text("\(previous.result.components[index]) → \(entry.result.components[index]) 分").monospacedDigit()
-                    }.font(.caption).foregroundStyle(SleepPalette.muted)
-                }
-            } else {
-                Text("这是你的第一份可对比记录。下次完成后，会在这里展示分数变化和历史曲线。")
-                    .font(.subheadline).foregroundStyle(SleepPalette.muted)
-            }
-            Text("每次都回顾近 1 个月；相隔很近的自测覆盖期会重叠。分数变化反映回答的变化，不代表身体状态在一天内同幅度改变。")
-                .font(.caption).foregroundStyle(SleepPalette.muted)
-        }.groveWash(.sky).accessibilityElement(children: .contain).accessibilityIdentifier("psqiHistoryComparison")
-    }
-    @ViewBuilder private func scoreChange(_ previous: PSQIEntry, delta: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("上次 · \(previous.date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(SleepPalette.muted)
-            Text("\(previous.result.total) → \(entry.result.total) 分").font(.title2.bold()).monospacedDigit()
-        }
-        Label(delta == 0 ? "持平" : "\(abs(delta)) 分", systemImage: delta < 0 ? "arrow.down.right" : delta > 0 ? "arrow.up.right" : "equal")
-            .font(.headline).foregroundStyle(delta > 0 ? GroveColor.coral.tint : GroveColor.mint.tint)
     }
 }
 

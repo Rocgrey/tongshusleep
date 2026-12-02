@@ -51,8 +51,10 @@ struct CanopyRGB: Equatable {
 
 enum CanopyPalette: String, CaseIterable, Identifiable {
     case mist, pine, blush, sage, violet, blue, olive
+    case coral, apricot, marigold, persimmon, rose, peach, raspberry
     var id: String { rawValue }
-    var title: String { ["雾灰", "松绿", "藕粉", "鼠尾草", "雾紫", "雾蓝", "橄榄"][Self.allCases.firstIndex(of: self)!] }
+    var title: String { ["雾灰", "松绿", "藕粉", "鼠尾草", "雾紫", "雾蓝", "橄榄", "珊瑚晴光", "杏子奶糖", "金盏暖阳", "柿子晚霞", "玫瑰心情", "蜜桃微风", "莓果拥抱"][Self.allCases.firstIndex(of: self)!] }
+    var isWarm: Bool { Self.allCases.firstIndex(of: self)! >= 7 }
     var pigments: [CanopyRGB] {
         let values: [UInt32]
         switch self {
@@ -63,6 +65,13 @@ enum CanopyPalette: String, CaseIterable, Identifiable {
         case .violet: values = [0xC6B7CF,0x7C7582,0xD5DEDD,0xFDF9EE,0x211E25]
         case .blue: values = [0xB6C2CF,0x97979C,0xDBDDDA,0xFDF9EE,0x222428]
         case .olive: values = [0xC1C2A7,0x778585,0xEBD6CE,0xFDF9EE,0x202725]
+        case .coral: values = [0xF5776B,0x8E393E,0xF7B5A1,0xFFF1DB,0x2B1B22]
+        case .apricot: values = [0xF5A24B,0x885336,0xECC190,0xFFF3D9,0x29201D]
+        case .marigold: values = [0xE9B939,0x75602C,0xEBCB72,0xFFF7D6,0x26221A]
+        case .persimmon: values = [0xEA7044,0x8A4036,0xF1A77D,0xFFF0DA,0x2B1E20]
+        case .rose: values = [0xEC779C,0x873F62,0xE8AEC5,0xFFF0E8,0x2A1C29]
+        case .peach: values = [0xF6A08D,0x955B62,0xF4C8AD,0xFFF3DF,0x2B2024]
+        case .raspberry: values = [0xD96185,0x79384D,0xE9A7B3,0xFFEBDD,0x291B25]
         }
         return values.map(CanopyRGB.init)
     }
@@ -97,7 +106,7 @@ struct CanopyTokens {
         legibleSurfaces = surfaces
         ink = p[3].readable(on: surfaces)
         muted = p[2].readable(on: surfaces)
-        accent = p[0].mix(night ? p[3] : p[4], night ? 0.58 : 0.32).readable(on: surfaces)
+        accent = p[0].mix(night ? p[3] : p[4], night ? (palette.isWarm ? 0.18 : 0.58) : 0.32).readable(on: surfaces)
         onAccent = p[3].readable(on: [accent,accent.mix(background,0.04),accent.mix(surface,0.04)],minimum: 7)
         line = p[2].mix(surface, 0.62)
     }
@@ -148,8 +157,9 @@ struct CanopyAppearanceView: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Toggle("夜间模式", isOn: $night).accessibilityIdentifier("canopyNight")
             }.listRowBackground(SleepPalette.surface)
-            Section("七种心情色卡") {
-                ForEach(CanopyPalette.allCases) { item in
+            ForEach([false,true], id: \.self) { warm in
+            Section(warm ? "暖色心情" : "柔和夜色") {
+                ForEach(CanopyPalette.allCases.filter { $0.isWarm == warm }) { item in
                     Button { palette = item.rawValue } label: {
                         HStack {
                             HStack(spacing: -4) { ForEach(0..<4) { i in Circle().fill(item.pigments[i].color).frame(width: 24, height: 24).overlay(Circle().stroke(SleepPalette.line, lineWidth: 0.5)) } }
@@ -160,11 +170,11 @@ struct CanopyAppearanceView: View {
                     }.accessibilityIdentifier("canopyPalette-" + item.id).accessibilityValue(palette == item.id ? "已选择" : "未选择")
                 }
             }.listRowBackground(SleepPalette.surface)
+            }
             Section("界面质感") { Picker("质感", selection: $texture) { ForEach(CanopyTexture.allCases) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden() }.listRowBackground(SleepPalette.surface)
             Section("开场小故事") {
                 Picker("故事", selection: $story) { ForEach(CanopyStory.allCases) { Text($0.title).tag($0.id) } }
                 Button("重播开场与引导") { replay = true }.accessibilityIdentifier("canopyReplay")
-                NavigationLink("夜间交互体验") { CanopyPrototypeView() }
             }.listRowBackground(SleepPalette.surface)
         }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
             .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)

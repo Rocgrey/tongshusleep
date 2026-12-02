@@ -25,7 +25,7 @@ extension XCUIApplication {
             XCTAssertTrue(product.waitForExistence(timeout: 5))
             product.tap()
         } else {
-            tabBars.buttons[title == "睡眠课堂" ? "科普" : title].tap()
+            tabBars.buttons[title == "睡眠课堂" ? "科普" : title == "助眠" ? "助眠工具" : title].tap()
         }
     }
 }

@@ -48,21 +48,6 @@ final class CanopyTests: XCTestCase {
             XCTAssertTrue((0...1).contains(CanopyMotion.yawn(p)))
         }
     }
-    func testDemoAssessmentDoesNotInventScoresAndRewardsAreIdempotent() {
-        var state = CanopyDemoState()
-        XCTAssertNil(state.experienceScore); XCTAssertNil(state.category)
-        state.answers = [3,0,1,0]
-        XCTAssertEqual(state.experienceScore,4); XCTAssertEqual(state.category,"A · 入睡困难")
-        state.answers = [3,2,1,0]
-        XCTAssertEqual(state.category,"M · 混合困扰")
-        XCTAssertFalse(state.redeem()); XCTAssertTrue(state.checkIn()); XCTAssertFalse(state.checkIn())
-        XCTAssertEqual(state.stars,10)
-        for day in 2...5 { state.day = day; XCTAssertTrue(state.checkIn()) }
-        XCTAssertTrue(state.redeem()); XCTAssertEqual(state.stars,0); XCTAssertEqual(state.redemptions,1)
-        XCTAssertFalse(state.redeem())
-        XCTAssertEqual(state.checkedDays.count,5)
-        // This state has no HealthKit, PSQI persistence or network dependencies.
-    }
     func testOpeningAudioIsFinitePlayableAndQuiet() throws {
         let normal = CanopyOpeningTone.waveData(yawn: false), yawn = CanopyOpeningTone.waveData(yawn: true)
         XCTAssertNotEqual(normal,yawn)

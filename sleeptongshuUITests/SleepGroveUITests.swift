@@ -21,6 +21,17 @@ final class SleepGroveUITests: XCTestCase {
         let image = XCTAttachment(screenshot: app.screenshot())
         image.name = "sleepgrove-test-" + name; image.lifetime = .keepAlways; add(image)
     }
+    private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
+        // Small, reversible drags keep illustrated tiles from being skipped.
+        for _ in 0..<30 {
+            if element.isHittable { return }
+            let upward = !element.exists || element.frame.minY > app.frame.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.70 : 0.30))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: upward ? 0.49 : 0.51))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        XCTAssertTrue(element.isHittable)
+    }
     func testFiveTabsAndExistingFeaturesRemainReachable() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -78,10 +89,8 @@ final class SleepGroveUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-light"]
         app.launch()
-        app.openGroveSection("科普")
-        app.segmentedControls["classroomSections"].buttons["自测"].tap()
+        app.tabBars.buttons["测睡眠"].tap()
         XCTAssertFalse(app.staticTexts["已有 AIS 自评"].exists)
-        app.buttons["grovePSQI"].tap()
         app.buttons["startPSQI"].tap()
         let questionIDs = ["q1", "q2", "q3", "q4", "q5a", "q5b", "q5c", "q5d", "q5e", "q5f", "q5g", "q5h", "q5i", "q5j", "q6", "q7", "q8", "q9"]
         for question in 0..<18 {
@@ -112,13 +121,14 @@ final class SleepGroveUITests: XCTestCase {
         for _ in 0..<12 where !advisor.isHittable { app.swipeUp() }
         XCTAssertTrue(advisor.isHittable)
         capture(app, "psqi-advisor-test-answers")
-        app.openGroveSection("助眠")
+        app.navigationBars.buttons.firstMatch.tap()
         let practice = app.buttons["assessmentPractice"]
-        XCTAssertTrue(practice.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !practice.isHittable { app.swipeUp() }
+        XCTAssertTrue(practice.isHittable)
         practice.tap()
         XCTAssertTrue(app.navigationBars["4-7-8 呼吸"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.segmentedControls["breathingCycles"].exists)
-        app.buttons["完成"].tap()
+        app.openGroveSection("助眠")
         for _ in 0..<4 where !app.buttons["groveNoise"].isHittable { app.swipeUp() }
         app.buttons["groveNoise"].tap()
         XCTAssertTrue(app.buttons["noisePlayPause"].isHittable)
@@ -134,12 +144,12 @@ final class SleepGroveUITests: XCTestCase {
         categories.buttons["全部 24"].tap()
         for sound in 0..<24 {
             let tile = app.buttons["noise-\(sound)"]
-            for _ in 0..<12 where !tile.isHittable { app.swipeUp() }
+            reveal(app, tile)
             XCTAssertTrue(tile.isHittable, "Sound \(sound) is reachable")
         }
         capture(app, "noise-final-presets")
         app.buttons["noise-23"].tap()
-        for _ in 0..<14 where !app.buttons["noiseStop"].isHittable { app.swipeDown() }
+        reveal(app, app.buttons["noiseStop"])
         XCTAssertTrue(app.staticTexts["正在陪伴你"].waitForExistence(timeout: 8))
         capture(app, "noise-playing-selected-preset")
         app.buttons["noiseStop"].tap()
@@ -150,11 +160,7 @@ final class SleepGroveUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         app.launch()
-        app.openGroveSection("科普")
-        app.segmentedControls["classroomSections"].buttons["自测"].tap()
-        let entry = app.buttons["grovePSQI"]
-        for _ in 0..<4 where !entry.isHittable { app.swipeUp() }
-        entry.tap()
+        app.tabBars.buttons["测睡眠"].tap()
         let start = app.buttons["startPSQI"]
         for _ in 0..<4 where !start.isHittable { app.swipeUp() }
         start.tap()
@@ -174,7 +180,7 @@ final class SleepGroveUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["晚安"].waitForExistence(timeout: 10))
         capture(app, "dark-large-goodnight")
         app.buttons["完成"].tap()
-        XCTAssertTrue(app.tabBars.buttons["助眠"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["助眠工具"].isSelected)
         app.openGroveSection("科普")
         capture(app, "dark-large-learn")
         app.openGroveSection("用户中心")

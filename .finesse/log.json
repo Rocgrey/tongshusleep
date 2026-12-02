@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-02",
+    "target": "Sleep Canopy 0.6.2 integrated assessment and sound tools",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "seven new vivid warm palettes extend existing semantic tokens; all fourteen palettes checked across modes and textures",
+    "composition": "one home assessment entry; real PSQI report and relaxation in central assessment; four illustrated sound preferences and twenty-four distinct covers",
+    "motion": "existing finite opening retained; static music art adds no frame timer; existing press and Reduce Motion behavior reused",
+    "assets": "twenty-four original native instrument and nature cover illustrations; real questionnaire history only",
+    "validation": "see docs/RELEASE_V062.md; isolated labeled UI fixtures, no phone overwrite or new cloud endpoints"
+  },
+  {
+    "date": "2026-12-02",
     "target": "Sleep Canopy 0.6.1 native night experience",
     "register": "product",
     "designLanguage": "apple",

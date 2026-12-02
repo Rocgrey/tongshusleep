@@ -59,7 +59,7 @@ final class AccountUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["晚安"].exists)
         capture("notification-goodnight-test-route")
         app.buttons["完成"].tap()
-        XCTAssertTrue(app.tabBars.buttons["助眠"].isSelected)
+        XCTAssertTrue(app.tabBars.buttons["助眠工具"].isSelected)
     }
     func testNotificationSummaryWaitsForLoginAndOpensSleepTab() {
         app.terminate()

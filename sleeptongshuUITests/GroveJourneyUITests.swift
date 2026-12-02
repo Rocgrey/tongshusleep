@@ -16,17 +16,16 @@ final class GroveJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.tabBars.buttons.element(boundBy: 2).label, "测睡眠")
         capture(app, "v060-central-selftest")
-        app.tabBars.buttons["助眠"].tap()
-        XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))
-        app.buttons["homeAssessment"].tap()
-        XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["助眠工具"].tap()
+        XCTAssertTrue(app.buttons["groveBreathing"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["homeAssessment"].exists)
         app.tabBars.buttons["睡眠"].tap()
         app.buttons["homeAssessment"].tap()
         XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
         app.terminate()
         app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.buttons["tonightCheckIn"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.otherElements["openingPurposes"].exists)
     }
     func testNotificationBypassesPurposeSelection() {
@@ -50,8 +49,9 @@ final class GroveJourneyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-health", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.otherElements["tonightPlan"].waitForExistence(timeout: 10))
-        capture(app, "v060-tonight-plan-test-data")
+        XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.otherElements["tonightPlan"].exists)
+        capture(app, "v062-home-test-data")
         app.openGroveSection("健康")
         let factor = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'factorHelp-'")).firstMatch
         for _ in 0..<16 where !factor.isHittable { app.swipeUp() }
