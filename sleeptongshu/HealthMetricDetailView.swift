@@ -106,7 +106,7 @@ struct HealthMetricDetailView: View {
                         }.font(.system(size: 13)).padding(.vertical, 4)
                     }
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+            }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
                 .navigationTitle(metric.title).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }

@@ -40,6 +40,7 @@ struct SleepDashboardView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     brandHeader
+                    CanopyNightHero()
                     GroveTonightView()
                     GroveAssessmentSummary()
                     Picker("睡眠来源", selection: Binding(get: { source }, set: { sourceOverride = $0; selectedID = nil })) {
@@ -118,7 +119,7 @@ struct SleepDashboardView: View {
                 }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 26)
                     .frame(maxWidth: 680).frame(maxWidth: .infinity)
             }
-            .background(SleepPalette.background)
+            .background { CanopyBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
             .task {
                 await health.refreshSleepIfNeeded(in: context)
@@ -152,7 +153,7 @@ struct SleepDashboardView: View {
     private var brandHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("SleepGrove").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(SleepPalette.ink)
+                Text("Sleep Canopy").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(SleepPalette.ink)
                 Text("昨晚睡得怎么样？").font(.subheadline).foregroundStyle(SleepPalette.muted)
             }
             Spacer(minLength: 8)
@@ -458,7 +459,7 @@ struct TrendsView: View {
                     }
                     GroveHealthSummary()
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).toolbar(.hidden, for: .navigationBar)
+            }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)
                 .sheet(item: $detail) { record in RecordDetailView(record: record) }
         }
     }

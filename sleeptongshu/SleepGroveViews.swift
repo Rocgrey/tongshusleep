@@ -14,13 +14,13 @@ struct GroveModuleSheet<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("SleepGrove").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.muted)
+                Text("Sleep Canopy").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.muted)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44) }
                     .accessibilityLabel("返回主页").accessibilityIdentifier("closeGroveModule")
             }.padding(.horizontal, 20)
             content()
-        }.background(SleepPalette.background).presentationDragIndicator(.visible)
+        }.background { CanopyBackdrop() }.presentationDragIndicator(.visible)
             .accessibilityElement(children: .contain).accessibilityIdentifier("groveModuleSurface")
     }
 }
@@ -43,7 +43,7 @@ struct GrovePageHeading: View {
     let subtitle: String
     var body: some View {
         VStack(alignment: .leading, spacing: SleepPalette.Layout.compact) {
-            Text("SleepGrove").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.teal)
+            Text("Sleep Canopy").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.teal)
             Text(title).font(.largeTitle.bold()).foregroundStyle(SleepPalette.ink)
             Text(subtitle).font(.subheadline).foregroundStyle(SleepPalette.muted)
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -138,7 +138,7 @@ struct GroveRelaxView: View {
                         GroveFeatureRow(title: "掌心安睡仪", subtitle: "产品介绍与购买", icon: "hand.raised.fingers.spread.fill", tint: GroveColor.coral.tint)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                 }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).toolbar(.hidden, for: .navigationBar)
+            }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)
                 .task(id: "\(isSelected)|\(routes.deliveryID)|\(routes.target ?? "")") {
                     guard isSelected else { return }
                     if ["breathing", "noise", "goodnight"].contains(routes.target ?? "") { route = routes.target; routes.target = nil }
@@ -180,7 +180,7 @@ struct GroveProductsView: View {
                     Label("购买将在京东完成", systemImage: "arrow.up.right.square").font(.caption).foregroundStyle(SleepPalette.muted)
                     ProductIntroductionView()
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).navigationTitle("掌心安睡仪").navigationBarTitleDisplayMode(.inline)
+            }.background { CanopyBackdrop() }.navigationTitle("掌心安睡仪").navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
                 .groveCatalogRefresh(isSelected: isSelected)
     }
@@ -237,10 +237,13 @@ struct GroveCenterView: View {
                     NavigationLink { AppSettingsView() } label: {
                         GroveFeatureRow(title: "设置", subtitle: "外观、候选语音与本机存储", icon: "gearshape", tint: SleepPalette.deep)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("enhancedSettings")
-                    Text("SleepGrove · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    NavigationLink { CanopyPrototypeView() } label: {
+                        GroveFeatureRow(title: "夜间交互体验", subtitle: "八个场景 · 演示与真实记录分开", icon: "sparkles.rectangle.stack")
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("canopyPrototype")
+                    Text("Sleep Canopy · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                         .font(.caption).foregroundStyle(SleepPalette.muted).frame(maxWidth: .infinity).padding(.top, 20)
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).toolbar(.hidden, for: .navigationBar)
+            }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)
                 .sheet(item: $module) { GroveModuleContent(module: $0) }
         }
     }

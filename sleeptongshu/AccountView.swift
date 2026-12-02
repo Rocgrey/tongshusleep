@@ -18,7 +18,7 @@ struct AppEntryView: View {
                 VStack(spacing: 16) {
                     Image(systemName: "moon.stars.fill").font(.system(size: 36)).foregroundStyle(SleepPalette.teal)
                     ProgressView("正在检查登录状态")
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).background(SleepPalette.background)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).background { CanopyBackdrop() }
             } else if account.canRetryRestore {
                 ContentUnavailableView {
                     Label("登录信息已保留", systemImage: "wifi.exclamationmark")
@@ -74,10 +74,10 @@ struct AccountLoginView: View {
                     Image(systemName: "moon.stars.fill").font(.system(size: 28)).foregroundStyle(SleepPalette.teal)
                         .frame(width: 58, height: 58).background(SleepPalette.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                     Spacer()
-                    Text("睡眠同书").font(.system(size: 14)).foregroundStyle(SleepPalette.muted)
+                    Text("让夜晚，慢慢安静下来").font(.system(size: 14)).foregroundStyle(SleepPalette.muted)
                 }.padding(.top, 24)
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("SleepGrove").font(.system(size: 32, weight: .semibold, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
+                    Text("Sleep Canopy").font(.system(size: 32, weight: .semibold, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
                     Text(register ? "创建账号，记录每一晚的自己" : "欢迎回来，今晚也好好休息")
                         .font(.system(size: 15)).foregroundStyle(SleepPalette.muted)
                 }
@@ -152,7 +152,7 @@ struct AccountLoginView: View {
                 Label("登录后自动同步真实睡眠、步数和设备体征到当前账号，可在个人页关闭。", systemImage: "lock.shield")
                     .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
             }.padding(.horizontal, 26).padding(.bottom, 32).frame(maxWidth: 460).frame(maxWidth: .infinity)
-        }.scrollDismissesKeyboard(.interactively).background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+        }.scrollDismissesKeyboard(.interactively).background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
             .navigationDestination(isPresented: $showsRecovery) {
                 PasswordRecoveryView(client: account.client, method: method, phone: phone, email: email)
                     .toolbar(.visible, for: .navigationBar)
@@ -226,7 +226,7 @@ struct AccountCenterView: View {
                         }.disabled(account.isLoading).accessibilityIdentifier("accountSignOut")
                     }
                 }
-            }.scrollContentBackground(.hidden).background(SleepPalette.background)
+            }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
                 .navigationTitle("我的账号").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
                 .confirmationDialog("退出当前账号？", isPresented: $confirmsExit, titleVisibility: .visible) {

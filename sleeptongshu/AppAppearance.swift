@@ -37,17 +37,7 @@ struct AppSettingsView: View {
         List {
             Section("通用") {
                 NavigationLink("外观") {
-                    List(AppAppearance.allCases) { theme in
-                        Button { appearance = theme.rawValue } label: {
-                            HStack {
-                                Circle().fill(Color(uiColor: theme.accent)).frame(width: 20, height: 20)
-                                Text(theme.title).foregroundStyle(.primary)
-                                Spacer()
-                                if theme.rawValue == appearance { Image(systemName: "checkmark") }
-                            }.padding(.vertical, 8)
-                        }.accessibilityIdentifier("theme-" + theme.rawValue)
-                            .accessibilityValue(theme.rawValue == appearance ? "已选择" : "未选择")
-                    }.navigationTitle("外观")
+                    CanopyAppearanceView()
                 }
                 NavigationLink("提醒") { ReminderSettingsView() }
             }

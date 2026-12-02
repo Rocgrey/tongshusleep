@@ -60,7 +60,7 @@ struct MonitoringView: View {
                     else { wearablePanel; differences }
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }
-            .background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+            .background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsLocalData) { LocalDataView() }
             .navigationDestination(isPresented: $showsVitals) {
@@ -73,7 +73,7 @@ struct MonitoringView: View {
                     ScrollView {
                         PhoneReportView(night: .preview(start: Calendar.current.startOfDay(for: .now).addingTimeInterval(-3600)), isPreview: true)
                             .padding(22)
-                    }.background(SleepPalette.background).navigationTitle("手机报告示例").navigationBarTitleDisplayMode(.inline)
+                    }.background { CanopyBackdrop() }.navigationTitle("手机报告示例").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showPreview = false } } }
                 }
             }

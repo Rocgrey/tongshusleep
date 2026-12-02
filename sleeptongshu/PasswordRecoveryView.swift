@@ -97,7 +97,7 @@ struct PasswordRecoveryView: View {
             Section { Button("返回登录") { dismiss() }.accessibilityIdentifier("recoveryBackToLogin") }
         }
         .disabled(store.isLoading).scrollDismissesKeyboard(.interactively)
-        .scrollContentBackground(.hidden).background(SleepPalette.background)
+        .scrollContentBackground(.hidden).background { CanopyBackdrop() }
         .navigationTitle("忘记密码").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { focused = nil } }

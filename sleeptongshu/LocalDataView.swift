@@ -60,9 +60,9 @@ struct LocalDataView: View {
                     LabeledContent("版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.9")
                     Text("睡眠阶段及体征用于观察个人趋势，不用于医疗诊断。")
                         .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
-                } header: { Text("睡眠同书") }
+                } header: { Text("本地记录") }
             }
-            .scrollContentBackground(.hidden).background(SleepPalette.background)
+            .scrollContentBackground(.hidden).background { CanopyBackdrop() }
             .navigationTitle("本地数据").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .sheet(isPresented: $showsEditor) { SleepEditorView() }

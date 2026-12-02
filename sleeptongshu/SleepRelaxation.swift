@@ -88,7 +88,7 @@ struct BreathingView: View {
                                 cue.introduction { guard preparing else { return }; preparing = false; startClock() }
                             } else { startClock() }
                         }
-                    } label: { Label(running || preparing ? "暂停" : "开始", systemImage: running || preparing ? "pause.fill" : "play.fill").padding(.vertical, 8) }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).foregroundStyle(SleepPalette.onAccent)
+                    } label: { Label(running || preparing ? "暂停" : "开始", systemImage: running || preparing ? "pause.fill" : "play.fill").padding(.vertical, 8) }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint))
                     Button { running = false; preparing = false; elapsed = 0; completed = false; cue.stop() } label: { Label("结束", systemImage: "stop.fill").padding(.vertical, 8) }.buttonStyle(GroveButtonStyle(.secondary))
                 }
                 Toggle("轻声语音引导", isOn: $voice).frame(maxWidth: 300)
@@ -107,7 +107,7 @@ struct BreathingView: View {
                     } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("呼吸与女声设置说明")
                 }
                 Spacer(minLength: 0)
-                }.padding(24).padding(.top, 30).frame(maxWidth: .infinity) }.background(SleepPalette.background)
+                }.padding(24).padding(.top, 30).frame(maxWidth: .infinity) }.background { CanopyBackdrop() }
                 .onChange(of: context.date) { _, now in
                     if running {
                         elapsed = min(Double(cycles * 19), elapsed + max(0, now.timeIntervalSince(lastTick)))
@@ -193,7 +193,7 @@ struct BreathingView: View {
         do { try AVAudioSession.sharedInstance().setCategory(.playback); try AVAudioSession.sharedInstance().setActive(true) }
         catch { message = "音频暂不可用，请稍后再试。"; return }
         player.volume = volume; playing = player.play()
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "SleepGrove · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Sleep Canopy · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
     }
     func pause() { player?.pause(); playing = false; MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0 }
     func stop() { operation = UUID(); loading = false; rendering?.cancel(); rendering = nil; task?.cancel(); task = nil; player?.stop(); playing = false; deadline = nil; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; AudioCoordinator.shared.endPlayback(owner: owner) }
@@ -254,7 +254,7 @@ struct WhiteNoiseView: View {
                     }
                 }.accessibilityIdentifier("groveNoiseSelection")
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
-        }.background(SleepPalette.background).navigationTitle("声音陪伴").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+        }.background { CanopyBackdrop() }.navigationTitle("声音陪伴").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .onAppear { if audio.deadline != nil { selection = audio.sound.id } }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
@@ -271,7 +271,7 @@ struct WhiteNoiseView: View {
             HStack(spacing: 20) {
                 Button { if audio.playing { audio.pause() } else if audio.deadline != nil { audio.resume() } else { Task { await audio.start(minutes: minutes, sound: GroveNoise.library[selection]) } } } label: {
                     Label(audio.playing ? "暂停" : "播放", systemImage: audio.playing ? "pause.fill" : "play.fill").frame(minHeight: 32)
-                }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).foregroundStyle(SleepPalette.onAccent).disabled(audio.loading).accessibilityIdentifier("noisePlayPause")
+                }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).disabled(audio.loading).accessibilityIdentifier("noisePlayPause")
                 Button { audio.stop() } label: { Label("停止", systemImage: "stop.fill").frame(minHeight: 32) }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("noiseStop")
             }
             HStack { Image(systemName: "speaker.wave.1"); Slider(value: $audio.volume, in: 0...1).accessibilityLabel("音量"); Image(systemName: "speaker.wave.3") }.tint(GroveColor.coral.tint)
@@ -316,6 +316,6 @@ struct GoodnightView: View {
                 NavigationLink { BreathingView() } label: { Label("一起慢慢呼吸", systemImage: "wind") }.buttonStyle(GroveButtonStyle(.primary))
                 NavigationLink { WhiteNoiseView() } label: { Label("听一段睡眠曲", systemImage: "music.note") }
             }.padding(24).frame(maxWidth: 680)
-        }.background(SleepPalette.background).navigationTitle("晚安").toolbar(.visible, for: .navigationBar)
+        }.background { CanopyBackdrop() }.navigationTitle("晚安").toolbar(.visible, for: .navigationBar)
     }
 }

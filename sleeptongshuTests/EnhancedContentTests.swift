@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import SwiftUI
 @testable import sleeptongshu
 
 private final class ContentTransport: URLProtocol {
@@ -32,7 +33,7 @@ private final class ContentTransport: URLProtocol {
             let accents = AppAppearance.allCases.map { ($0.rawValue, $0.readableAccent) }
                 + GroveColor.allCases.map { ("grove-\($0.rawValue)", UIColor($0.tint)) }
             for (name, accent) in accents {
-                let foreground = luminance(UIColor(SleepPalette.onAccent), traits)
+                let foreground = luminance(UIColor(CanopyTheme.foreground(on: Color(uiColor: accent), scheme: style == .dark ? .dark : .light)), traits)
                 // Verify both ends of the translucent button gradient over its possible surfaces.
                 for surface in [SleepPalette.background, SleepPalette.surface] {
                     for opacity in [1.0, style == .dark ? 0.94 : 0.96] {

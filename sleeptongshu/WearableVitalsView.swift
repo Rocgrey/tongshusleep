@@ -75,7 +75,7 @@ struct WearableVitalsView: View {
                 }
             }.padding(SleepPalette.Layout.page).padding(.bottom, 32).frame(maxWidth: SleepPalette.Layout.contentWidth).frame(maxWidth: .infinity)
         }
-        .background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+        .background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
         .navigationTitle("体征记录").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
         .onAppear { refreshSelection() }
         .onChange(of: device) { _, _ in refreshKind() }

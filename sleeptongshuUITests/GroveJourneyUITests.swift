@@ -4,9 +4,13 @@ final class GroveJourneyUITests: XCTestCase {
     func testOpeningPurposeAndCentralAssessment() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-grovePurposeChosenV060", "NO", "-ui-testing-light"]
+        app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-canopyOnboardedV061", "NO", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["canopyEnter"].waitForExistence(timeout: 5))
+        app.buttons["canopyEnter"].tap()
+        app.buttons["canopyOnboardNext"].tap()
+        app.buttons["canopyOnboardNext"].tap()
+        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 5))
         capture(app, "v060-opening")
         app.buttons["睡眠正困扰着我"].tap()
         XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
@@ -27,7 +31,7 @@ final class GroveJourneyUITests: XCTestCase {
     }
     func testNotificationBypassesPurposeSelection() {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-grovePurposeChosenV060", "NO", "-ui-testing-notification-route", "noise"]
+        app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-canopyOnboardedV061", "NO", "-ui-testing-notification-route", "noise"]
         app.launch()
         XCTAssertTrue(app.buttons["noisePlayPause"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.otherElements["openingPurposes"].exists)

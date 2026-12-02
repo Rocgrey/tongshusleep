@@ -1,0 +1,173 @@
+import SwiftUI
+
+private struct CanopyRevisionKey: EnvironmentKey { static let defaultValue = "pineglass" }
+private struct CanopyForceStillKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var canopyForceStill: Bool {
+        get { self[CanopyForceStillKey.self] }
+        set { self[CanopyForceStillKey.self] = newValue }
+    }
+    var canopyRevision: String {
+        get { self[CanopyRevisionKey.self] }
+        set { self[CanopyRevisionKey.self] = newValue }
+    }
+}
+
+/// The demo's five base pigments are the single source for every appearance.
+struct CanopyRGB: Equatable {
+    let r: Double
+    let g: Double
+    let b: Double
+    init(_ hex: UInt32) {
+        r = Double((hex >> 16) & 255) / 255
+        g = Double((hex >> 8) & 255) / 255
+        b = Double(hex & 255) / 255
+    }
+    init(r: Double, g: Double, b: Double) { self.r = r; self.g = g; self.b = b }
+    func mix(_ other: Self, _ amount: Double) -> Self {
+        let t = min(1, max(0, amount))
+        return Self(r: r + (other.r-r)*t, g: g + (other.g-g)*t, b: b + (other.b-b)*t)
+    }
+    var luminance: Double {
+        func linear(_ x: Double) -> Double { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+    func contrast(_ other: Self) -> Double {
+        (max(luminance, other.luminance) + 0.05) / (min(luminance, other.luminance) + 0.05)
+    }
+    var uiColor: UIColor { UIColor(red: r, green: g, blue: b, alpha: 1) }
+    var color: Color { Color(uiColor: uiColor) }
+    /// Move toward the most legible endpoint, retaining the original hue where possible.
+    func readable(on backgrounds: [Self], minimum: Double = 4.8) -> Self {
+        let light = Self(0xFFFFFF), dark = Self(0x000000)
+        let endpoint = backgrounds.map { light.contrast($0) }.min()! >= backgrounds.map { dark.contrast($0) }.min()! ? light : dark
+        for step in 0...100 {
+            let candidate = mix(endpoint, Double(step)/100)
+            if backgrounds.allSatisfy({ candidate.contrast($0) >= minimum }) { return candidate }
+        }
+        return endpoint
+    }
+}
+
+enum CanopyPalette: String, CaseIterable, Identifiable {
+    case mist, pine, blush, sage, violet, blue, olive
+    var id: String { rawValue }
+    var title: String { ["雾灰", "松绿", "藕粉", "鼠尾草", "雾紫", "雾蓝", "橄榄"][Self.allCases.firstIndex(of: self)!] }
+    var pigments: [CanopyRGB] {
+        let values: [UInt32]
+        switch self {
+        case .mist: values = [0x6F7C80,0x404547,0xA1AAAB,0xF0DEBD,0x1E2325]
+        case .pine: values = [0x3D5749,0x2D3626,0x80838E,0xF0DEBD,0x161E18]
+        case .blush: values = [0xCFB7BC,0x858479,0xD6DAEB,0xFDF9EE,0x26231F]
+        case .sage: values = [0xB4C2B6,0x857979,0xE0CEE0,0xFDF9EE,0x262120]
+        case .violet: values = [0xC6B7CF,0x7C7582,0xD5DEDD,0xFDF9EE,0x211E25]
+        case .blue: values = [0xB6C2CF,0x97979C,0xDBDDDA,0xFDF9EE,0x222428]
+        case .olive: values = [0xC1C2A7,0x778585,0xEBD6CE,0xFDF9EE,0x202725]
+        }
+        return values.map(CanopyRGB.init)
+    }
+}
+
+enum CanopyTexture: String, CaseIterable, Identifiable {
+    case standard, glass, frost, darkFrost
+    var id: String { rawValue }
+    var title: String { switch self { case .standard: "标准"; case .glass: "磨砂玻璃"; case .frost: "毛玻璃"; case .darkFrost: "磨砂深色" } }
+    var pigmentOpacity: Double { switch self { case .standard: 1; case .glass: 0.90; case .frost: 0.86; case .darkFrost: 0.94 } }
+}
+
+struct CanopyTokens {
+    let pigments: [CanopyRGB]
+    let background: CanopyRGB
+    let surface: CanopyRGB
+    let ink: CanopyRGB
+    let muted: CanopyRGB
+    let accent: CanopyRGB
+    let onAccent: CanopyRGB
+    let line: CanopyRGB
+    let night: Bool
+    let legibleSurfaces: [CanopyRGB]
+    init(palette: CanopyPalette, night: Bool, texture: CanopyTexture) {
+        let night = night || texture == .darkFrost
+        let p = palette.pigments, white = CanopyRGB(0xFFFFFF)
+        pigments = p; self.night = night
+        background = night ? p[4].mix(white, 0.08) : p[3].mix(white, 0.35)
+        // The tint floor constrains material contrast even over moving ambient light.
+        surface = texture == .darkFrost ? p[4].mix(white, 0.10) : night ? p[4].mix(white, 0.16) : p[3].mix(white, 0.85)
+        let surfaces = [background,surface,surface.mix(CanopyRGB(0),1-texture.pigmentOpacity),surface.mix(white,1-texture.pigmentOpacity)]
+        legibleSurfaces = surfaces
+        ink = p[3].readable(on: surfaces)
+        muted = p[2].readable(on: surfaces)
+        accent = p[0].mix(night ? p[3] : p[4], night ? 0.58 : 0.32).readable(on: surfaces)
+        onAccent = p[3].readable(on: [accent,accent.mix(background,0.04),accent.mix(surface,0.04)],minimum: 7)
+        line = p[2].mix(surface, 0.62)
+    }
+    func tint(_ index: Int) -> CanopyRGB {
+        let seed = pigments[[3,2,0,3,2][index % 5]]
+        return seed.readable(on: legibleSurfaces)
+    }
+}
+
+enum CanopyTheme {
+    private static let catalog: [String: CanopyTokens] = {
+        var values: [String: CanopyTokens] = [:]
+        for palette in CanopyPalette.allCases { for night in [true,false] { for texture in CanopyTexture.allCases {
+            values["\(palette.id)|\(night)|\(texture.id)"] = CanopyTokens(palette: palette,night: night,texture: texture)
+        } } }
+        return values
+    }()
+    static var palette: CanopyPalette { CanopyPalette(rawValue: UserDefaults.standard.string(forKey: "canopyPalette") ?? "pine") ?? .pine }
+    static var texture: CanopyTexture { CanopyTexture(rawValue: UserDefaults.standard.string(forKey: "canopyTexture") ?? "glass") ?? .glass }
+    static func tokens(night: Bool) -> CanopyTokens { catalog["\(palette.id)|\(night)|\(texture.id)"]! }
+    static func color(_ value: @escaping (CanopyTokens) -> CanopyRGB) -> Color {
+        // UIKit can resolve an existing Color again after a live palette change.
+        return Color(uiColor: UIColor { traits in
+            value(tokens(night: traits.userInterfaceStyle == .dark)).uiColor
+        })
+    }
+    static func foreground(on color: Color, scheme: ColorScheme) -> Color {
+        let ui = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let pigment = CanopyRGB(r: r, g: g, b: b)
+        let tokens = tokens(night: scheme == .dark)
+        let backgrounds = [pigment,pigment.mix(tokens.background,0.06),pigment.mix(tokens.surface,0.06)]
+        return CanopyRGB(0xFDF9EE).readable(on: backgrounds, minimum: 7).color
+    }
+}
+
+struct CanopyAppearanceView: View {
+    @AppStorage("canopyPalette") private var palette = "pine"
+    @AppStorage("canopyNight") private var night = true
+    @AppStorage("canopyTexture") private var texture = "glass"
+    @AppStorage("canopyStory") private var story = "breathing"
+    @State private var replay = false
+    var body: some View {
+        List {
+            Section {
+                GroveSectionBanner(title: "把夜晚调成喜欢的颜色", subtitle: "Sleep Canopy", symbol: "moon.fill", color: .mint)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                Toggle("夜间模式", isOn: $night).accessibilityIdentifier("canopyNight")
+            }.listRowBackground(SleepPalette.surface)
+            Section("七种心情色卡") {
+                ForEach(CanopyPalette.allCases) { item in
+                    Button { palette = item.rawValue } label: {
+                        HStack {
+                            HStack(spacing: -4) { ForEach(0..<4) { i in Circle().fill(item.pigments[i].color).frame(width: 24, height: 24).overlay(Circle().stroke(SleepPalette.line, lineWidth: 0.5)) } }
+                            Text(item.title).foregroundStyle(SleepPalette.ink)
+                            Spacer()
+                            if palette == item.rawValue { Image(systemName: "checkmark.circle.fill").foregroundStyle(SleepPalette.teal) }
+                        }.frame(minHeight: 44)
+                    }.accessibilityIdentifier("canopyPalette-" + item.id).accessibilityValue(palette == item.id ? "已选择" : "未选择")
+                }
+            }.listRowBackground(SleepPalette.surface)
+            Section("界面质感") { Picker("质感", selection: $texture) { ForEach(CanopyTexture.allCases) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden() }.listRowBackground(SleepPalette.surface)
+            Section("开场小故事") {
+                Picker("故事", selection: $story) { ForEach(CanopyStory.allCases) { Text($0.title).tag($0.id) } }
+                Button("重播开场与引导") { replay = true }.accessibilityIdentifier("canopyReplay")
+                NavigationLink("夜间交互体验") { CanopyPrototypeView() }
+            }.listRowBackground(SleepPalette.surface)
+        }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
+            .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
+            .fullScreenCover(isPresented: $replay) { CanopyOpeningView(needsOnboarding: true) { _ in replay = false } }
+    }
+}

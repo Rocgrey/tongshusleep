@@ -2,6 +2,7 @@ import SwiftUI
 
 // Native Swiss-style controls share the existing palette and retain system focus behavior.
 struct GroveButtonStyle: ButtonStyle {
+    @Environment(\.canopyRevision) private var themeRevision
     enum Emphasis { case primary, secondary }
     let emphasis: Emphasis
     var color: Color = SleepPalette.teal
@@ -14,15 +15,16 @@ struct GroveButtonStyle: ButtonStyle {
     @State private var hovering = false
     init(_ emphasis: Emphasis, color: Color = SleepPalette.teal) { self.emphasis = emphasis; self.color = color }
     func makeBody(configuration: Configuration) -> some View {
+        let _ = themeRevision
         let accent = configuration.role == .destructive ? GroveColor.coral.tint : color
         let primary = emphasis == .primary
         configuration.label
             .font(SleepPalette.TypeStyle.action)
-            .foregroundStyle(primary ? SleepPalette.onAccent : accent)
+            .foregroundStyle(primary ? CanopyTheme.foreground(on: accent, scheme: scheme) : accent)
             .padding(.horizontal, SleepPalette.Layout.inset).padding(.vertical, 10).frame(minHeight: SleepPalette.Layout.touch)
             .background {
                 RoundedRectangle(cornerRadius: SleepPalette.Layout.radius)
-                    .fill(primary ? accent : SleepPalette.surface)
+                    .fill(LinearGradient(colors: primary ? [accent, accent.opacity(0.96)] : [SleepPalette.surface, SleepPalette.surface], startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay {
                 RoundedRectangle(cornerRadius: SleepPalette.Layout.radius).strokeBorder(
@@ -73,7 +75,7 @@ private struct GroveSurface: ViewModifier {
     @Environment(\.displayScale) private var scale
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
-        content.background(SleepPalette.surface, in: RoundedRectangle(cornerRadius: SleepPalette.Layout.radius))
+        content.background { CanopyCardSurface() }
             .overlay { RoundedRectangle(cornerRadius: SleepPalette.Layout.radius).strokeBorder(SleepPalette.line, lineWidth: contrast == .increased ? 1.5 : 1 / scale).allowsHitTesting(false) }
             .shadow(color: SleepPalette.ink.opacity(SleepPalette.Interaction.shadowOpacity / 2), radius: SleepPalette.Interaction.shadowRadius, y: 1)
     }

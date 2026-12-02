@@ -4,14 +4,10 @@ import SwiftUI
 enum GroveColor: Int, CaseIterable {
     case coral, lavender, mint, honey, sky
     var tint: Color {
-        let light: [UInt32] = [0xB84636, 0x7051B2, 0x187566, 0x916010, 0x316EA2]
-        let dark: [UInt32] = [0xFFAD9D, 0xCEB6FF, 0x94DBC4, 0xF4D18E, 0x9ACDF8]
-        return Color(uiColor: AppAppearance.adaptive(light[rawValue], dark[rawValue]))
+        CanopyTheme.color { $0.tint(rawValue) }
     }
     var wash: Color {
-        let light: [UInt32] = [0xFBE8E2, 0xEFE8FA, 0xE1F3EB, 0xFCF0CF, 0xE5EFFB]
-        let dark: [UInt32] = [0x372729, 0x302A40, 0x21382F, 0x383320, 0x223441]
-        return Color(uiColor: AppAppearance.adaptive(light[rawValue], dark[rawValue]))
+        CanopyTheme.color { $0.surface.mix($0.pigments[[3,2,0,3,2][rawValue]], 0.04) }
     }
 }
 
@@ -22,15 +18,13 @@ struct GroveSectionBanner: View {
     var color: GroveColor = .coral
     var body: some View {
         HStack(spacing: SleepPalette.Layout.inset) {
-            Image(systemName: symbol).font(.system(size: 34, weight: .medium))
-                .symbolRenderingMode(.hierarchical).foregroundStyle(color.tint)
-                .frame(width: 66, height: 72)
+            CanopyBlockIcon(kind: color.rawValue).frame(width: 60, height: 60)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(SleepPalette.TypeStyle.heading).foregroundStyle(SleepPalette.ink)
                 Text(subtitle).font(.subheadline).foregroundStyle(SleepPalette.muted)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(SleepPalette.Layout.inset)
-            .background(color.wash.opacity(0.65), in: RoundedRectangle(cornerRadius: SleepPalette.Layout.radius))
+            .background { CanopyCardSurface(tint: color.tint) }
     }
 }
 
@@ -57,7 +51,7 @@ struct GroveProgressRings: View {
 
 extension View {
     func groveWash(_ color: GroveColor) -> some View {
-        padding(SleepPalette.Layout.inset).background(color.wash.opacity(0.65), in: RoundedRectangle(cornerRadius: SleepPalette.Layout.radius))
+        padding(SleepPalette.Layout.inset).background { CanopyCardSurface(tint: color.tint) }
             .overlay { RoundedRectangle(cornerRadius: SleepPalette.Layout.radius).strokeBorder(SleepPalette.line, lineWidth: 0.5).allowsHitTesting(false) }
     }
 }

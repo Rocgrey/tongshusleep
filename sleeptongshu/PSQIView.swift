@@ -20,7 +20,7 @@ struct PSQIView: View {
                 }.font(.subheadline).foregroundStyle(SleepPalette.muted)
                 Button { takingTest = true } label: {
                     Label("开始睡眠自测", systemImage: "pencil.and.list.clipboard").frame(maxWidth: .infinity).padding(.vertical, 10)
-                }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).foregroundStyle(SleepPalette.onAccent).accessibilityIdentifier("startPSQI")
+                }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).accessibilityIdentifier("startPSQI")
                 Text("仅作科普参考，不作诊断 · 记录保存在本机")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
                 if let message = history.message { Text(message).foregroundStyle(SleepPalette.rose) }
@@ -51,7 +51,7 @@ struct PSQIView: View {
                 }
                 DisclosureGroup("计分依据与参考资料") { PSQIReference() }
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
-        }.background(SleepPalette.background).navigationTitle("睡眠自测").navigationBarTitleDisplayMode(.inline)
+        }.background { CanopyBackdrop() }.navigationTitle("睡眠自测").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .task(id: scope) { takingTest = false; selected = nil }
             .sheet(isPresented: $takingTest) {
@@ -112,7 +112,7 @@ private struct PSQIForm: View {
                 if let error { Text(error).font(.subheadline).foregroundStyle(SleepPalette.rose) }
                 Text("仅作科普参考，不作诊断").font(.caption).foregroundStyle(SleepPalette.muted)
             }.padding(22)
-        }.scrollDismissesKeyboard(.interactively).background(SleepPalette.background)
+        }.scrollDismissesKeyboard(.interactively).background { CanopyBackdrop() }
             .onChange(of: index) { _, _ in
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { proxy.scrollTo("psqiQuestionTop", anchor: .top) }
             }
@@ -138,7 +138,7 @@ private struct PSQIForm: View {
                 }
                 if index < 17 { move(1) } else { do { try save(answers) } catch { self.error = error.localizedDescription } }
             } label: { Label(index == 17 ? "查看结果" : "下一项", systemImage: index == 17 ? "chart.bar.fill" : "arrow.right") }
-                .buttonStyle(GroveButtonStyle(.primary, color: scene.color.tint)).foregroundStyle(SleepPalette.onAccent).accessibilityIdentifier("psqiNext")
+                .buttonStyle(GroveButtonStyle(.primary, color: scene.color.tint)).accessibilityIdentifier("psqiNext")
         }.buttonBorderShape(.roundedRectangle(radius: 8)).controlSize(.large)
             .padding(.horizontal, 22).padding(.vertical, 12).background(.regularMaterial)
     }
@@ -212,7 +212,7 @@ private struct PSQIResultView: View {
                     .font(.caption).foregroundStyle(SleepPalette.muted)
                 DisclosureGroup("计分与参考资料") { PSQIReference() }
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
-        }.background(SleepPalette.background).navigationTitle("这次自测").navigationBarTitleDisplayMode(.inline)
+        }.background { CanopyBackdrop() }.navigationTitle("这次自测").navigationBarTitleDisplayMode(.inline)
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
     private var historySection: some View {

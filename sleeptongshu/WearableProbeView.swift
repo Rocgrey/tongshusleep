@@ -161,7 +161,7 @@ struct WearableProbeView: View {
                         ContentUnavailableView("还没有接入报告", systemImage: "sensor", description: Text("连接支持的设备后会自动读取并保存在本机。"))
                     }
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+            }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
                 .navigationTitle("设备接入报告").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }

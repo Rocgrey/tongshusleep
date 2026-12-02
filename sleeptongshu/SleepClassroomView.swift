@@ -68,7 +68,7 @@ struct SleepClassroomView: View {
                         Text("自评帮助记录自己的感受，不能替代设备记录，也不会自动生成分期。").font(.subheadline).foregroundStyle(SleepPalette.muted)
                     }
                 }.padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).toolbar(.hidden, for: .navigationBar)
+            }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)
                 .refreshable { await content.refresh(client: account.client, force: true) }
                 .task(id: isSelected && scenePhase == .active) {
                     guard isSelected, scenePhase == .active else { return }
@@ -206,7 +206,7 @@ struct ProductTile: View {
             Text("前往京东查看商品详情并完成购买").font(.caption).foregroundStyle(SleepPalette.muted)
             HStack {
                 Button { if let url = item.purchaseURL { openURL(url) } } label: { Label("前往京东购买", systemImage: "arrow.up.right.square") }
-                    .buttonStyle(GroveButtonStyle(.primary)).foregroundStyle(SleepPalette.onAccent).disabled(item.purchaseURL == nil)
+                    .buttonStyle(GroveButtonStyle(.primary)).disabled(item.purchaseURL == nil)
                 Spacer(minLength: 8)
                 Button { UIPasteboard.general.url = item.purchaseURL } label: { Image(systemName: "doc.on.doc").frame(width: 44, height: 44) }
                     .accessibilityLabel("复制商品链接").disabled(item.purchaseURL == nil)
@@ -253,7 +253,7 @@ struct ClassroomDetailView: View {
                     }
                 }
             }.padding(20).frame(maxWidth: 720).frame(maxWidth: .infinity)
-        }.background(SleepPalette.background).navigationTitle(item.category).navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+        }.background { CanopyBackdrop() }.navigationTitle(item.category).navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .fullScreenCover(item: $lesson) { chapter in NavigationStack { ClassroomVideoView(item: chapter, progressKey: progressKey(chapter)) } }
             .confirmationDialog("将前往京东完成购买", isPresented: Binding(get: { external != nil }, set: { if !$0 { external = nil } })) {
                 Button("继续前往") { if let external { openURL(external) }; external = nil }
@@ -319,7 +319,7 @@ struct ClassroomVideoView: View {
                         }
                     }
                     .padding(16).frame(maxWidth: 760).frame(maxWidth: .infinity)
-                }.background(SleepPalette.background)
+                }.background { CanopyBackdrop() }
             }
         }.navigationTitle("课程播放").navigationBarTitleDisplayMode(.inline)
             .toolbar {

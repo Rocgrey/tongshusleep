@@ -26,7 +26,7 @@ final class SleepGroveUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["SleepGrove"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sleep Canopy"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.tabBars.buttons.count, 5)
         XCTAssertTrue(app.staticTexts["示例数据"].exists)
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
@@ -180,8 +180,8 @@ final class SleepGroveUITests: XCTestCase {
         app.openGroveSection("用户中心")
         app.buttons["enhancedSettings"].tap()
         app.buttons["外观"].tap()
-        app.buttons["theme-cute"].tap()
-        XCTAssertEqual(app.buttons["theme-cute"].value as? String, "已选择")
+        app.buttons["canopyPalette-blush"].tap()
+        XCTAssertEqual(app.buttons["canopyPalette-blush"].value as? String, "已选择")
         capture(app, "dark-large-theme")
     }
     func testColorfulHealthAgeRetainsActualAgeAndTestSourceLabel() {

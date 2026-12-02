@@ -5,6 +5,9 @@ import SwiftData
 struct SleepTongshuApp: App {
     @UIApplicationDelegateAdaptor(SleepAppDelegate.self) private var appDelegate
     @AppStorage("appAppearance") private var appearance = AppAppearance.fresh.rawValue
+    @AppStorage("canopyPalette") private var canopyPalette = "pine"
+    @AppStorage("canopyTexture") private var canopyTexture = "glass"
+    @AppStorage("canopyNight") private var canopyNight = true
     @StateObject private var content = ContentStore()
     @StateObject private var routes = AppRoutes.shared
     @StateObject private var account = AccountStore.appStore()
@@ -17,6 +20,9 @@ struct SleepTongshuApp: App {
             #if DEBUG
             if testing, ProcessInfo.processInfo.arguments.contains("-ui-testing-reset-theme") {
                 UserDefaults.standard.set(AppAppearance.fresh.rawValue, forKey: "appAppearance")
+                UserDefaults.standard.set("pine", forKey: "canopyPalette")
+                UserDefaults.standard.set("glass", forKey: "canopyTexture")
+                UserDefaults.standard.set(true, forKey: "canopyNight")
             }
             #endif
             container = try ModelContainer(for: SleepRecord.self, configurations: ModelConfiguration(isStoredInMemoryOnly: testing, cloudKitDatabase: .none))
@@ -31,13 +37,15 @@ struct SleepTongshuApp: App {
         WindowGroup {
             if let container {
                 AppEntryView().environmentObject(account).environmentObject(content).environmentObject(routes)
-                    .modelContainer(container).tint(Color(uiColor: (AppAppearance(rawValue: appearance) ?? .fresh).readableAccent))
+                    .modelContainer(container).tint(SleepPalette.teal)
                     .buttonStyle(GrovePressStyle())
                     .scrollContentBackground(.hidden)
                     .background(SleepPalette.background)
+                    .environment(\.canopyRevision, canopyPalette + canopyTexture)
                     .onOpenURL { routes.open($0) }
                     .onAppear { ReminderService.shared.install() }
                     .preferredColorScheme(testAppearance)
+                    .environment(\.canopyForceStill, testingReducedMotion)
                     .environment(\.locale, Locale(identifier: "zh_CN"))
             } else {
                 ContentUnavailableView("无法打开本地记录", systemImage: "externaldrive.badge.exclamationmark",
@@ -51,37 +59,42 @@ struct SleepTongshuApp: App {
         if args.contains("-ui-testing-light") { return .light }
         if args.contains("-ui-testing-dark") { return .dark }
         #endif
-        return nil
+        return canopyNight || canopyTexture == "darkFrost" ? .dark : .light
+    }
+    private var testingReducedMotion: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-ui-testing-reduce-motion")
+        #else
+        return false
+        #endif
     }
 }
 
 enum SleepPalette {
-    static let background = Color(uiColor: AppAppearance.adaptive(0xF6F7F8, 0x141618))
-    static let surface = Color(uiColor: AppAppearance.adaptive(0xFFFFFF, 0x1E2226))
-    static let ink = Color(uiColor: AppAppearance.adaptive(0x20262C, 0xF2F5F7))
-    static let onAccent = Color(uiColor: AppAppearance.adaptive(0xFFFFFF, 0x112825))
-    static let muted = Color(uiColor: AppAppearance.adaptive(0x52606C, 0xB6C0CA))
-    static var teal: Color { Color(uiColor: UIColor { traits in
-        let color = AppAppearance.current.accent
-        return traits.userInterfaceStyle == .dark ? color.withAlphaComponent(1).lighter : color
-    }) }
-    static let rose = Color(uiColor: AppAppearance.adaptive(0xB63E58, 0xFFB0BE))
-    static let recovery = Color(uiColor: AppAppearance.adaptive(0x4D5EC5, 0xB8C0FF))
-    static let mint = Color(red: 0.37, green: 0.73, blue: 0.67)
-    static let deep = Color(red: 0.30, green: 0.37, blue: 0.77)
-    static let rem = Color(red: 0.66, green: 0.57, blue: 0.88)
-    static let awake = Color(red: 0.91, green: 0.59, blue: 0.36)
-    static let line = Color(uiColor: AppAppearance.adaptive(0xD6DDE3, 0x414B55))
-    static let controlLine = Color(uiColor: AppAppearance.adaptive(0x7A8793, 0x8796A5))
+    static var background: Color { CanopyTheme.color { $0.background } }
+    static var surface: Color { CanopyTheme.color { $0.surface } }
+    static var ink: Color { CanopyTheme.color { $0.ink } }
+    static var onAccent: Color { CanopyTheme.color { $0.onAccent } }
+    static var muted: Color { CanopyTheme.color { $0.muted } }
+    static var teal: Color { CanopyTheme.color { $0.accent } }
+    static var rose: Color { CanopyTheme.color { $0.tint(0) } }
+    static var recovery: Color { CanopyTheme.color { $0.tint(1) } }
+    // Stage colors stay distinct while deriving from the active pigments.
+    static var mint: Color { CanopyTheme.color { $0.pigments[0].mix($0.pigments[3], 0.5) } }
+    static var deep: Color { CanopyTheme.color { $0.pigments[1].mix($0.pigments[2], 0.28).readable(on: [$0.background,$0.surface],minimum: 3) } }
+    static var rem: Color { CanopyTheme.color { $0.pigments[2].mix($0.pigments[3], 0.32) } }
+    static var awake: Color { CanopyTheme.color { $0.pigments[3] } }
+    static var line: Color { CanopyTheme.color { $0.line } }
+    static var controlLine: Color { CanopyTheme.color { $0.muted } }
 
-    // Shared native tokens; retain the existing palette and three appearance choices.
+    // Existing semantic API, backed by the shared Canopy token catalog.
     enum Layout {
         static let compact: CGFloat = 8
         static let item: CGFloat = 12
         static let inset: CGFloat = 16
         static let page: CGFloat = 20
         static let section: CGFloat = 24
-        static let radius: CGFloat = 8
+        static let radius: CGFloat = 20
         static let touch: CGFloat = 44
         static let contentWidth: CGFloat = 680
     }
@@ -121,6 +134,7 @@ enum SleepTab: Hashable {
 }
 
 struct RootTabView: View {
+    @Environment(\.canopyRevision) private var themeRevision
     @EnvironmentObject private var routes: AppRoutes
     @EnvironmentObject private var content: ContentStore
     @AppStorage("appAppearance") private var appearance = AppAppearance.fresh.rawValue
@@ -151,12 +165,13 @@ struct RootTabView: View {
     }
 
     var body: some View {
+        let _ = themeRevision
         TabView(selection: $tab) {
-            SleepDashboardView(isSelected: tab == .sleep).tabItem { Label("睡眠", systemImage: "moon.zzz.fill") }.tag(SleepTab.sleep)
-            SleepClassroomView(isSelected: tab == .classroom).tabItem { Label("科普", systemImage: "book.closed.fill") }.tag(SleepTab.classroom)
-            NavigationStack { PSQIView() }.tabItem { Label("测睡眠", systemImage: "plus.circle.fill") }.tag(SleepTab.assessment)
-            GroveRelaxView(isSelected: tab == .relax).tabItem { Label("助眠", systemImage: "wind") }.tag(SleepTab.relax)
-            GroveCenterView(isSelected: tab == .center).tabItem { Label("用户中心", systemImage: "person.crop.circle") }.tag(SleepTab.center)
+            SleepDashboardView(isSelected: tab == .sleep).tabItem { Label { Text("睡眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 0)) } }.tag(SleepTab.sleep)
+            SleepClassroomView(isSelected: tab == .classroom).tabItem { Label { Text("科普") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 1)) } }.tag(SleepTab.classroom)
+            NavigationStack { PSQIView() }.tabItem { Label { Text("测睡眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 2)) } }.tag(SleepTab.assessment)
+            GroveRelaxView(isSelected: tab == .relax).tabItem { Label { Text("助眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 3)) } }.tag(SleepTab.relax)
+            GroveCenterView(isSelected: tab == .center).tabItem { Label { Text("用户中心") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 4)) } }.tag(SleepTab.center)
         }
         .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: routes.target) { _, target in
@@ -371,7 +386,7 @@ struct MetricHelpSheet: View {
                         }
                     }.padding(26).padding(.top, -8).frame(maxWidth: 680).frame(maxWidth: .infinity)
                 }
-            }.background(SleepPalette.background)
+            }.background { CanopyBackdrop() }
         }.presentationDetents([.large]).presentationDragIndicator(.visible)
     }
 }

@@ -41,7 +41,7 @@ struct SleepUploadView: View {
                         if let message { Text(message).font(.system(size: 13)).foregroundStyle(SleepPalette.teal).accessibilityIdentifier("uploadMessage") }
                     } footer: { Text("本次仅上传这条记录的时间、时长、已有睡眠阶段和笔记；本机原记录保留。") }
                 } else { ContentUnavailableView("记录暂不可用", systemImage: "moon.zzz") }
-            }.disabled(isLoading).scrollContentBackground(.hidden).background(SleepPalette.background)
+            }.disabled(isLoading).scrollContentBackground(.hidden).background { CanopyBackdrop() }
                 .navigationTitle("睡眠上报").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(isLoading) } }
                 .interactiveDismissDisabled(isLoading)

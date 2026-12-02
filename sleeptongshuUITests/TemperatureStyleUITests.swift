@@ -67,9 +67,11 @@ final class TemperatureStyleUITests: XCTestCase {
         let settings = app.buttons["enhancedSettings"]
         for _ in 0..<8 where !settings.isHittable { app.swipeUp() }
         settings.tap(); app.buttons["外观"].tap()
-        for theme in ["business", "fresh", "cute"] {
-            app.buttons["theme-" + theme].tap()
-            XCTAssertEqual(app.buttons["theme-" + theme].value as? String, "已选择")
+        for theme in ["mist", "pine", "blush", "sage", "violet", "blue", "olive"] {
+            let swatch = app.buttons["canopyPalette-" + theme]
+            for _ in 0..<6 where !swatch.isHittable { app.swipeUp() }
+            swatch.tap()
+            XCTAssertEqual(swatch.value as? String, "已选择")
         }
         screenshot(app, "appearance-dark-accessibility")
     }

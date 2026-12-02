@@ -57,10 +57,11 @@ final class TemperaturePresentationTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(contrast(SleepPalette.controlLine, surface, traits), 3)
             }
             for appearance in AppAppearance.allCases {
-                XCTAssertGreaterThanOrEqual(contrast(SleepPalette.onAccent, Color(uiColor: appearance.readableAccent), traits), 4.5)
+                let accent = Color(uiColor: appearance.readableAccent)
+                XCTAssertGreaterThanOrEqual(contrast(CanopyTheme.foreground(on: accent, scheme: mode == .dark ? .dark : .light), accent, traits), 4.5)
             }
             for color in GroveColor.allCases {
-                XCTAssertGreaterThanOrEqual(contrast(SleepPalette.onAccent, color.tint, traits), 4.5)
+                XCTAssertGreaterThanOrEqual(contrast(CanopyTheme.foreground(on: color.tint, scheme: mode == .dark ? .dark : .light), color.tint, traits), 4.5)
             }
         }
     }

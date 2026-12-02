@@ -56,7 +56,7 @@ struct HealthOverviewView: View {
                 dataFooter
             }.padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 112)
                 .frame(maxWidth: 680).frame(maxWidth: .infinity)
-        }.background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+        }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
             .navigationTitle(embedded ? "健康概览" : "").navigationBarTitleDisplayMode(.inline)
             .toolbar(embedded ? .visible : .hidden, for: .navigationBar)
             .sheet(isPresented: $showsSources) { HealthSourceSelectionView() }
@@ -233,7 +233,7 @@ struct HealthOverviewView: View {
             SectionHeading(title: "健康记录", subtitle: "\(available) 项有可展示数据 · 点开看详情")
             if available == 0 {
                 ContentUnavailableView("等待健康记录", systemImage: "heart.text.clipboard",
-                                       description: Text("请先读取系统健康。若仍为空，请在健康 App 中允许 SleepGrove 读取信息，并确认设备记录已同步。"))
+                                       description: Text("请先读取系统健康。若仍为空，请在健康 App 中允许 Sleep Canopy 读取信息，并确认设备记录已同步。"))
             }
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(availableMetrics) { metric in

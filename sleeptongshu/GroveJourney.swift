@@ -24,7 +24,6 @@ enum GrovePractice: String, CaseIterable, Identifiable {
         }
     }
 }
-
 struct GroveAssessmentRecommendation: View {
     let entry: PSQIEntry
     @EnvironmentObject private var routes: AppRoutes
@@ -135,65 +134,21 @@ struct GroveTonightView: View {
 
 struct GroveOpeningPresentation: ViewModifier {
     @EnvironmentObject private var routes: AppRoutes
-    @AppStorage("grovePurposeChosenV060") private var hasChosen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("canopyOnboardedV061") private var hasChosen = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.canopyForceStill) private var forceStill
+    private var reduceMotion: Bool { systemReduceMotion || forceStill }
     @State private var visible = !ProcessInfo.processInfo.arguments.contains("-ui-testing") || ProcessInfo.processInfo.arguments.contains("-ui-testing-opening")
-    @State private var choosing = false
     func body(content: Content) -> some View {
         content.allowsHitTesting(!visible).accessibilityHidden(visible).overlay {
             if visible {
-                GroveOpeningView(choosing: choosing) { route in
-                    hasChosen = true; visible = false
+                CanopyOpeningView(needsOnboarding: !hasChosen) { route in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { hasChosen = true; visible = false }
                     if let route { routes.receive(route) }
                 }.transition(.opacity).zIndex(1)
-                    .task {
-                        do { try await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1300)) } catch { return }
-                        if routes.target != nil || hasChosen { withAnimation(.easeOut(duration: 0.2)) { visible = false } }
-                        else { withAnimation(.easeOut(duration: 0.25)) { choosing = true } }
-                    }
+                    .onAppear { if routes.target != nil { visible = false } }
             }
         }.onChange(of: routes.deliveryID) { _, _ in visible = false }
             .onChange(of: routes.target) { _, target in if target != nil { visible = false } }
-    }
-}
-
-private struct GroveOpeningView: View {
-    let choosing: Bool
-    let finish: (String?) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var cue = BreathingCuePlayer()
-    @State private var appeared = false
-    var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 24) {
-                    HStack {
-                        Button { cue.play(phase: 0) } label: { Image(systemName: "speaker.wave.2").frame(width: 44, height: 44) }
-                            .accessibilityLabel("轻听开场音")
-                        Spacer()
-                        Button("跳过") { finish(nil) }.frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("skipOpening")
-                    }
-                    Spacer(minLength: 12)
-                    Image("kepu-02").resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
-                        .frame(maxWidth: 480).scaleEffect(appeared ? 1 : 0.94).opacity(appeared ? 1 : 0)
-                        .accessibilityHidden(true)
-                    Text("SleepGrove").font(.largeTitle.bold()).foregroundStyle(SleepPalette.ink)
-                    Text("每天 15 分钟，还你一个好睡眠").font(.headline).multilineTextAlignment(.center).foregroundStyle(SleepPalette.teal)
-                    if choosing {
-                        VStack(spacing: 12) {
-                            purpose("想了解睡眠", symbol: "book.closed.fill", route: "classroom", color: .coral)
-                            purpose("睡眠正困扰着我", symbol: "moon.zzz.fill", route: "assessment", color: .lavender)
-                            purpose("想开始改善", symbol: "leaf.fill", route: "goodnight", color: .mint)
-                        }.accessibilityElement(children: .contain).accessibilityIdentifier("openingPurposes")
-                    } else { ProgressView().frame(height: 44) }
-                    Spacer(minLength: 24)
-                }.padding(24).frame(maxWidth: 600).frame(maxWidth: .infinity, minHeight: geometry.size.height)
-            }.background(SleepPalette.background).onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.9)) { appeared = true } }
-                .onDisappear { cue.stop() }
-        }.background(SleepPalette.background).accessibilityIdentifier("groveOpening")
-    }
-    private func purpose(_ title: String, symbol: String, route: String, color: GroveColor) -> some View {
-        Button { finish(route) } label: { Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 28) }
-            .buttonStyle(GroveButtonStyle(.secondary, color: color.tint))
     }
 }

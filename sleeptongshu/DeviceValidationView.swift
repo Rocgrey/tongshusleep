@@ -49,7 +49,7 @@ struct DeviceValidationView: View {
                         ContentUnavailableView("暂无验证报告", systemImage: "waveform.path.ecg", description: Text("开启设备数据验证，再连接设备。"))
                     }
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }.background(SleepPalette.background).foregroundStyle(SleepPalette.ink)
+            }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
                 .navigationTitle("设备数据验证").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }

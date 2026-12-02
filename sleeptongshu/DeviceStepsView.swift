@@ -12,7 +12,7 @@ struct DeviceStepsSummaryView: View {
                         AccountStepsSection(days: days, initialSource: .device)
                     }.padding(22)
                 }
-                    .background(SleepPalette.background).navigationTitle("设备步数").navigationBarTitleDisplayMode(.inline)
+                    .background { CanopyBackdrop() }.navigationTitle("设备步数").navigationBarTitleDisplayMode(.inline)
             } label: {
                 HStack(alignment: .center, spacing: 14) {
                     Image(systemName: "figure.walk").font(.system(size: 26)).foregroundStyle(SleepPalette.teal)
