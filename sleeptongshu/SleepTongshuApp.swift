@@ -175,7 +175,7 @@ struct RootTabView: View {
         let _ = themeRevision
         TabView(selection: $tab) {
             SleepDashboardView(isSelected: tab == .sleep).tabItem { Label { Text("睡眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 0)) } }.tag(SleepTab.sleep)
-            SleepClassroomView(isSelected: tab == .classroom).tabItem { Label { Text("科普") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 1)) } }.tag(SleepTab.classroom)
+            SleepClassroomView(isSelected: tab == .classroom).tabItem { Label { Text("睡眠学堂") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 1)) } }.tag(SleepTab.classroom)
             NavigationStack { PSQIView() }.tabItem { Label { Text("测睡眠") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 2)) } }.tag(SleepTab.assessment)
             GroveRelaxView(isSelected: tab == .relax).tabItem { Label { Text("助眠工具") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 3)) } }.tag(SleepTab.relax)
             GroveCenterView(isSelected: tab == .center).tabItem { Label { Text("用户中心") } icon: { Image(uiImage: CanopyNavigationIcon.image(kind: 4)) } }.tag(SleepTab.center)
@@ -334,7 +334,8 @@ struct RootTabView: View {
                 try? context.save()
             }
             #endif
-            guard !hasSeededDemo || testing else { return }
+            // Production examples live only in SleepExampleCharts, never in the health store.
+            guard testing, !ProcessInfo.processInfo.arguments.contains("-ui-testing-empty-sleep") else { return }
             do {
                 if records.isEmpty {
                     SampleSleepRecords.makeMonth().forEach { context.insert($0) }

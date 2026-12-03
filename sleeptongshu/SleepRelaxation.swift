@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import MediaPlayer
 import Combine
+import SwiftData
 
 @MainActor final class AudioCoordinator {
     static let shared = AudioCoordinator()
@@ -103,7 +104,7 @@ struct BreathingView: View {
                 HStack {
                     Text("量力而行，不适时停止").font(.caption).foregroundStyle(SleepPalette.muted)
                     Button {
-                        help = MetricHelp(title: "呼吸与声音引导", body: "吸气 4 秒、屏息 7 秒、呼气 8 秒。每轮 19 秒，可选 4、8 或 16 轮，结束后自动停止。量力而行，不适时随时结束并恢复自然呼吸。\n\n开场语结束后开始计时，阶段语音与屏幕同步切换。听不到时请检查媒体音量和耳机连接。录音或声音陪伴期间不播放引导。\n\n" + cue.voiceDescription)
+                    help = MetricHelp(title: "呼吸与声音引导", body: "吸气 4 秒、屏息 7 秒、呼气 8 秒。每轮 19 秒，可选 4、8 或 16 轮，结束后自动停止。量力而行，不适时随时结束并恢复自然呼吸。\n\n开场语结束后开始计时，阶段语音与屏幕同步切换。听不到时请检查媒体音量和耳机连接。录音或音乐播放期间不播放引导。\n\n" + cue.voiceDescription)
                     } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("呼吸与女声设置说明")
                 }
                 Spacer(minLength: 0)
@@ -226,7 +227,7 @@ struct WhiteNoiseView: View {
                     Text("选一段，慢慢入夜").font(.title2.bold())
                     Spacer(minLength: 0)
                     Button {
-                        help = MetricHelp(title: "24 段原创声音", body: "18 段不同乐器音色与旋律的助眠音乐、4 段自然意象音景、2 段柔和噪声。均为原创合成音频，不是现场、歌手或真实乐器录音。\n\n点选声音即可播放。默认 30 分钟后渐弱停止，可在开始前调整。每次换曲重新开始定时。开始手机录音会自动停止声音陪伴。音量保持舒适即可，不保证改善睡眠的效果。")
+                        help = MetricHelp(title: "24 段原创声音", body: "18 段不同乐器音色与旋律的助眠音乐、4 段自然意象音景、2 段柔和噪声。均为原创合成音频，不是现场、歌手或真实乐器录音。\n\n点选声音即可播放。默认 30 分钟后渐弱停止，可在开始前调整。每次换曲重新开始定时。开始手机录音会自动停止音乐。音量保持舒适即可，不保证改善睡眠的效果。")
                     } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("声音与定时说明")
                 }
                 Picker("声音分类", selection: $category) {
@@ -265,7 +266,7 @@ struct WhiteNoiseView: View {
                     }
                 }.accessibilityIdentifier("groveNoiseSelection")
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
-        }.background { CanopyBackdrop() }.navigationTitle("声音陪伴").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+        }.background { CanopyBackdrop() }.navigationTitle("音乐与白噪音").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .onAppear { if audio.deadline != nil { selection = audio.sound.id } }
             .task(id: initialNeed) { need = initialNeed; category = nil }
             .onChange(of: category) { _, value in if value != nil { need = nil } }
@@ -298,15 +299,55 @@ struct WhiteNoiseView: View {
 
 struct GoodnightView: View {
     @EnvironmentObject private var content: ContentStore
+    @EnvironmentObject private var history: PSQIHistory
+    @EnvironmentObject private var routes: AppRoutes
+    @Query(sort: \SleepRecord.end, order: .reverse) private var records: [SleepRecord]
+    @AppStorage("sleepGoalHours") private var goal = 8.0
+    @AppStorage("bedtimeMinute") private var bedtime = 1320
+    @AppStorage("wakeMinute") private var wake = 420
+    @State private var help: MetricHelp?
+    @State private var reminderNotice: String?
+    @State private var scheduling = false
     var body: some View {
+        let advice = NightlySleepPolicy.advice(records: records, assessment: history.entries.first, goal: goal)
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                Image("kepu-02").resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
-                Text("今晚，先放下未完成").font(.largeTitle.bold())
-                Text(content.items.first(where: { $0.kind == "goodnight" })?.body ?? "给自己一点不必赶路的时间。放松肩膀，慢慢呼吸，让今天到这里就好。").font(.title3).lineSpacing(9)
-                NavigationLink { BreathingView() } label: { Label("一起慢慢呼吸", systemImage: "wind") }.buttonStyle(GroveButtonStyle(.primary))
-                NavigationLink { WhiteNoiseView() } label: { Label("听一段睡眠曲", systemImage: "music.note") }
-            }.padding(24).frame(maxWidth: 680)
-        }.background { CanopyBackdrop() }.navigationTitle("晚安").toolbar(.visible, for: .navigationBar)
+            VStack(alignment: .leading, spacing: 22) {
+                ContentCover(name: "kepu-02", ratio: 2.5)
+                HStack(alignment: .top) {
+                    Text(advice.title).font(.title2.bold())
+                    Spacer(minLength: 4)
+                    Button { help = .init(title: "为什么给我这个建议？", body: advice.reason) } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("晚安卡建议说明")
+                }
+                NavigationLink { ReminderSettingsView() } label: {
+                    HStack(spacing: 16) {
+                        SleepScheduleArt(bedtime: bedtime, wake: wake).frame(width: 76, height: 76)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(NightlySleepPolicy.clock(bedtime) + " → " + NightlySleepPolicy.clock(wake)).font(.title3.monospacedDigit())
+                            Text("我的作息计划").font(.caption).foregroundStyle(SleepPalette.muted)
+                        }
+                        Spacer(); Image(systemName: "chevron.right")
+                    }.foregroundStyle(SleepPalette.ink)
+                }.buttonStyle(GrovePressStyle())
+                NavigationLink { NightlyPracticeDestination(practice: advice.practice) } label: {
+                    Label(advice.practice.title, systemImage: advice.practice.symbol).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("goodnightPractice")
+                NavigationLink { WhiteNoiseView() } label: { Label("音乐与白噪音", systemImage: "music.note").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.secondary))
+                NavigationLink { SleepEveningGuide() } label: { Label("睡前小习惯", systemImage: "sparkles").frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(GrovePressStyle()).frame(minHeight: 44)
+                Button { routes.receive("monitoring") } label: { Label("开始监测我的睡眠", systemImage: "sensor.fill").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightMonitor")
+                HStack {
+                    Button {
+                        scheduling = true
+                        Task { reminderNotice = await ReminderService.shared.remindInThirtyMinutes(); scheduling = false }
+                    } label: { Label("30分钟后提醒我", systemImage: "bell.badge").font(.subheadline).frame(minHeight: 44) }.disabled(scheduling).accessibilityIdentifier("goodnightSnooze")
+                    Spacer()
+                    if scheduling { ProgressView() }
+                }
+                if let reminderNotice { Text(reminderNotice).font(.caption).foregroundStyle(SleepPalette.muted) }
+                if let item = content.items.first(where: { $0.kind == "goodnight" }) {
+                    DisclosureGroup("今晚寄语") { Text(item.body).font(.body).lineSpacing(6) }
+                }
+            }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
+        }.background { CanopyBackdrop() }.navigationTitle("今晚晚安卡").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
 }

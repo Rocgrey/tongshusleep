@@ -1,6 +1,24 @@
 import XCTest
 
 extension XCUIApplication {
+    func revealElement(_ element: XCUIElement, attempts: Int = 28) {
+        // Lazy stacks may evict an earlier row after returning from a pushed page.
+        if !element.exists {
+            for _ in 0..<10 where !element.exists { swipeDown() }
+        }
+        for _ in 0..<attempts {
+            if element.exists && element.isHittable { return }
+            let up = !element.exists || element.frame.minY > frame.midY
+            coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.70 : 0.30)).press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.48 : 0.52)))
+        }
+        XCTAssertTrue(element.exists && element.isHittable)
+    }
+    func expandClassroomSeries(_ id: String) {
+        let series = buttons["classroomItem-" + id]
+        for _ in 0..<20 where !series.isHittable { swipeDown() }
+        revealElement(series)
+        if series.value as? String == "已收起" { series.tap() }
+    }
     /// Legacy feature tests enter the same screens through the new home shortcuts.
     func openGroveSection(_ title: String) {
         let close = buttons["closeGroveModule"]
@@ -14,8 +32,7 @@ extension XCUIApplication {
         } else if let module {
             tabBars.buttons["睡眠"].tap()
             let shortcut = buttons["grove-" + module]
-            for _ in 0..<4 where !shortcut.isHittable { swipeDown() }
-            for _ in 0..<12 where !shortcut.isHittable { swipeUp() }
+            revealElement(shortcut)
             XCTAssertTrue(shortcut.waitForExistence(timeout: 5))
             shortcut.tap()
         } else if title == "掌心安睡仪" {
@@ -25,7 +42,7 @@ extension XCUIApplication {
             XCTAssertTrue(product.waitForExistence(timeout: 5))
             product.tap()
         } else {
-            tabBars.buttons[title == "睡眠课堂" ? "科普" : title == "助眠" ? "助眠工具" : title].tap()
+            tabBars.buttons[title == "睡眠课堂" ? "睡眠学堂" : title == "助眠" ? "助眠工具" : title].tap()
         }
     }
 }

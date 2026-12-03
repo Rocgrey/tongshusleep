@@ -17,7 +17,7 @@ final class SleepClassroomUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-live-content", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["科普"].waitForExistence(timeout: 10)); app.tabBars.buttons["科普"].tap()
+        XCTAssertTrue(app.tabBars.buttons["睡眠学堂"].waitForExistence(timeout: 10)); app.tabBars.buttons["睡眠学堂"].tap()
         XCTAssertTrue(app.staticTexts["classroomUpdatedAt"].waitForExistence(timeout: 30))
         let card = app.buttons["classroomItem-" + (course["id"] as! String)]
         for _ in 0..<4 where !card.isHittable { app.swipeUp() }
@@ -29,7 +29,7 @@ final class SleepClassroomUITests: XCTestCase {
         for _ in 0..<4 where !productImage.isHittable { app.swipeUp() }
         XCTAssertTrue(productImage.exists)
         capture(app, "live-published-products")
-        app.openGroveSection("科普")
+        app.openGroveSection("睡眠学堂")
         app.segmentedControls["classroomSections"].buttons["阅读"].tap()
         XCTAssertTrue(app.staticTexts[article["title"] as! String].waitForExistence(timeout: 10))
         capture(app, "live-published-articles")
@@ -44,7 +44,7 @@ final class SleepClassroomUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-compact-preview", "-ui-testing-reset-theme", "-ui-testing-light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
         app.launch()
-        let classroom = app.tabBars.buttons["科普"]
+        let classroom = app.tabBars.buttons["睡眠学堂"]
         XCTAssertTrue(classroom.waitForExistence(timeout: 10)); classroom.tap()
         XCTAssertTrue(app.segmentedControls["classroomSections"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.webViews.firstMatch.exists)
@@ -74,8 +74,8 @@ final class SleepClassroomUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL", "-ui-testing-dark"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["科普"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["科普"].tap()
+        XCTAssertTrue(app.tabBars.buttons["睡眠学堂"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["睡眠学堂"].tap()
         XCTAssertTrue(app.segmentedControls["classroomSections"].waitForExistence(timeout: 5))
         capture(app, "dark-large-type")
         app.openGroveSection("掌心安睡仪")
@@ -89,13 +89,15 @@ final class SleepClassroomUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["科普"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["睡眠学堂"].waitForExistence(timeout: 10))
         for (index, tab) in ["睡眠课堂", "健康", "趋势", "监测与设备", "睡眠", "睡眠课堂"].enumerated() {
             app.openGroveSection(tab)
             capture(app, "preview-style-tab-\(index)")
         }
         let course = app.descendants(matching: .any).matching(identifier: "classroomItem-insomnia-course").firstMatch
         XCTAssertTrue(course.waitForExistence(timeout: 5)); course.tap()
+        let firstChapter = app.buttons["classroomLesson-course-l1"]
+        app.revealElement(firstChapter); firstChapter.tap()
         XCTAssertTrue(app.navigationBars["课程播放"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["横屏播放"].exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "试看")).firstMatch.exists)

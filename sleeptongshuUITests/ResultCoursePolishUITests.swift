@@ -10,8 +10,11 @@ final class ResultCoursePolishUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-light"]
         app.launch()
-        app.openGroveSection("科普")
+        app.openGroveSection("睡眠学堂")
         for id in ["course-l1", "course-l2", "course-l3", "course-l4", "course-l5", "cbti-video", "sleep-harm-video"] {
+            if id == "course-l1" { app.expandClassroomSeries("insomnia-course") }
+            if id == "cbti-video" { app.expandClassroomSeries("cbti") }
+            if id == "sleep-harm-video" { app.expandClassroomSeries("sleep-harm") }
             let lesson = app.buttons["classroomLesson-" + id]
             for _ in 0..<12 where !lesson.isHittable { app.swipeUp() }
             XCTAssertTrue(lesson.isHittable, "Published chapter \(id) is visible")
@@ -39,7 +42,8 @@ final class ResultCoursePolishUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         app.launch()
-        app.openGroveSection("科普")
+        app.openGroveSection("睡眠学堂")
+        app.expandClassroomSeries("insomnia-course")
         let lesson = app.buttons["classroomLesson-course-l1"]
         for _ in 0..<10 where !lesson.isHittable { app.swipeUp() }
         XCTAssertTrue(lesson.isHittable)

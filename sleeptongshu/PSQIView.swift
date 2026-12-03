@@ -17,12 +17,13 @@ struct PSQIView: View {
                     Text("问卷界面测试记录 · 非真实健康数据").font(.caption).foregroundStyle(SleepPalette.muted)
                 }
                 #endif
-                GroveSectionBanner(title: "了解自己的睡眠", subtitle: "回顾近 1 个月，而不是只看昨晚", symbol: "moon.stars.fill", color: .lavender)
-                Text("匹兹堡睡眠质量指数 · PSQI").font(.title2.bold())
-                HStack(spacing: 24) {
-                    Label("18 项", systemImage: "list.bullet.clipboard")
-                    Label("0–21 分", systemImage: "chart.bar.fill")
-                }.font(.subheadline).foregroundStyle(SleepPalette.muted)
+                if history.entries.isEmpty { AssessmentExampleChart() }
+                HStack {
+                    Text("认识我的睡眠").font(.title2.bold())
+                    Spacer()
+                    Text("PSQI · 18项").font(.caption).foregroundStyle(SleepPalette.muted)
+                }
+                Text("回顾近一个月").font(.subheadline).foregroundStyle(SleepPalette.muted)
                 Button { takingTest = true } label: {
                     Label("开始睡眠自测", systemImage: "pencil.and.list.clipboard").frame(maxWidth: .infinity).padding(.vertical, 10)
                 }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint)).accessibilityIdentifier("startPSQI")

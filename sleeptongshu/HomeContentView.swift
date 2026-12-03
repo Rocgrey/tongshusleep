@@ -6,19 +6,7 @@ struct HomeContentView: View {
     @EnvironmentObject private var routes: AppRoutes
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack { Text("给休息留一点时间").font(.title3.bold()); Spacer(); Button { routes.target = "classroom" } label: { Image(systemName: "arrow.up.right") }.accessibilityLabel("打开课堂") }
-            ViewThatFits(in: .horizontal) { HStack(spacing: 12) {
-                NavigationLink { GoodnightView() } label: { Label("晚安卡", systemImage: "moon.stars") }
-                Spacer()
-                NavigationLink { BreathingView() } label: { Label("呼吸", systemImage: "wind") }
-                NavigationLink { WhiteNoiseView() } label: { Label("睡眠曲", systemImage: "music.note") }
-            }
-                VStack(alignment: .leading, spacing: 12) {
-                    NavigationLink { GoodnightView() } label: { Label("晚安卡", systemImage: "moon.stars") }
-                    NavigationLink { BreathingView() } label: { Label("呼吸", systemImage: "wind") }
-                    NavigationLink { WhiteNoiseView() } label: { Label("睡眠曲", systemImage: "music.note") }
-                }
-            }.font(.subheadline).buttonStyle(GroveButtonStyle(.secondary))
+            HStack { Text("睡眠学堂").font(.title3.bold()); Spacer(); Button { routes.receive("classroom") } label: { Image(systemName: "arrow.up.right").frame(width: 44, height: 44) }.accessibilityLabel("打开课堂") }
             if let daily = content.daily() {
                 NavigationLink { ClassroomDetailView(item: daily) } label: {
                     HStack(spacing: 14) {

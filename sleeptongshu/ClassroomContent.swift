@@ -20,6 +20,17 @@ struct ClassroomItem: Codable, Identifiable, Hashable {
     var updated_at: Double
     var external_url: String?
     var mediaURL: URL? { Self.https(media_url) }
+    /// Only rename the known bundled lessons; publisher titles otherwise remain untouched.
+    var readerTitle: String {
+        switch (id, title) {
+        case ("insomnia-course", "失眠症的诊断与治疗"): "了解失眠"
+        case ("course-l1", "失眠症的诊断与病因"): "为什么会失眠？"
+        case ("course-l2", "失眠症的危害"): "睡不好，会带来哪些影响？"
+        case ("sleep-harm", "失眠到底在消耗什么？"), ("sleep-harm-video", "失眠到底在消耗什么？"),
+             ("sleep-harm", "失眠到底在消耗什么"), ("sleep-harm-video", "失眠到底在消耗什么"): "睡不好，会带来哪些影响？"
+        default: title
+        }
+    }
     /// Keep publisher-supplied chapter art; replace legacy series art only for these known videos.
     func resolvedCover(seriesCover: String? = nil) -> String {
         let supplied = cover.trimmingCharacters(in: .whitespacesAndNewlines)

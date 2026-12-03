@@ -7,7 +7,7 @@ final class SleepPlanUITests: XCTestCase {
         let args = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-light", "-ui-testing-journey-store", UUID().uuidString]
         app.launchArguments = args; app.launch()
         app.tabBars.buttons["助眠工具"].tap()
-        XCTAssertTrue(app.buttons["groveProducts"].isHittable)
+        reveal(app, app.buttons["groveProducts"])
         capture(app, "tools-product-plan")
         let entry = app.buttons["sleepPlanEntry"]; reveal(app, entry); entry.tap()
         let check = app.buttons["dailyCheckIn"]
@@ -68,12 +68,7 @@ final class SleepPlanUITests: XCTestCase {
         }
     }
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
-        for _ in 0..<40 {
-            if element.exists && element.isHittable { return }
-            let up = !element.exists || element.frame.minY > app.frame.midY
-            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.70 : 0.30)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.49 : 0.51)))
-        }
-        XCTAssertTrue(element.exists && element.isHittable, app.debugDescription)
+        app.revealElement(element, attempts: 40)
     }
     private func capture(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "v063-" + name; attachment.lifetime = .keepAlways; add(attachment)

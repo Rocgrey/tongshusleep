@@ -73,7 +73,8 @@ struct GroveSleepShortcuts: View {
     @Binding var module: GroveModule?
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 12) {
+        // Three fixed entries do not need a nested lazy container inside the dashboard.
+        AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))) {
             shortcut("监测与设备", "sensor.fill", .monitoring, SleepPalette.teal)
             shortcut("趋势", "chart.xyaxis.line", .trends, SleepPalette.deep)
             shortcut("健康", "heart.fill", .health, SleepPalette.rose)
@@ -103,6 +104,28 @@ struct GroveRelaxView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     Text("助眠工具").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+                    TonightSleepCard()
+                    NavigationLink { BreathingView() } label: {
+                        HStack(spacing: 18) {
+                            CanopyBlockIcon(kind: 3).frame(width: 76, height: 76)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("4-7-8 呼吸").font(.title3.weight(.semibold))
+                                Text("跟着声音，慢下来").font(.caption).foregroundStyle(SleepPalette.muted)
+                            }
+                            Spacer(minLength: 0); Image(systemName: "play.circle.fill").font(.title2)
+                        }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveBreathing")
+                    NavigationLink { WhiteNoiseView() } label: {
+                        HStack(spacing: 18) {
+                            NoiseArtwork(sound: GroveNoise.library[0]).frame(width: 96, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("音乐与白噪音").font(.headline)
+                                Text("24 段声音").font(.caption).foregroundStyle(SleepPalette.muted)
+                            }
+                            Spacer(minLength: 0); Image(systemName: "arrow.right")
+                        }.foregroundStyle(SleepPalette.ink)
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveNoise")
+                    SleepSoundSuggestions()
                     NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
                         AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))) {
                             ContentCover(name: "palm-device-official", ratio: 1.5).frame(width: 112).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -115,25 +138,6 @@ struct GroveRelaxView: View {
                         }.foregroundStyle(SleepPalette.ink).padding(16).background { CanopyCardSurface() }
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                     SleepPlanEntry()
-                    NavigationLink { GoodnightView() } label: {
-                        VStack(alignment: .leading, spacing: 12) {
-                            ContentCover(name: "kepu-02", ratio: 2)
-                            HStack {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text("今晚的晚安卡").font(.title3.bold())
-                                }
-                                Spacer(); Image(systemName: "arrow.up.right")
-                            }
-                        }.foregroundStyle(SleepPalette.ink)
-                    }.buttonStyle(GrovePressStyle())
-                    NavigationLink { BreathingView() } label: {
-                        GroveFeatureRow(title: "4-7-8 呼吸", subtitle: "吸气 4 秒 · 屏息 7 秒 · 呼气 8 秒", icon: "wind", tint: GroveColor.lavender.tint).groveWash(.lavender)
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveBreathing")
-                    Divider()
-                    NavigationLink { WhiteNoiseView() } label: {
-                        GroveFeatureRow(title: "声音陪伴", subtitle: "24 种音色，让声音按时渐弱停下", icon: "waveform", tint: GroveColor.coral.tint).groveWash(.coral)
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveNoise")
-                    SleepSoundSuggestions()
                     ForEach(content.items.filter { ["noise", "breathing", "goodnight", "story"].contains($0.kind) }) { item in
                         NavigationLink { ClassroomDetailView(item: item) } label: { ContentTile(item: item) }.buttonStyle(GrovePressStyle())
                     }

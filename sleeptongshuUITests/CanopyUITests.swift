@@ -13,7 +13,7 @@ final class CanopyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["readHealthOverview"].waitForExistence(timeout: 5))
         app.openGroveSection("监测与设备")
         XCTAssertTrue(app.segmentedControls["monitorMode"].waitForExistence(timeout: 5))
-        app.openGroveSection("科普")
+        app.openGroveSection("睡眠学堂")
         XCTAssertTrue(app.segmentedControls["classroomSections"].waitForExistence(timeout: 5))
         app.openGroveSection("助眠")
         let breathing = app.buttons["groveBreathing"]; reveal(app,breathing); breathing.tap()
@@ -43,7 +43,7 @@ final class CanopyUITests: XCTestCase {
             if story == "breathing" {
                 XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 8))
                 app.buttons["了解睡眠"].tap()
-                XCTAssertTrue(app.tabBars.buttons["科普"].isSelected)
+                XCTAssertTrue(app.tabBars.buttons["睡眠学堂"].isSelected)
             } else {
                 app.buttons["skipOpening"].tap()
                 XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))
@@ -70,10 +70,11 @@ final class CanopyUITests: XCTestCase {
         capture(app,"v062-real-questionnaire-report-test-data")
         let practice = app.buttons["assessmentPractice"]
         reveal(app,practice); practice.tap()
-        XCTAssertTrue(app.navigationBars["4-7-8 呼吸"].waitForExistence(timeout: 5))
+        // This fixture's latest answers have no onset/waking concern.
+        XCTAssertTrue(app.navigationBars["睡前小习惯"].waitForExistence(timeout: 5))
         app.openGroveSection("用户中心")
         XCTAssertFalse(app.buttons["夜间交互体验"].exists)
-        app.openGroveSection("科普")
+        app.openGroveSection("睡眠学堂")
         XCTAssertEqual(app.segmentedControls["classroomSections"].buttons.count,2)
     }
     func testFourMusicSuggestionsAndAllTracks() {

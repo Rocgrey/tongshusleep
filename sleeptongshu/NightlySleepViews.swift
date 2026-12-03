@@ -1,0 +1,184 @@
+import SwiftUI
+import SwiftData
+import Charts
+
+/// The same night card is reused by home, tools and notification destinations.
+struct TonightSleepCard: View {
+    @Query(sort: \SleepRecord.end, order: .reverse) private var records: [SleepRecord]
+    @EnvironmentObject private var history: PSQIHistory
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("bedtimeMinute") private var bedtime = 1320
+    @AppStorage("wakeMinute") private var wake = 420
+    @AppStorage("sleepGoalHours") private var goal = 8.0
+    @State private var help: MetricHelp?
+    var compact = false
+    private var advice: NightlyAdvice { NightlySleepPolicy.advice(records: records, assessment: history.entries.first, goal: goal) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("今晚的晚安卡").font(.headline)
+                Spacer(minLength: 4)
+                Button { help = .init(title: "今晚建议的依据", body: advice.reason) } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }
+                    .accessibilityLabel("今晚建议的依据")
+            }
+            AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 18))) {
+                SleepScheduleArt(bedtime: bedtime, wake: wake).frame(width: compact ? 92 : 120, height: compact ? 92 : 120)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(advice.title).font(compact ? .headline : .title2.weight(.semibold))
+                    Label(NightlySleepPolicy.clock(bedtime) + " → " + NightlySleepPolicy.clock(wake), systemImage: "moon.stars")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(SleepPalette.muted)
+                    NavigationLink { GoodnightView() } label: { Label("开启今晚", systemImage: "arrow.right").frame(minHeight: 24) }
+                        .buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("openTonightCard")
+                }
+                Spacer(minLength: 0)
+            }
+        }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
+    }
+}
+
+struct SleepScheduleArt: View {
+    let bedtime: Int
+    let wake: Int
+    var body: some View {
+        ZStack {
+            Circle().stroke(SleepPalette.line, lineWidth: 8)
+            Circle().trim(from: 0.08, to: 0.78).stroke(SleepPalette.deep.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-100))
+            Image(systemName: "moon.stars.fill").font(.system(size: 34)).foregroundStyle(SleepPalette.deep)
+            Image(systemName: "sun.max.fill").font(.title3).foregroundStyle(SleepPalette.awake)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        }.padding(8).accessibilityElement(children: .ignore)
+            .accessibilityLabel("计划睡前\(NightlySleepPolicy.clock(bedtime))，起床\(NightlySleepPolicy.clock(wake))；圆环为睡前插画")
+    }
+}
+
+struct SleepHomeFocus: View {
+    @EnvironmentObject private var phone: PhoneSleepMonitor
+    @EnvironmentObject private var routes: AppRoutes
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("bedtimeMinute") private var bedtime = 1320
+    @AppStorage("wakeMinute") private var wake = 420
+    @State private var now = Date.now
+    var body: some View {
+        Group {
+            if phone.isRecording || phone.isStarting {
+                Button { routes.receive("monitoring") } label: {
+                    HStack(spacing: 16) {
+                        Image(systemName: "waveform.path").font(.largeTitle).foregroundStyle(SleepPalette.teal)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(phone.isStarting ? "正在准备监测" : "手机监测进行中").font(.headline)
+                            Text(phone.isStarting ? "等待准备完成" : "查看与结束监测").font(.caption).foregroundStyle(SleepPalette.muted)
+                        }
+                        Spacer(); Image(systemName: "arrow.right")
+                    }.padding(20).foregroundStyle(SleepPalette.ink).background { CanopyCardSurface() }
+                }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("homeActiveMonitoring")
+            } else if isBedtime {
+                TonightSleepCard(compact: true)
+            }
+        }.onAppear { now = .now }.onChange(of: phase) { _, value in if value == .active { now = .now } }
+            .task(id: "\(phase)|\(bedtime)|\(wake)") {
+                guard phase == .active else { return }
+                // Change only at the next minute boundary, not at animation frame rate.
+                while !Task.isCancelled {
+                    now = .now
+                    do { try await Task.sleep(for: .seconds(60 - now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60))) } catch { return }
+                }
+            }
+    }
+    private var isBedtime: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing"), ProcessInfo.processInfo.arguments.contains("-ui-testing-bedtime") { return true }
+        #endif
+        return NightlySleepPolicy.isBedtime(now: now, bedtimeMinute: bedtime, wakeMinute: wake)
+    }
+}
+
+/// Retained in view state only; no insert, upload, score or inferred advice.
+struct SleepExampleCharts: View {
+    @State private var examples: [SleepRecord] = []
+    @State private var range = 7
+    @State private var help: MetricHelp?
+    @EnvironmentObject private var routes: AppRoutes
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Label("示例图 · 非本人数据", systemImage: "eye").font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.deep)
+                Spacer(minLength: 0)
+                Button { help = .init(title: "图表预览", body: "以下阶段、心率与趋势均为模拟，仅展示设备记录的样式。没有写入本地健康记录，不参与身体年龄、统计、睡前建议或上传。设备连接后需完成读取；实际返回记录后自动显示真实内容。只返回体征或夜间观测时，不补造睡眠阶段。系统健康没有记录时仍显示真实空状态。") } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("示例图说明")
+            }
+            if let record = examples.first {
+                HStack {
+                    Text("整夜睡眠轨迹 · 示例").font(.headline)
+                    Spacer()
+                    Button { routes.receive("monitoring") } label: { Label("连接设备", systemImage: "sensor.fill").font(.caption).frame(minHeight: 44) }.accessibilityIdentifier("exampleConnectDevice")
+                }
+                StageTimeline(record: record)
+                SleepStageBalance(record: record)
+                HStack {
+                    Text("时长趋势 · 示例").font(.headline)
+                    Spacer()
+                    Picker("示例趋势范围", selection: $range) { Text("7天").tag(7); Text("30天").tag(30) }.pickerStyle(.segmented).frame(maxWidth: 150)
+                }
+                SleepTrendChart(records: Array(examples.prefix(range)), metric: .duration, goal: 8)
+                HStack { Text("夜间心率").font(.headline); Spacer(); Text("模拟曲线").font(.caption).foregroundStyle(SleepPalette.muted) }
+                HeartRateChart(samples: record.heartSamples)
+            }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("sleepExampleCharts")
+            .task { if examples.isEmpty { examples = SampleSleepRecords.makeMonth() } }
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
+    }
+}
+
+/// Optional visual explanation of a questionnaire history, never an invented PSQI result.
+struct AssessmentExampleChart: View {
+    private let scores = [13, 12, 10, 11, 9, 8]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("复测趋势示例 · 非你的得分", systemImage: "eye").font(.caption).foregroundStyle(SleepPalette.muted)
+            Chart(Array(scores.enumerated()), id: \.offset) { point in
+                AreaMark(x: .value("示例复测", point.offset + 1), yStart: .value("基线", 0), yEnd: .value("示例分数", point.element))
+                    .foregroundStyle(SleepPalette.deep.opacity(0.12))
+                LineMark(x: .value("示例复测", point.offset + 1), y: .value("示例分数", point.element))
+                    .foregroundStyle(SleepPalette.deep).lineStyle(.init(lineWidth: 3)).interpolationMethod(.monotone)
+                PointMark(x: .value("示例复测", point.offset + 1), y: .value("示例分数", point.element)).foregroundStyle(SleepPalette.deep)
+            }.chartYScale(domain: 0...21).chartXAxis(.hidden).frame(height: 130)
+                .accessibilityLabel("模拟复测曲线，仅展示样式，不代表你的分数或保证改善")
+        }.accessibilityIdentifier("assessmentExampleChart")
+    }
+}
+
+struct NightlyPracticeDestination: View {
+    let practice: GrovePractice
+    var body: some View {
+        switch practice {
+        case .breathing: BreathingView()
+        case .noise: WhiteNoiseView(initialNeed: .nightWaking)
+        case .goodnight: SleepEveningGuide()
+        }
+    }
+}
+
+struct SleepEveningGuide: View {
+    @State private var help: MetricHelp?
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                ContentCover(name: "kepu-02", ratio: 2)
+                Text("给今晚一个好收尾").font(.title2.bold())
+                tip("调暗一点", "lightbulb.min.fill", "睡前逐渐调暗灯光，让环境更安静舒适。")
+                tip("放下屏幕", "iphone.slash", "减少让自己兴奋或不停滑动的内容，给休息留一点过渡时间。")
+                tip("困了再休息", "moon.stars.fill", "不用追赶入睡，也不必反复看时间。如果躺着越来越烦躁，可以先做一件安静的事，感觉困倦后再休息。")
+                NavigationLink { BreathingView() } label: { Label("跟着呼吸放松", systemImage: "wind").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.primary))
+            }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
+        }.background { CanopyBackdrop() }.navigationTitle("睡前小习惯").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
+    }
+    private func tip(_ title: String, _ icon: String, _ body: String) -> some View {
+        Button { help = .init(title: title, body: body + "\n\n通用睡前习惯建议，不是完整的个体化睡眠干预方案。") } label: {
+            HStack(spacing: 18) {
+                Image(systemName: icon).font(.title).foregroundStyle(SleepPalette.deep).frame(width: 50, height: 54)
+                Text(title).font(.headline); Spacer(); Image(systemName: "info.circle")
+            }.foregroundStyle(SleepPalette.ink).padding(12).background { CanopyCardSurface() }
+        }.buttonStyle(GrovePressStyle())
+    }
+}

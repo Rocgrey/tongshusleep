@@ -12,6 +12,7 @@ struct SleepClassroomView: View {
     @State private var selection = "课程"
     @State private var target: ClassroomItem?
     @State private var playingItem: ClassroomItem?
+    @State private var expandedCourses: Set<String> = []
     @State private var routeMessage: String?
     var body: some View {
         NavigationStack {
@@ -19,8 +20,7 @@ struct SleepClassroomView: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("睡眠科普").font(.title.bold())
-                            Text("了解睡眠，也练习好好休息").font(.caption).foregroundStyle(SleepPalette.muted)
+                            Text("睡眠学堂").font(.title.bold())
                         }
                         Spacer()
                         Button { Task { await content.refresh(client: account.client, force: true) } } label: {
@@ -33,10 +33,9 @@ struct SleepClassroomView: View {
                     Picker("课堂栏目", selection: $selection) { ForEach(["课程", "阅读"], id: \.self) { Text($0) } }
                         .pickerStyle(.segmented).accessibilityIdentifier("classroomSections")
                     if let message = content.message { Label(message, systemImage: content.hasRemoteCatalog ? "wifi.exclamationmark" : "info.circle").font(.caption).foregroundStyle(.secondary) }
-                    if !content.hasRemoteCatalog, content.message == nil { Text("随 App 提供的课堂内容").font(.caption).foregroundStyle(.secondary) }
                     if content.isLoading { ProgressView("正在更新课堂").font(.caption) }
                     else if content.hasRemoteCatalog, let date = content.refreshedAt {
-                        Text("平台内容 · 更新于 \(date.formatted(date: .omitted, time: .shortened))")
+                        Text("更新于 \(date.formatted(date: .omitted, time: .shortened))")
                             .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("classroomUpdatedAt")
                     }
                     if content.canOpenBundledLibrary {
@@ -46,13 +45,30 @@ struct SleepClassroomView: View {
                     if selection == "课程" {
                         LazyVStack(alignment: .leading, spacing: 24) {
                             ForEach(content.courses) { item in
-                                Button { playFirstLesson(of: item) } label: { ContentTile(item: item) }
-                                    .buttonStyle(GrovePressStyle()).accessibilityIdentifier("classroomItem-" + item.id)
-                                ForEach(content.children(item.id)) { lesson in
-                                    Button { playingItem = lesson } label: { CourseLessonRow(item: lesson, fallbackCover: item.cover) }
-                                        .buttonStyle(GrovePressStyle())
-                                        .disabled(lesson.mediaURL == nil)
-                                        .accessibilityIdentifier("classroomLesson-" + lesson.id)
+                                let lessons = content.children(item.id)
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Button {
+                                        if lessons.isEmpty { playFirstLesson(of: item) }
+                                        else if expandedCourses.contains(item.id) { expandedCourses.remove(item.id) }
+                                        else { expandedCourses.insert(item.id) }
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 10) {
+                                            ContentCover(name: item.resolvedCover(), ratio: 2.2)
+                                            HStack(alignment: .top) {
+                                                Text(item.readerTitle).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                                                Image(systemName: lessons.isEmpty ? "play.circle.fill" : expandedCourses.contains(item.id) ? "chevron.up" : "chevron.down").frame(minWidth: 32, minHeight: 32)
+                                            }
+                                            if !lessons.isEmpty { Text("\(lessons.count) 节课程").font(.caption).foregroundStyle(SleepPalette.muted) }
+                                        }.foregroundStyle(SleepPalette.ink)
+                                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("classroomItem-" + item.id)
+                                        .accessibilityValue(lessons.isEmpty ? "点击播放" : expandedCourses.contains(item.id) ? "已展开" : "已收起")
+                                    if expandedCourses.contains(item.id) {
+                                        ForEach(lessons) { lesson in
+                                            Button { playingItem = lesson } label: { CourseLessonRow(item: lesson, fallbackCover: item.cover) }
+                                                .buttonStyle(GrovePressStyle()).disabled(lesson.mediaURL == nil)
+                                                .accessibilityIdentifier("classroomLesson-" + lesson.id)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -172,7 +188,7 @@ struct CourseLessonRow: View {
             ContentCover(name: item.resolvedCover(seriesCover: fallbackCover), ratio: 16 / 9).frame(width: typeSize.isAccessibilitySize ? 180 : 112)
                 .overlay { Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 3) }
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+                Text(item.readerTitle).font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(item.mediaURL == nil ? "视频正在准备" : item.duration.flatMap { $0.isFinite && $0 > 0 ? "约 \(($0 / 60).rounded(.up).formatted(.number.precision(.fractionLength(0)))) 分钟 · 点击播放" : nil } ?? "点击播放")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
@@ -227,7 +243,8 @@ struct ClassroomDetailView: View {
                     if item.kind == "product" {
                         Button { if let url = item.purchaseURL { openURL(url) } } label: { ContentCover(name: item.cover) }.buttonStyle(GrovePressStyle())
                     } else { ContentCover(name: item.resolvedCover(seriesCover: content.items.first(where: { $0.id == item.parent_id })?.cover)) }
-                    Text(item.title).font(.title2.bold())
+                    Text(item.readerTitle).font(.title2.bold())
+                    if item.readerTitle != item.title { DisclosureGroup("原课程名称") { Text(item.title).font(.caption).foregroundStyle(SleepPalette.muted) } }
                     Text(item.summary).foregroundStyle(.secondary)
                     Text(item.body).font(.body).lineSpacing(7).textSelection(.enabled)
                     ForEach(content.children(item.id)) { chapter in

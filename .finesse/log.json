@@ -1,5 +1,17 @@
 [
   {
+    "date": "2026-12-03",
+    "target": "Sleep Canopy 0.6.4 actionable nightly home",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "existing adaptive semantic colors and fourteen palettes retained",
+    "composition": "sleep charts first, compact assessment entry, actionable bedtime card, expandable course series and concise help",
+    "motion": "opening stories preserved; minute-boundary bedtime update only; static schedule and chart artwork",
+    "assets": "existing authorized covers and native charts; display-only examples explicitly labeled and excluded from persistence and uploads",
+    "validation": "see docs/RELEASE_V064.md; compact simulator, light/dark and large-type checks; no phone installation or remote push claim"
+  },
+  {
     "date": "2026-12-02",
     "target": "Sleep Canopy 0.6.3 real continuous habit journey",
     "register": "product",

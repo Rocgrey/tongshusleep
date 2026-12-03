@@ -2,6 +2,23 @@ import SwiftUI
 import UserNotifications
 import Combine
 
+enum SleepReminderContent {
+    static func morning() -> UNMutableNotificationContent {
+        let value = UNMutableNotificationContent()
+        value.title = "早安，看看昨晚的休息"
+        value.body = "打开 App 同步睡眠记录，看看自己的变化。"
+        value.userInfo = ["route": "sleep-summary"]; value.sound = .default
+        return value
+    }
+    static func bedtime() -> UNMutableNotificationContent {
+        let value = UNMutableNotificationContent()
+        value.title = "到时间，给自己一点放松"
+        value.body = "今晚的晚安卡已准备好。"
+        value.userInfo = ["route": "goodnight"]; value.sound = .default
+        return value
+    }
+}
+
 @MainActor final class AppRoutes: ObservableObject {
     static let shared = AppRoutes()
     @Published var target: String?
@@ -51,22 +68,26 @@ final class SleepAppDelegate: NSObject, UIApplicationDelegate {
         let center = UNUserNotificationCenter.current()
         let defaults = UserDefaults.standard
         let daily = defaults.bool(forKey: "dailyReminder"), bedtime = defaults.bool(forKey: "bedtimeReminder")
-        center.removePendingNotificationRequests(withIdentifiers: ["bedtime"] + (0..<14).map { "daily-\($0)" })
-        guard daily || bedtime else { return }
+        let morning = defaults.bool(forKey: "morningReminder")
+        center.removePendingNotificationRequests(withIdentifiers: ["bedtime", "morning"] + (0..<14).map { "daily-\($0)" })
+        guard daily || bedtime || morning else { return }
         do {
             guard try await center.requestAuthorization(options: [.alert, .sound, .badge]) else {
                 message = "提醒未开启，请在系统设置中允许通知。"; return
             }
-            if defaults.bool(forKey: "remoteReminders") {
+            if morning {
+                let minute = defaults.object(forKey: "wakeMinute") as? Int ?? 420
+                try await center.add(UNNotificationRequest(identifier: "morning", content: SleepReminderContent.morning(), trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: minute / 60, minute: minute % 60), repeats: true)))
+            }
+            if defaults.bool(forKey: "remoteReminders"), Self.pushEnabled {
                 registerIfSupported()
+                message = "起床提醒在本机安排；睡前和每日内容使用远程推送。"
                 return
             }
             let calendar = Calendar.current
             if bedtime {
                 let minute = defaults.object(forKey: "bedtimeMinute") as? Int ?? 1320
-                let notification = UNMutableNotificationContent()
-                notification.title = "给今天一个温柔的收尾"; notification.body = "你的晚安卡已准备好，来放松一会儿。"
-                notification.userInfo = ["route": "goodnight"]; notification.sound = .default
+                let notification = SleepReminderContent.bedtime()
                 try await center.add(UNNotificationRequest(identifier: "bedtime", content: notification, trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: minute / 60, minute: minute % 60), repeats: true)))
             }
             if daily {
@@ -86,6 +107,18 @@ final class SleepAppDelegate: NSObject, UIApplicationDelegate {
             }
             message = "本地提醒已更新；每日内容已安排未来两周，打开 App 时续排。"
         } catch { message = "提醒未能保存，请稍后再试。" }
+    }
+    /// Explicit snooze only: never infer wakefulness from missing wearable data.
+    func remindInThirtyMinutes() async -> String {
+        let center = UNUserNotificationCenter.current()
+        do {
+            guard try await center.requestAuthorization(options: [.alert, .sound, .badge]) else { return "请在系统设置中允许通知，再设置提醒。" }
+            try await center.add(UNNotificationRequest(identifier: "goodnight-snooze", content: SleepReminderContent.bedtime(), trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1800, repeats: false)))
+            return "已设置30分钟后的本机提醒"
+        } catch { return "提醒暂未设置，请稍后重试。" }
+    }
+    func cancelSnooze() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["goodnight-snooze"])
     }
     private func registerIfSupported() {
         guard Self.pushEnabled else {
@@ -145,19 +178,29 @@ struct ReminderSettingsView: View {
     @AppStorage("bedtimeReminder") private var bedtime = false
     @AppStorage("dailyMinute") private var dailyMinute = 1200
     @AppStorage("bedtimeMinute") private var bedtimeMinute = 1320
+    @AppStorage("wakeMinute") private var wakeMinute = 420
+    @AppStorage("morningReminder") private var morning = false
     @AppStorage("remoteReminders") private var remote = false
+    @State private var help: MetricHelp?
     private func time(_ binding: Binding<Int>) -> Binding<Date> {
-        Binding(get: { Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(binding.wrappedValue) * 60) }, set: { date in let c = Calendar.current.dateComponents([.hour, .minute], from: date); binding.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0) })
+        Binding(get: { Calendar.current.date(bySettingHour: binding.wrappedValue / 60, minute: binding.wrappedValue % 60, second: 0, of: .now) ?? .now }, set: { date in let c = Calendar.current.dateComponents([.hour, .minute], from: date); binding.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0) })
     }
     var body: some View {
         Form {
+            Section {
+                SleepScheduleArt(bedtime: bedtimeMinute, wake: wakeMinute).frame(width: 126, height: 126).frame(maxWidth: .infinity)
+                DatePicker("准备睡觉", selection: time($bedtimeMinute), displayedComponents: .hourAndMinute)
+                DatePicker("计划起床", selection: time($wakeMinute), displayedComponents: .hourAndMinute)
+            } header: { Text("我的作息") }
+            Section("提醒") {
+                Toggle("睡前晚安卡", isOn: $bedtime)
+                Toggle("起床看睡眠", isOn: $morning)
+                Button("取消本次30分钟提醒") { service.cancelSnooze(); service.message = "已取消本次稍后提醒" }
+            }
             Section("提醒方式") {
                 Toggle("使用远程内容推送", isOn: $remote)
-                Text(remote ? "需要后台推送服务已开通；不会重复发送本地提醒。" : "使用本机提醒，无需远程推送服务。").font(.footnote).foregroundStyle(.secondary)
             }
             Section("每日内容") { Toggle("每日内容提醒", isOn: $daily); DatePicker("提醒时间", selection: time($dailyMinute), displayedComponents: .hourAndMinute).disabled(!daily) }
-            Section { Text("每日内容订阅也包含睡眠摘要提醒；摘要只在打开 App 后展示。后台立即推送会直接发送，定时提醒按这里的时间安排。").font(.footnote).foregroundStyle(.secondary) }
-            Section("睡前") { Toggle("睡前提醒", isOn: $bedtime); DatePicker("睡前时间", selection: time($bedtimeMinute), displayedComponents: .hourAndMinute).disabled(!bedtime) }
             Section {
                 Button("保存提醒设置") { Task { await service.apply(items: content.items); await service.sync(account: account) } }
                 if let message = service.message { Text(message).font(.footnote) }
@@ -165,8 +208,11 @@ struct ReminderSettingsView: View {
                 Button { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } } label: {
                     Label("打开系统通知设置", systemImage: "bell.badge")
                 }
-                Text("锁屏提醒不包含心率、睡眠分期等私人信息。关闭开关并保存即可退订。").font(.footnote).foregroundStyle(.secondary)
+                Button {
+                    help = .init(title: "作息与提醒", body: "睡前晚安卡在准备睡觉的时间提醒；起床提醒仅提示你打开 App 查看和同步，不保证届时已有记录。\n\n起床提醒与主动设置的30分钟提醒由本机安排，不依赖远程推送；远程每日内容和睡前提醒需要后台与推送签名就绪，未启用推送签名的版本使用本机提醒。睡眠摘要只在打开 App 后展示。后台时间投递可能受系统设置影响。\n\n不会根据没有睡眠记录推断你还没睡着，不自动每半小时提醒。锁屏不展示睡眠分期、心率等私人信息。关闭开关并保存即可退订。")
+                } label: { Label("提醒说明", systemImage: "info.circle") }
             }
-        }.navigationTitle("提醒").toolbar(.visible, for: .navigationBar)
+        }.navigationTitle("作息与提醒").toolbar(.visible, for: .navigationBar)
+            .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
 }

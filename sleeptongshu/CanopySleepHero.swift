@@ -6,11 +6,11 @@ struct CanopyNightHero: View {
         Button { routes.receive("assessment") } label: {
             HStack(spacing: 16) {
                 VStack(alignment: .leading,spacing: 8) {
-                    Text("认识我的睡眠").font(.title2.weight(.semibold))
-                    Image(systemName: "arrow.right").font(.title3)
+                    Text("认识我的睡眠").font(.headline)
                 }.frame(maxWidth: .infinity,alignment: .leading)
-                CanopyTreeArt().frame(width: 104,height: 104)
-            }.foregroundStyle(SleepPalette.ink).padding(20).background { CanopyCardSurface() }
+                CanopyTreeArt().frame(width: 44,height: 44)
+                Image(systemName: "arrow.right").font(.subheadline)
+            }.foregroundStyle(SleepPalette.ink).padding(14).background { CanopyCardSurface() }
         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("homeAssessment")
     }
 }

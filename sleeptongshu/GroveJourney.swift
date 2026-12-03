@@ -30,7 +30,7 @@ struct GroveAssessmentRecommendation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Label("放松 5 分钟", systemImage: "sparkles").font(.headline)
+                Label("今晚可以试试", systemImage: "sparkles").font(.headline)
                 Spacer(minLength: 0)
                 Button {
                     help = MetricHelp(title: "为什么推荐这个练习？", body: practice.note + "\n\n依据 \(entry.date.formatted(date: .abbreviated, time: .omitted)) 的自述回答整理。这是工具选择建议，不是诊断、分型或效果保证。自测不能得知深睡、快速眼动或每晚实际醒来次数。")
@@ -38,18 +38,18 @@ struct GroveAssessmentRecommendation: View {
                     .accessibilityLabel("练习推荐依据")
             }
             HStack(spacing: 16) {
-                Image(systemName: "wind").font(.system(size: 32)).foregroundStyle(GroveColor.lavender.tint)
+                Image(systemName: practice.symbol).font(.system(size: 32)).foregroundStyle(GroveColor.lavender.tint)
                     .frame(width: 64, height: 64).background(GroveColor.lavender.wash, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("跟着呼吸放松").font(.title3.bold())
+                    Text(practice.title).font(.title3.bold())
                 }
             }
-            NavigationLink { BreathingView() } label: {
-                Label("跟着呼吸，慢下来", systemImage: "play.fill").frame(maxWidth: .infinity)
+            NavigationLink { NightlyPracticeDestination(practice: practice) } label: {
+                Label("开始放松", systemImage: "play.fill").frame(maxWidth: .infinity)
             }.buttonStyle(GroveButtonStyle(.primary, color: GroveColor.lavender.tint))
                 .accessibilityIdentifier("assessmentPractice")
-            NavigationLink { WhiteNoiseView(initialNeed: entry.result.concerns.contains(.waking) ? .nightWaking : .beforeBed) } label: {
-                Label("听一段睡眠曲", systemImage: "music.note").frame(maxWidth: .infinity)
+            NavigationLink { GoodnightView() } label: {
+                Label("查看今晚晚安卡", systemImage: "moon.stars").frame(maxWidth: .infinity)
             }.buttonStyle(GroveButtonStyle(.secondary))
         }.padding(.vertical, 8).sheet(item: $help) { MetricHelpSheet(help: $0) }
     }

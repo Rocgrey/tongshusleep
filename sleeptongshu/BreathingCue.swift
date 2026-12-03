@@ -83,7 +83,7 @@ enum BreathingCueTone {
             message = "手机监测正在录音，语音和提示音暂不播放。"; return false
         }
         guard WhiteNoisePlayer.shared.deadline == nil else {
-            message = "请先停止声音陪伴，再开始呼吸引导。"; return false
+            message = "请先停止音乐与白噪音，再开始呼吸引导。"; return false
         }
         guard AudioCoordinator.shared.ownsPlayback(owner) || AudioCoordinator.shared.beginPlayback(owner: owner) else {
             message = "声音暂不可用，请检查音频输出后重试。"; return false

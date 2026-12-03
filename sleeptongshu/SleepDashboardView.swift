@@ -14,7 +14,7 @@ struct SleepDashboardView: View {
     @Query(sort: \SleepRecord.end, order: .reverse) private var storedRecords: [SleepRecord]
     @State private var sourceOverride: SleepDashboardSource?
     private var source: SleepDashboardSource {
-        sourceOverride ?? SleepDashboardSource.preferred(records: storedRecords, hasDeviceData: !deviceSteps.rows.isEmpty || !deviceVitals.visibleSamples.isEmpty, hasReadHealth: health.snapshot?.sleepReadAt != nil)
+        sourceOverride ?? (storedRecords.allSatisfy { $0.source == .sample } && health.snapshot?.sleepReadAt == nil ? .device : SleepDashboardSource.preferred(records: storedRecords, hasDeviceData: !deviceSteps.rows.isEmpty || !deviceVitals.visibleSamples.isEmpty, hasReadHealth: health.snapshot?.sleepReadAt != nil))
     }
     @State private var selectedID: UUID?
     @State private var showsHistory = false
@@ -32,7 +32,7 @@ struct SleepDashboardView: View {
 
     var body: some View {
         let source = self.source
-        let records = storedRecords.filter { source.includes($0) }
+        let records = storedRecords.filter { source.includes($0) && $0.source != .sample }
         let selected = selectedRecord(in: records, source: source)
         let selectedIndex = records.firstIndex { $0.id == selected?.id } ?? 0
         let systemSleepSelected = source == .health
@@ -40,6 +40,7 @@ struct SleepDashboardView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     brandHeader
+                    SleepHomeFocus()
                     CanopyNightHero()
                     Picker("睡眠来源", selection: Binding(get: { source }, set: { sourceOverride = $0; selectedID = nil })) {
                         ForEach(SleepDashboardSource.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -86,18 +87,14 @@ struct SleepDashboardView: View {
                         stages(record)
                         if let night = record.metadata?.bioNight { BIONightView(record: record, night: night).id(record.id) }
                         else { vitals(record) }
-                        analysis(record)
+                        DisclosureGroup("这一晚的解读与备注") { analysis(record).padding(.top, 12) }.font(.subheadline)
                         }
                         if record.source == .sample {
                             Label("当前为预览记录，真实睡眠单独保存。可在本地数据中移除预览记录。", systemImage: "info.circle")
                                 .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
                         }
-                    } else if source == .device {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label("暂无设备睡眠记录", systemImage: "moon.zzz").font(.headline).foregroundStyle(SleepPalette.ink)
-                            Text("设备尚未返回可用的睡眠结果。已有体征或睡眠原始输入时，不推算睡眠时长和分期；无需先读取系统健康。")
-                                .font(.subheadline).foregroundStyle(SleepPalette.muted).fixedSize(horizontal: false, vertical: true)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                    } else if NightlySleepPolicy.showsExample(source: source, records: storedRecords) {
+                        SleepExampleCharts()
                     } else {
                         ContentUnavailableView {
                             Label(systemSleepSelected ? "暂无系统睡眠" : "从第一晚开始", systemImage: "moon.zzz")
@@ -106,9 +103,11 @@ struct SleepDashboardView: View {
                         .padding(.vertical, 40)
                     }
                     if selected == nil || (selected?.metadata?.bioNight != nil && selected?.hasSleepDuration == false) { GroveSleepShortcuts(module: $module) }
-                    DeviceStepsSummaryView()
-                    GroveHealthSummary()
-                    if !systemSleepSelected { DeviceRecentVitalsView() }
+                    DisclosureGroup("活动与身体状态") {
+                        DeviceStepsSummaryView()
+                        GroveHealthSummary()
+                        if !systemSleepSelected { DeviceRecentVitalsView() }
+                    }.font(.subheadline)
                     DisclosureGroup("系统健康与同步状态") {
                         SystemSleepImportView().padding(.top, 12)
                         AutomaticSyncStatusView()
