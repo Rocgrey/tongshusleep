@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-04",
+    "target": "Sleep Canopy 0.6.6 sleep previews and BIA reference graphics",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "existing adaptive stage and health colors, Canopy surfaces",
+    "composition": "source-scoped labeled preview timelines, balance and trends; segmented manufacturer reference bars before metric history; 478 entry first in tools",
+    "motion": "existing finite opening and breathing retained; static reference bars, no new idle timers",
+    "assets": "native Charts and source screenshots used only to verify reference thresholds, no personal data copied",
+    "validation": "see docs/RELEASE_V066.md; example records never persisted or uploaded; no unit conversion or clinical claims from screenshot ranges"
+  },
+  {
+    "date": "2026-12-04",
     "target": "Sleep Canopy 0.6.5 BIO body composition",
     "register": "product",
     "designLanguage": "apple",

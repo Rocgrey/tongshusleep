@@ -66,6 +66,9 @@ struct StageTimeline: View {
         .sheet(item: $selected) { segment in
             NavigationStack {
                 Form {
+                    if record.source == .sample {
+                        Label("示例图 · 非本人数据", systemImage: "eye")
+                    }
                     LabeledContent("阶段", value: segment.stage.label)
                     LabeledContent("开始", value: record.displayClock(segment.start))
                     LabeledContent("结束", value: record.displayClock(segment.end))

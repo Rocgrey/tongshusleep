@@ -94,7 +94,7 @@ struct SleepDashboardView: View {
                                 .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
                         }
                     } else if NightlySleepPolicy.showsExample(source: source, records: storedRecords) {
-                        SleepExampleCharts()
+                        SleepExampleCharts(source: source)
                     } else {
                         ContentUnavailableView {
                             Label(systemSleepSelected ? "暂无系统睡眠" : "从第一晚开始", systemImage: "moon.zzz")
@@ -109,7 +109,7 @@ struct SleepDashboardView: View {
                         if !systemSleepSelected { DeviceRecentVitalsView() }
                     }.font(.subheadline)
                     DisclosureGroup("系统健康与同步状态") {
-                        SystemSleepImportView().padding(.top, 12)
+                        if !(source == .health && selected == nil) { SystemSleepImportView().padding(.top, 12) }
                         AutomaticSyncStatusView()
                     }.font(.subheadline)
                     HomeContentView()

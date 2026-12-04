@@ -49,8 +49,9 @@ struct BIAView: View {
         }
         .sheet(item: $info) { metric in
             BIAInfoSheet(title: metric.title, paragraphs: [metric.explanation,
-                "结论：有结果表示设备已返回该项估计。厂家未提供适用于此设备、算法和人群的参考区间，因此不做正常、偏高或偏低判定。",
-                metric.suggestion])
+                metric.rangeExplanation,
+                "结论：" + metric.conclusion(for: selected?[metric]),
+                "建议：" + metric.advice(for: selected?[metric])])
         }
         .sheet(isPresented: $showsAbout) {
             BIAInfoSheet(title: "了解这份报告", paragraphs: [
@@ -58,6 +59,7 @@ struct BIAView: View {
                 "佩戴手环，手指轻触左右两侧电极，保持安静，双手不要相碰。以设备说明和适用条件为准。",
                 "测量约 35 秒后读取设备历史。实时结果标记不代表完整报告，旧历史也可能被读到。",
                 "当前协议未给出体成分测量日期、输入身高体重资料、算法版本和参考人群。页面只标读取日期，不与系统健康资料混算。",
+                "分段条转录自厂家 App 截图，只作示例范围对照，适用人群未提供。范围内显示‘请继续保持’，不代表所有身体指标正常；偏离也不代表疾病。肌肉量、去脂体重的截图与协议单位不同，不套用其百分比阈值。",
                 "新报告默认只保存在当前账号的本机空间；现有设备接入诊断报告仍遵循原有自动同步设置。不同设备、算法和测量条件的结果不宜直接比较。"
             ])
         }
@@ -259,11 +261,21 @@ private struct BIAMetricRow: View {
                     .accessibilityLabel(metric.title + "结论与建议")
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(report[metric].map { $0.formatted(.number.precision(.fractionLength(0...2))) } ?? "—")
+                Text(report[metric].map { BIAReference.roundedForDisplay($0).formatted(.number.precision(.fractionLength(0...2))) } ?? "—")
                     .font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
                 Text(metric.unit).font(.caption).foregroundStyle(SleepPalette.muted)
             }
             if report[metric] != nil {
+                if let reference = metric.reference, let value = report[metric] {
+                    BIAReferenceBar(reference: reference, value: value, metric: metric)
+                    Text(metric.conclusion(for: value)).font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("biaConclusion-" + metric.rawValue)
+                    Text(metric.advice(for: value)).font(.caption).foregroundStyle(SleepPalette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("biaAdvice-" + metric.rawValue)
+                } else {
+                    Text("暂无可比范围 · 查看趋势").font(.caption).foregroundStyle(SleepPalette.muted)
+                }
                 Chart(points, id: \.index) { point in
                     if points.count > 1 {
                         LineMark(x: .value("读取顺序", point.index), y: .value(metric.title, point.value))
@@ -280,7 +292,54 @@ private struct BIAMetricRow: View {
             }
             Button(action: showInfo) { Label("结论与建议", systemImage: "text.bubble").font(.caption) }
         }.padding(16).background { CanopyCardSurface(tint: tint) }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("biaMetric-" + metric.rawValue)
+    }
+}
+
+/// Category bars are separate from the measured-history chart; color never implies a score.
+private struct BIAReferenceBar: View {
+    let reference: BIAReference
+    let value: Double
+    let metric: BIAMetric
+    private func color(_ index: Int) -> Color {
+        if index == reference.referenceIndex { return SleepPalette.teal }
+        if index < reference.referenceIndex { return SleepPalette.rem }
+        return index == reference.labels.count - 1 ? SleepPalette.rose : SleepPalette.awake
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { proxy in
+                let fraction = reference.markerFraction(for: value) ?? 0
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: 3) {
+                        ForEach(reference.labels.indices, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: 4).fill(color(index).gradient).frame(maxWidth: .infinity)
+                        }
+                    }.frame(height: 12).offset(y: 16)
+                    Image(systemName: "arrowtriangle.down.fill").font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(SleepPalette.ink)
+                        .position(x: 6 + max(0, proxy.size.width - 12) * fraction, y: 7)
+                }
+            }.frame(height: 28).accessibilityHidden(true)
+            HStack(alignment: .top, spacing: 3) {
+                ForEach(reference.labels.indices, id: \.self) { index in
+                    VStack(spacing: 4) {
+                        Text(reference.labels[index]).font(.caption2.weight(.medium))
+                        Text(interval(index)).font(.caption2.monospacedDigit()).foregroundStyle(SleepPalette.muted)
+                    }.frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                }
+            }.fixedSize(horizontal: false, vertical: true)
+            Text("厂商截图参考 · 适用人群未提供").font(.caption2).foregroundStyle(SleepPalette.muted)
+        }.accessibilityElement(children: .ignore)
+            .accessibilityLabel(metric.title + "，" + (reference.status(for: value) ?? "无结果") + "，厂商截图参考，适用人群未提供。分界值 " + reference.boundaries.map { $0.formatted() }.joined(separator: "、"))
+            .accessibilityIdentifier("biaRange-" + metric.rawValue)
+    }
+    private func interval(_ index: Int) -> String {
+        let cuts = reference.boundaries
+        if index == 0 { return "< " + cuts[0].formatted() }
+        if index == cuts.count { return "≥ " + cuts[index - 1].formatted() }
+        return cuts[index - 1].formatted() + "–<" + cuts[index].formatted()
     }
 }
 

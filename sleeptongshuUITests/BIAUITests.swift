@@ -52,4 +52,23 @@ final class BIAUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["体脂肪率"].waitForExistence(timeout: 3))
         app.buttons["完成"].tap()
     }
+    func testReferenceBarsShowOutOfRangeAndKeepGoingWithoutMixingUnits() {
+        let app = open(report: true)
+        let fat = app.descendants(matching: .any).matching(identifier: "biaRange-bodyFatPercentage").firstMatch
+        app.revealElement(fat)
+        XCTAssertTrue(fat.label.contains("厂商截图参考"))
+        XCTAssertEqual(app.staticTexts["biaConclusion-bodyFatPercentage"].label, "参考偏高")
+        shot(app, "bia-vendor-reference-fat-synthetic")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "biaRange-muscleMassKg").firstMatch.exists)
+        let water = app.descendants(matching: .any).matching(identifier: "biaRange-bodyWaterPercentage").firstMatch
+        app.revealElement(water)
+        app.revealElement(app.staticTexts["biaAdvice-bodyWaterPercentage"])
+        XCTAssertEqual(app.staticTexts["biaConclusion-bodyWaterPercentage"].label, "请继续保持")
+        XCTAssertEqual(app.staticTexts["biaAdvice-bodyWaterPercentage"].label, "请继续保持")
+        shot(app, "bia-vendor-reference-water-synthetic")
+        let help = app.buttons["身体水分率结论与建议"]
+        app.revealElement(help); help.tap()
+        XCTAssertTrue(app.staticTexts["结论：请继续保持"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["建议：请继续保持"].exists)
+    }
 }

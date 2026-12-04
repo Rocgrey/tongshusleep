@@ -72,7 +72,7 @@ enum BIAMetric: String, Codable, CaseIterable, Identifiable, Sendable {
         case .bodyWaterKg: "算法估计的全身水分质量。不要与细胞内液、外液再次相加。"
         case .proteinKg: "算法估计的蛋白质量，不是化验结果，也不用于决定蛋白摄入量。"
         case .bmrKcal: "厂商估计的基础状态能量消耗，不是每日进食或运动的目标。"
-        case .phaseAngleDeg: "与阻抗信号相位相关的设备结果。测量频率和适用人群参考范围未提供，不做高低分级。"
+        case .phaseAngleDeg: "与阻抗信号相位相关的设备结果。测量频率和适用人群未提供；图中仅与厂家截图的范围对照，不据此判断身体状态。"
         case .icwKg, .ecwKg: "厂商模型估计的细胞内外液体质量。单次阻抗估计不能用于判断脱水或疾病。"
         case .fatFreeMassKg: "除脂肪以外的身体质量估计，包含水分、骨等，不等于肌肉量。"
         case .bodyCellMassKg, .intracellularMassKg, .extracellularMassKg, .bodyCellMassIndex:

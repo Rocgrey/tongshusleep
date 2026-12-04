@@ -1,7 +1,7 @@
 import XCTest
 
 final class NightlyExperienceUITests: XCTestCase {
-    func testDevicePreviewAndSystemHealthEmptyStateStaySeparate() {
+    func testAllThreeSourcesShowLabeledExamplesWithoutRealRecords() {
         continueAfterFailure = false
         let app = launch(["-ui-testing-empty-sleep", "-ui-testing-light"])
         let source = app.segmentedControls["sleepDashboardSource"]
@@ -10,11 +10,14 @@ final class NightlyExperienceUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
         capture(app, "device-examples-not-personal")
         source.buttons["系统健康"].tap()
-        XCTAssertTrue(app.staticTexts["暂无系统睡眠"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["示例图 · 非本人数据"].exists)
-        capture(app, "system-health-empty")
+        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["sleepExampleSource"].label, "系统健康 · 等待真实记录")
+        XCTAssertTrue(app.buttons["readHealthOverview"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "readHealthOverview").count, 1)
+        capture(app, "system-health-examples-not-personal")
         source.buttons["全部记录"].tap()
         XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["sleepExampleSource"].label, "全部记录 · 等待真实记录")
         let trends = app.buttons["grove-trends"]; app.revealElement(trends)
         XCTAssertTrue(trends.isHittable)
     }
@@ -25,6 +28,12 @@ final class NightlyExperienceUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["示例图 · 非本人数据"].exists)
         XCTAssertTrue(app.staticTexts["设备界面测试示例 · 非真实数据"].exists)
         capture(app, "device-record-fixture-not-real")
+        let source = app.segmentedControls["sleepDashboardSource"]
+        source.buttons["系统健康"].tap()
+        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
+        source.buttons["全部记录"].tap()
+        XCTAssertTrue(app.otherElements["sleepStageHero"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["示例图 · 非本人数据"].exists)
     }
     func testBedtimeCardToolsAndScheduleUseRealDestinations() {
         continueAfterFailure = false
@@ -45,6 +54,11 @@ final class NightlyExperienceUITests: XCTestCase {
         XCTAssertTrue(app.switches["起床看睡眠"].exists)
         capture(app, "schedule-settings")
         app.tabBars.buttons["助眠工具"].tap()
+        let breathing = app.buttons["groveBreathing"]; app.revealElement(breathing); breathing.tap()
+        XCTAssertTrue(app.navigationBars["4-7-8 呼吸"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["轻声语音引导"].exists)
+        capture(app, "tools-breathing-preserved")
+        app.navigationBars.buttons.firstMatch.tap()
         let music = app.buttons["groveNoise"]; app.revealElement(music); music.tap()
         XCTAssertTrue(app.navigationBars["音乐与白噪音"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["noisePlayPause"].exists)

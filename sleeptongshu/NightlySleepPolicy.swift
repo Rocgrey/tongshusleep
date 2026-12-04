@@ -3,7 +3,7 @@ import Foundation
 /// Display-only examples never enter SwiftData, advice, account statistics or uploads.
 enum NightlySleepPolicy {
     static func showsExample(source: SleepDashboardSource, records: [SleepRecord]) -> Bool {
-        source != .health && !records.contains { source.includes($0) && $0.source != .sample }
+        !records.contains { source.includes($0) && $0.source != .sample }
     }
 
     static func isBedtime(now: Date, bedtimeMinute: Int, wakeMinute: Int, calendar: Calendar = .current) -> Bool {

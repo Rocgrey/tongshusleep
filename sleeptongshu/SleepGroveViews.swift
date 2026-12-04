@@ -104,7 +104,6 @@ struct GroveRelaxView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
                     Text("助眠工具").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
-                    TonightSleepCard()
                     NavigationLink { BreathingView() } label: {
                         HStack(spacing: 18) {
                             CanopyBlockIcon(kind: 3).frame(width: 76, height: 76)
@@ -115,6 +114,7 @@ struct GroveRelaxView: View {
                             Spacer(minLength: 0); Image(systemName: "play.circle.fill").font(.title2)
                         }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveBreathing")
+                    TonightSleepCard()
                     NavigationLink { WhiteNoiseView() } label: {
                         HStack(spacing: 18) {
                             NoiseArtwork(sound: GroveNoise.library[0]).frame(width: 96, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))

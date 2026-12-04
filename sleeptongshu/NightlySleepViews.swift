@@ -95,6 +95,7 @@ struct SleepHomeFocus: View {
 
 /// Retained in view state only; no insert, upload, score or inferred advice.
 struct SleepExampleCharts: View {
+    var source: SleepDashboardSource = .device
     @State private var examples: [SleepRecord] = []
     @State private var range = 7
     @State private var help: MetricHelp?
@@ -104,16 +105,18 @@ struct SleepExampleCharts: View {
             HStack {
                 Label("示例图 · 非本人数据", systemImage: "eye").font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.deep)
                 Spacer(minLength: 0)
-                Button { help = .init(title: "图表预览", body: "以下阶段、心率与趋势均为模拟，仅展示设备记录的样式。没有写入本地健康记录，不参与身体年龄、统计、睡前建议或上传。设备连接后需完成读取；实际返回记录后自动显示真实内容。只返回体征或夜间观测时，不补造睡眠阶段。系统健康没有记录时仍显示真实空状态。") } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("示例图说明")
+                Button { help = .init(title: "图表预览", body: "以下阶段、心率与趋势均为模拟，仅展示图表样式。没有写入本地健康记录，不参与身体年龄、统计、睡前建议或上传。设备记录、系统健康和全部记录分别检查是否有真实记录，有记录后自动替换示例。只返回卧床、未分期睡眠或夜间观测时，展示实际内容，不补造阶段。连接蓝牙不代表已有系统健康数据，需要配套 App 实际写入 Apple 健康。") } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("示例图说明")
             }
+            Text(source.label + " · 等待真实记录").font(.caption).foregroundStyle(SleepPalette.muted)
+                .accessibilityIdentifier("sleepExampleSource")
             if let record = examples.first {
-                HStack {
-                    Text("整夜睡眠轨迹 · 示例").font(.headline)
-                    Spacer()
-                    Button { routes.receive("monitoring") } label: { Label("连接设备", systemImage: "sensor.fill").font(.caption).frame(minHeight: 44) }.accessibilityIdentifier("exampleConnectDevice")
+                ViewThatFits(in: .horizontal) {
+                    HStack { exampleHeading; Spacer(); if source != .health { connectButton } }
+                    VStack(alignment: .leading, spacing: 8) { exampleHeading; if source != .health { connectButton } }
                 }
                 StageTimeline(record: record)
                 SleepStageBalance(record: record)
+                if source == .health { SystemSleepImportView() }
                 HStack {
                     Text("时长趋势 · 示例").font(.headline)
                     Spacer()
@@ -126,6 +129,12 @@ struct SleepExampleCharts: View {
         }.accessibilityElement(children: .contain).accessibilityIdentifier("sleepExampleCharts")
             .task { if examples.isEmpty { examples = SampleSleepRecords.makeMonth() } }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
+    }
+    private var exampleHeading: some View { Text("整夜睡眠轨迹 · 示例").font(.headline) }
+    private var connectButton: some View {
+        Button { routes.receive("monitoring") } label: {
+            Label("连接设备", systemImage: "sensor.fill").font(.caption).frame(minHeight: 44)
+        }.accessibilityIdentifier("exampleConnectDevice")
     }
 }
 
