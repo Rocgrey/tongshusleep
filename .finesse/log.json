@@ -1,5 +1,17 @@
 [
   {
+    "date": "2026-12-04",
+    "target": "Sleep Canopy 0.6.5 BIO body composition",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "existing adaptive semantic tokens and Canopy surfaces",
+    "composition": "manufacturer contact illustration before measurement, honest status, paired percentage rings and single-metric history rows; explanations in help sheets",
+    "motion": "countdown only during user-initiated acquisition; BLE bursts invalidate the small control panel instead of report charts",
+    "assets": "user-provided IMG_2498 measurement illustration cropped without phone UI or personal data; native Swift Charts",
+    "validation": "see docs/BIO_BIA_V065.md; labeled synthetic fixtures, compact dark/light and dynamic type; physical BIA result not yet verified"
+  },
+  {
     "date": "2026-12-03",
     "target": "Sleep Canopy 0.6.4 actionable nightly home",
     "register": "product",

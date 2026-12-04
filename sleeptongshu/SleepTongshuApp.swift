@@ -153,6 +153,7 @@ struct RootTabView: View {
     @StateObject private var vitals = WearableVitalsStore.appStore()
     @StateObject private var healthOverview = HealthOverviewStore()
     @StateObject private var deviceSteps = DeviceStepsStore.appStore()
+    @StateObject private var bia = BIAStore.appStore()
     @StateObject private var automaticSync = AutomaticSyncStore()
     @StateObject private var bioAlgorithm = BIOAlgorithmStore()
     @StateObject private var rawSensors = RawSensorSyncStore()
@@ -207,6 +208,7 @@ struct RootTabView: View {
         .environmentObject(vitals)
         .environmentObject(healthOverview)
         .environmentObject(deviceSteps)
+        .environmentObject(bia)
         .environmentObject(automaticSync)
         .environmentObject(bioAlgorithm)
         .environmentObject(rawSensors)
@@ -214,8 +216,13 @@ struct RootTabView: View {
         .environmentObject(sleepPlan)
         .onChange(of: "\(account.client.serviceID)|\(planUserID.map(String.init) ?? "signed-out")", initial: true) { _, _ in
             sleepPlan.load(service: account.client.serviceID, userID: planUserID)
+            scanner.wearable.resetBIAStatus()
+            bia.load(scope: planUserID.map { "\(account.client.serviceID)|\($0)" })
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { sleepPlan.refresh() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { sleepPlan.refresh() }
+            if phase == .background { scanner.wearable.cancelBIA() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in sleepPlan.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in sleepPlan.refresh() }
         .task(id: "plan-midnight|\(scenePhase == .active)|\(sleepPlan.ledger?.timeZoneID ?? TimeZone.current.identifier)") {
@@ -231,6 +238,10 @@ struct RootTabView: View {
         }
         .environmentObject(scanner.encryptedBand)
         .onAppear {
+            scanner.wearable.biaScope = { [weak bia] in bia?.scope }
+            scanner.wearable.onBIAReports = { [weak bia] rows, scope in
+                Task { await bia?.merge(rows, scope: scope) }
+            }
             scanner.wearable.rawUploadScope = { [weak account] in
                 guard let account, let session = account.session else { return nil }
                 return "\(account.client.serviceID)|\(session.user.id)"

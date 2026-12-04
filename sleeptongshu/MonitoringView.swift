@@ -211,6 +211,9 @@ struct MonitoringView: View {
                     Image(systemName: "chevron.right")
                 }.font(.system(size: 14)).padding(.vertical, 10)
             }.accessibilityIdentifier("wearableVitals")
+            NavigationLink { BIAView(client: scanner.wearable) } label: {
+                GroveFeatureRow(title: "生物阻抗与体成分", subtitle: "BIO · 测量、指标与历史报告", icon: "waveform.path.ecg", tint: SleepPalette.rem)
+            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("biaEntry")
             if let value = scanner.liveHeartRate { Label("实时心率 \(value) 次/分", systemImage: "heart.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.pink) }
             if ring.isBusy {
                 Button("取消戒指同步", role: .cancel) { ringTask?.cancel(); ring.cancel() }

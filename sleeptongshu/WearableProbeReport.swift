@@ -63,6 +63,7 @@ struct WearableProbeReport: Codable {
         .init(type: 0, name: "健康与睡眠输入"), .init(type: 2, name: "心电"),
         .init(type: 3, name: "光学脉搏波"), .init(type: 4, name: "心跳间隔"),
         .init(type: 6, name: "血氧"), .init(type: 8, name: "温度"),
+        .init(type: 15, name: "体成分 BIA"),
         .init(type: 16, name: "转动信号"), .init(type: 17, name: "三轴加速度")
     ]
     var records: [WearableProbeRecord] = []

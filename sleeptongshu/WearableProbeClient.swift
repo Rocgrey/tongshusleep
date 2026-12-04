@@ -3,6 +3,11 @@ import CoreBluetooth
 import Combine
 import SwiftProtobuf
 
+enum BIAMeasurementState: Equatable {
+    case idle, contact, measuring, reading, completed, cancelled, failed
+    var isActive: Bool { self == .contact || self == .measuring || self == .reading }
+}
+
 enum WearableProbeProtocol {
     static func infoRequest() throws -> WearableFrame {
         var request = IW_DeviceInfoRequest()
@@ -100,7 +105,7 @@ enum WearableProbeProtocol {
 
     static func record(_ value: IW_HisData, type: Int, receivedAt: Date = .now) throws -> WearableProbeRecord {
         var record = WearableProbeRecord(type: type, sequence: value.seq, receivedAt: receivedAt, protobufJSON: try value.jsonString())
-        record.protobufBase64 = try value.serializedData().base64EncodedString()
+        record.protobufBase64 = try value.serializedData(partial: type == 15).base64EncodedString()
         if case .health(let health) = value.data {
             if health.hasHrData, VitalKind.heart.accepts(Double(health.hrData.avgBpm)) { record.heartRate = Double(health.hrData.avgBpm) }
             if health.hasBxoyData, VitalKind.oxygen.accepts(Double(health.bxoyData.agvOxy)) { record.oxygen = Double(health.bxoyData.agvOxy) }
@@ -119,6 +124,20 @@ final class WearableProbeClient: ObservableObject {
     @Published private(set) var battery: DeviceBatteryReading?
     @Published private(set) var history: WearableDecodedHistory?
     @Published private(set) var savedVitalsMessage: String?
+    @Published private(set) var biaState = BIAMeasurementState.idle
+    @Published private(set) var biaStatus = "准备好后，主动开始一次测量"
+    @Published private(set) var biaAcquisition = BIAAcquisition()
+    @Published private(set) var biaSecondsRemaining = 35
+    @Published private(set) var biaDeviceConnected = false
+    var biaScope: (() -> String?)?
+    var onBIAReports: (([BIAReport], String) -> Void)?
+    private var biaTask: Task<Void, Never>?
+    private var biaGeneration = UUID()
+    private var biaOwner: String?
+    private var biaHistory = false
+    private var biaRows: [BIAReport] = []
+    private var biaSignal = BIAAcquisition()
+    private var biaSignalPublishedAt = Date.distantPast
     var onRealtimeVitals: (([(VitalKind, Double)]) -> Void)?
     var rawUploadScope: (() -> String?)?
     private var task: Task<Void, Never>?
@@ -223,6 +242,7 @@ final class WearableProbeClient: ObservableObject {
 
     func prepare(name: String, id: UUID, services: [String], characteristics: [String: [String]]) {
         cancel()
+        resetBIAStatus()
         generation = UUID()
         decoder = WearableFrameDecoder(); answers = []; indexes = [:]; received = [:]; failedTypes = []
         activeType = nil; activeRange = nil; storedBytes = 0; battery = nil; reportURL = nil
@@ -238,7 +258,9 @@ final class WearableProbeClient: ObservableObject {
     func start(peripheral: CBPeripheral, writer: CBCharacteristic) {
         guard !isBusy, report?.finishedAt == nil else { return }
         self.peripheral = peripheral; self.writer = writer; awaitingWrite = false; writeError = nil
+        biaDeviceConnected = peripheral.state == .connected
         isBusy = true
+        biaOwner = biaScope?()
         let session = generation
         task = Task { [weak self] in
             guard let self else { return }
@@ -283,6 +305,10 @@ final class WearableProbeClient: ObservableObject {
                 }
                 for type in self.report?.channels.map(\.type) ?? [] {
                     try Task.checkCancellation()
+                    if type == 15 && !WearableHistoryDecoder.isBIO(model: self.report?.observedModel, firmware: self.report?.observedFirmware) {
+                        self.channel(type, state: "仅对已确认协议的 BIO 查询")
+                        continue
+                    }
                     self.activeType = type; self.activeRange = nil
                     let name = self.report?.channels.first { $0.type == type }?.name ?? "历史数据"
                     self.status = "正在检查\(name)"
@@ -335,6 +361,7 @@ final class WearableProbeClient: ObservableObject {
     func fail(_ message: String) { event(message); cancel(); status = message }
 
     func cancel() {
+        cancelBIA()
         stopRawCapture()
         task?.cancel(); task = nil
         if isBusy || (report != nil && report?.finishedAt == nil) {
@@ -346,6 +373,7 @@ final class WearableProbeClient: ObservableObject {
         }
         generation = UUID()
         peripheral = nil; writer = nil; awaitingWrite = false
+        biaDeviceConnected = false
     }
 
     private func finish() {
@@ -455,7 +483,7 @@ final class WearableProbeClient: ObservableObject {
         let deadline = Date.now.addingTimeInterval(type == 4 ? 30 : 12)
         while Date.now < deadline {
             try Task.checkCancellation()
-            if failedTypes.contains(type) || hasAll(type: type, range: range) || storedBytes >= 8_000_000 { break }
+            if failedTypes.contains(type) || hasAll(type: type, range: range) || (!biaHistory && storedBytes >= 8_000_000) { break }
             if let lastHistoryAt, Date.now.timeIntervalSince(lastHistoryAt) > 2 { break }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -507,6 +535,112 @@ final class WearableProbeClient: ObservableObject {
     var isConnected: Bool { peripheral?.state == .connected }
     var sessionID: UUID { generation }
 
+    var canMeasureBIA: Bool {
+        biaDeviceConnected && isConnected && !isBusy && WearableHistoryDecoder.isBIO(model: report?.observedModel, firmware: report?.observedFirmware)
+    }
+
+    func resetBIAStatus() {
+        cancelBIA()
+        biaState = .idle; biaStatus = "准备好后，主动开始一次测量"
+        biaAcquisition = BIAAcquisition(); biaSecondsRemaining = 35
+        biaRows = []; biaOwner = nil
+    }
+
+    /// Shares the existing authenticated BLE transport; never overlaps a history sync.
+    /// The manufacturer's demo measures for 35 seconds, stops, then syncs history V2.
+    func startBIA(historyOnly: Bool = false) {
+        guard canMeasureBIA, let owner = biaScope?() else {
+            biaStatus = "请连接 BIO，等待读取结束并确认已登录后再试。"; return
+        }
+        let session = generation, measurement = UUID()
+        biaGeneration = measurement; biaOwner = owner; biaRows = []; biaHistory = false
+        biaSignal = BIAAcquisition(); biaAcquisition = biaSignal; biaSecondsRemaining = 35
+        isBusy = true; biaState = historyOnly ? .reading : .contact
+        biaTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.generation == session, self.biaGeneration == measurement {
+                    self.isBusy = false; self.biaHistory = false
+                    self.activeType = nil; self.activeRange = nil; self.biaTask = nil
+                }
+            }
+            do {
+                if !historyOnly {
+                    self.biaStatus = "正在检查电极接触"
+                    try await self.send(try WearableProbeProtocol.sensorRequest(stop: false, type: 1024))
+                    try await Task.sleep(for: .seconds(3))
+                    try await self.send(try WearableProbeProtocol.sensorRequest(stop: true, type: 1024))
+                    self.biaState = .measuring; self.biaStatus = "手指轻触两侧电极，双手不要相碰，保持安静"
+                    try await self.send(try WearableProbeProtocol.sensorRequest(stop: false, type: 512))
+                    let deadline = Date.now.addingTimeInterval(35)
+                    while Date.now < deadline && !self.biaSignal.resultAvailable {
+                        try Task.checkCancellation()
+                        guard self.biaScope?() == owner else { throw CancellationError() }
+                        self.biaSecondsRemaining = max(0, Int(ceil(deadline.timeIntervalSinceNow)))
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                    try await self.send(try WearableProbeProtocol.sensorRequest(stop: true, type: 512))
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                try Task.checkCancellation()
+                guard self.generation == session, self.biaScope?() == owner else { throw CancellationError() }
+                self.biaState = .reading; self.biaHistory = true
+                self.biaStatus = "正在读取设备中的体成分结果"
+                self.activeType = 15; self.activeRange = nil
+                self.received[15] = []; self.indexes[15] = []; self.failedTypes.remove(15)
+                let replied = try await self.ask(try WearableProbeProtocol.historyRequest(type: 15), key: "index-15")
+                if replied && !self.failedTypes.contains(15) {
+                    let ranges = WearableProbeProtocol.sampleRanges(self.indexes[15] ?? [], limit: 64)
+                    for range in ranges {
+                        try Task.checkCancellation()
+                        _ = try await self.capture(type: 15, range: range)
+                        if self.failedTypes.contains(15) { break }
+                    }
+                }
+                guard self.generation == session, self.biaGeneration == measurement,
+                      self.biaScope?() == owner else { throw CancellationError() }
+                self.biaAcquisition = self.biaSignal
+                if !self.biaRows.isEmpty {
+                    self.onBIAReports?(self.biaRows, owner)
+                    self.biaState = .completed
+                    self.biaStatus = "已读取 \(self.biaRows.count) 份设备结果；重复记录会合并。设备未提供测量时间，请勿将旧结果视作本次新测量。"
+                } else {
+                    self.biaState = .failed
+                    self.biaStatus = self.failedTypes.contains(15) ? "设备未接受体成分历史读取，请核对固件支持。" :
+                        "未收到完整体成分结果。已收到的原始信号不会换算成报告；请检查电极接触后重试。"
+                }
+            } catch {
+                guard self.generation == session, self.biaGeneration == measurement else { return }
+                self.stopBIACommands()
+                self.biaState = error is CancellationError ? .cancelled : .failed
+                self.biaStatus = error is CancellationError ? "测量已停止" : "测量中断：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    func cancelBIA() {
+        guard biaState.isActive else { return }
+        biaGeneration = UUID(); biaTask?.cancel(); biaTask = nil
+        stopBIACommands()
+        biaState = .cancelled; biaStatus = "测量已停止，未生成新的报告"
+        biaHistory = false; isBusy = false; activeType = nil; activeRange = nil
+    }
+
+    private func stopBIACommands() {
+        guard let peripheral, let writer, peripheral.state == .connected else { return }
+        let mode: CBCharacteristicWriteType = writer.properties.contains(.write) ? .withResponse : .withoutResponse
+        // Cancellation/disconnection cannot await the ordinary send loop. Stop both
+        // possible sensor modes and the bounded V2 history read on a best-effort basis.
+        let frames = [try? WearableProbeProtocol.sensorRequest(stop: true, type: 512),
+                      try? WearableProbeProtocol.sensorRequest(stop: true, type: 1024),
+                      try? WearableProbeProtocol.historyRequest(type: 15, stop: true)].compactMap { $0 }
+        for frame in frames where frame.encoded().count <= peripheral.maximumWriteValueLength(for: mode) {
+            if mode == .withoutResponse && !peripheral.canSendWriteWithoutResponse { break }
+            peripheral.writeValue(frame.encoded(), for: writer, type: mode)
+        }
+        awaitingWrite = false
+    }
+
     func receive(_ data: Data) {
         guard isBusy else { return }
         for frame in decoder.append(data) {
@@ -528,6 +662,12 @@ final class WearableProbeClient: ObservableObject {
                 case 0x70:
                     let value = try IW_RtNotification(serializedBytes: frame.payload)
                     if case .rtSensordata(let sensor) = value.data {
+                        if biaState.isActive {
+                            biaSignal.receive(type: sensor.type, words: sensor.data)
+                            if Date.now.timeIntervalSince(biaSignalPublishedAt) >= 0.25 || biaSignal.resultAvailable {
+                                biaAcquisition = biaSignal; biaSignalPublishedAt = .now
+                            }
+                        }
                         try receiveRawSensor(sensor, notification: frame.payload)
                         continue
                     }
@@ -563,7 +703,14 @@ final class WearableProbeClient: ObservableObject {
                         if value.hasSpo2, VitalKind.oxygen.accepts(Double(value.spo2)) { vitals.append((.oxygen, Double(value.spo2))) }
                         if !vitals.isEmpty { onRealtimeVitals?(vitals) }
                     }
-                case 0x80: try receiveHistory(IW_HisNotification(serializedBytes: frame.payload))
+                case 0x80:
+                    // The vendor marks all BIA floats required in proto2. Accept partial
+                    // BIA messages so unavailable fields stay absent, never default zero.
+                    let notification = try IW_HisNotification(serializedBytes: frame.payload, partial: true)
+                    guard notification.hasType, notification.type.rawValue == 15 || notification.isInitialized else {
+                        throw VeepooImportError.malformed
+                    }
+                    try receiveHistory(notification)
                 default: event("收到未解析的操作码：\(frame.opcode)，\(frame.payload.count) 字节")
                 }
             } catch { event("校验通过，但数据格式暂不能解析：\(error.localizedDescription)") }
@@ -572,6 +719,24 @@ final class WearableProbeClient: ObservableObject {
 
     private func receiveHistory(_ notification: IW_HisNotification) throws {
         let type = notification.type.rawValue
+        if biaHistory, type == 15, activeType == 15 {
+            switch notification.data {
+            case .indexTable(let table): indexes[15] = Array(table.index.prefix(128)); answers.insert("index-15")
+            case .confirm(let value) where value.hasRet && value.hasOperation && !value.ret && value.operation != .stopSync:
+                failedTypes.insert(15); answers.insert("index-15")
+            case .hisData(let value):
+                guard let range = activeRange, range.contains(value.seq) else { return }
+                if case .status(let code) = value.data { if code != .statusOk { failedTypes.insert(15) }; return }
+                guard value.data != nil, received[15]?.contains(value.seq) != true else { return }
+                received[15, default: []].insert(value.seq); lastHistoryAt = .now
+                if let report, let row = try BIAReport.decode(WearableProbeProtocol.record(value, type: 15),
+                    deviceKey: report.deviceKey, name: report.deviceName, firmware: report.observedFirmware) {
+                    biaRows.append(row)
+                }
+            default: break
+            }
+            return
+        }
         guard activeType == type, let index = report?.channels.firstIndex(where: { $0.type == type }) else { return }
         switch notification.data {
         case .indexTable(let table):
@@ -604,6 +769,10 @@ final class WearableProbeClient: ObservableObject {
             lastHistoryAt = .now
             received[type, default: []].insert(value.seq)
             pendingRecords.append(record); storedBytes += bytes
+            if type == 15, let report, let owner = biaOwner, biaScope?() == owner,
+               let row = try BIAReport.decode(record, deviceKey: report.deviceKey, name: report.deviceName, firmware: report.observedFirmware) {
+                onBIAReports?([row], owner)
+            }
             schedulePublish()
         default: break
         }

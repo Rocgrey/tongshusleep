@@ -1,0 +1,132 @@
+import XCTest
+import SwiftProtobuf
+@testable import sleeptongshu
+
+final class BIATests: XCTestCase {
+    private func record(_ output: IW_BIAOutput, sequence: UInt32 = 4, at: Date = Date(timeIntervalSince1970: 1_700_000_000)) throws -> WearableProbeRecord {
+        var data = IW_HisData(); data.seq = sequence; data.thirdPartyDataV2.biaoutputData = output
+        return try WearableProbeProtocol.record(data, type: 15, receivedAt: at)
+    }
+    private func decode(_ output: IW_BIAOutput, sequence: UInt32 = 4, device: String = "test-device", at: Date = Date(timeIntervalSince1970: 1_700_000_000)) throws -> BIAReport {
+        try XCTUnwrap(BIAReport.decode(record(output, sequence: sequence, at: at), deviceKey: device, name: "BIO synthetic", firmware: "103"))
+    }
+    func testAllVendorFieldsKeepPresenceAndDocumentedUnits() throws {
+        var output = IW_BIAOutput()
+        output.bodyFatPercentage = 21; output.bodyFatKg = 14; output.muscleMassKg = 42
+        output.bodyWaterPercentage = 55; output.bodyWaterKg = 35; output.visceralFatLevel = 5
+        output.boneMassKg = 2; output.proteinKg = 10; output.bmrKcal = 1400; output.phaseAngleDeg = 5
+        output.impedanceOhm = 500; output.icwKg = 20; output.ecwKg = 15; output.fatFreeMassKg = 48
+        output.bodyCellMassKg = 30; output.intracellularMassKg = 28; output.extracellularMassKg = 20
+        output.naKRatio = 1; output.bmi = 22; output.bodyCellMassIndex = 10; output.proteinFactor = 1
+        output.idealWeightKg = 60 // Test protocol preservation only; never a user target.
+        let report = try decode(output)
+        XCTAssertEqual(report.availableCount, 22)
+        XCTAssertTrue(BIAMetric.allCases.allSatisfy { report[$0] != nil })
+        XCTAssertEqual(BIAMetric.muscleMassKg.unit, "kg")
+        XCTAssertEqual(BIAMetric.fatFreeMassKg.unit, "kg")
+        XCTAssertEqual(BIAMetric.bodyWaterPercentage.unit, "%")
+        XCTAssertEqual(report[.muscleMassKg], 42)
+        let restored = try IW_HisData(serializedBytes: XCTUnwrap(Data(base64Encoded: report.payloadBase64)))
+        XCTAssertEqual(restored.thirdPartyDataV2.biaoutputData, output)
+        XCTAssertNil(report.measuredAt)
+    }
+    func testAbsentIsNotZeroAndNonfiniteOrMalformedValuesAreNotReported() throws {
+        var output = IW_BIAOutput(); output.bodyFatPercentage = 0
+        output.muscleMassKg = .nan; output.bmrKcal = .infinity; output.bodyWaterPercentage = 101
+        output.boneMassKg = -1
+        let report = try decode(output)
+        XCTAssertEqual(report[.bodyFatPercentage], 0)
+        XCTAssertEqual(report.availableCount, 1)
+        XCTAssertNil(report[.muscleMassKg]); XCTAssertNil(report[.bmrKcal])
+        XCTAssertNil(report[.bodyWaterPercentage]); XCTAssertNil(report[.boneMassKg]); XCTAssertNil(report[.idealWeightKg])
+        XCTAssertNil(try BIAReport.decode(record(IW_BIAOutput()), deviceKey: "d", name: "BIO", firmware: nil))
+        XCTAssertNoThrow(try JSONEncoder().encode(report))
+    }
+    func testUnknownOrNonBIAHistoryAndMismatchedSequencesCannotCreateReports() throws {
+        var data = IW_HisData(); data.seq = 1
+        let health = try WearableProbeProtocol.record(data, type: 0)
+        XCTAssertNil(try BIAReport.decode(health, deviceKey: "d", name: "BIO", firmware: nil))
+        var output = IW_BIAOutput(); output.impedanceOhm = 500
+        var bia = try record(output); bia.sequence += 1
+        XCTAssertNil(try BIAReport.decode(bia, deviceKey: "d", name: "BIO", firmware: nil))
+        bia.protobufBase64 = Data([255]).base64EncodedString()
+        XCTAssertThrowsError(try BIAReport.decode(bia, deviceKey: "d", name: "BIO", firmware: nil))
+    }
+    func testRepeatedReadsPreserveFirstReadAndCorrectionsAndDevicesStayDistinct() throws {
+        var output = IW_BIAOutput(); output.impedanceOhm = 500
+        let first = try decode(output)
+        let again = try decode(output, at: first.readAt.addingTimeInterval(86400))
+        let merged = BIAReport.merge([again], into: [first])
+        XCTAssertEqual(merged.count, 1)
+        XCTAssertEqual(merged[0].readAt, first.readAt)
+        XCTAssertEqual(merged[0].lastReadAt, again.readAt)
+        XCTAssertNil(merged[0].measuredAt)
+        let other = try decode(output, device: "second-device")
+        output.impedanceOhm = 501
+        let corrected = try decode(output)
+        XCTAssertEqual(BIAReport.merge([corrected, other], into: merged).count, 3)
+    }
+    func testOldJSONOnlyProbeRecordsStillDecode() throws {
+        var output = IW_BIAOutput(); output.phaseAngleDeg = 5.6
+        var row = try record(output); row.protobufBase64 = nil
+        XCTAssertNotNil(try BIAReport.decode(row, deviceKey: "d", name: "BIO", firmware: nil))
+    }
+    func testRealtimeFlagsCannotGenerateOrSubstituteBodyComposition() {
+        var state = BIAAcquisition()
+        state.receive(type: 1024, words: [])
+        XCTAssertNil(state.contact)
+        state.receive(type: 1024, words: [1]); XCTAssertEqual(state.contact, true)
+        state.receive(type: 1024, words: [2]); XCTAssertEqual(state.contact, true)
+        state.receive(type: 1024, words: [0]); XCTAssertEqual(state.contact, false)
+        state.receive(type: 16, words: [1]); XCTAssertEqual(state.packets, 0)
+        state.receive(type: 512, words: []); XCTAssertEqual(state.packets, 0)
+        state.receive(type: 512, words: [500, 0]); XCTAssertFalse(state.resultAvailable)
+        state.receive(type: 512, words: [500, 1]); XCTAssertTrue(state.resultAvailable)
+        state.receive(type: 512, words: [500, 0]); XCTAssertTrue(state.resultAvailable)
+        XCTAssertEqual(state.packets, 3)
+    }
+    func testBIACommandsUse5121024AndHistory15NotSDKEvent72() throws {
+        for type: UInt32 in [512, 1024] {
+            for stop in [false, true] {
+                let command = try WearableProbeProtocol.sensorRequest(stop: stop, type: type)
+                let sensor = try IW_RtSubscriber(serializedBytes: command.payload).sensor
+                XCTAssertEqual(command.opcode, 0x70)
+                XCTAssertEqual(sensor.type, type)
+                XCTAssertEqual(sensor.operation, stop ? .sensorStopSync : .sensorStartSync)
+            }
+        }
+        let query = try IW_HisSubscriber(serializedBytes: WearableProbeProtocol.historyRequest(type: 15).payload)
+        XCTAssertEqual(query.itSync.type.rawValue, 15)
+        XCTAssertEqual(WearableProbeReport(deviceName: "BIO", deviceKey: "d").channels.filter { $0.type == 15 }.count, 1)
+    }
+    @MainActor func testReportsAreScopedByStableAccountAndServerAndLogoutClearsThePage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = BIAStore(directory: directory)
+        var output = IW_BIAOutput(); output.impedanceOhm = 500
+        let row = try decode(output)
+        store.load(scope: "serverA|1")
+        await store.merge([row], scope: "serverA|1")
+        await store.merge([row], scope: "serverA|1")
+        XCTAssertEqual(store.reports.count, 1)
+        store.load(scope: "serverA|2")
+        XCTAssertTrue(store.reports.isEmpty)
+        await store.merge([row], scope: "serverA|1") // Late old-device callback.
+        XCTAssertTrue(store.reports.isEmpty)
+        XCTAssertNotEqual(BIAStore.fileName(scope: "serverA|1"), BIAStore.fileName(scope: "serverB|1"))
+        store.load(scope: nil); XCTAssertTrue(store.reports.isEmpty)
+        store.load(scope: "serverA|1")
+        await store.merge([row], scope: "serverA|1")
+        XCTAssertEqual(store.reports.first?.id, row.id)
+        await store.delete(row.id); XCTAssertTrue(store.reports.isEmpty)
+    }
+    @MainActor func testDisconnectedClientNeverStartsOrClaimsSuccess() {
+        let client = WearableProbeClient()
+        XCTAssertFalse(client.canMeasureBIA)
+        client.startBIA()
+        XCTAssertFalse(client.biaState.isActive)
+        XCTAssertFalse(client.isBusy)
+        client.cancelBIA()
+        XCTAssertNotEqual(client.biaState, .completed)
+    }
+}
