@@ -74,10 +74,16 @@ final class RingScanner: NSObject, ObservableObject {
     private var wantsScan = false
     private var scanTimeout: Task<Void, Never>?
     private var connectionTimeout: Task<Void, Never>?
+    private var automaticConnection = BIOAutoConnectionPolicy()
+    private var automaticSearchTask: Task<Void, Never>?
+    private var automaticConnectionActive = false
+    private var isAutomaticScan = false
+    private var isAutomaticConnection = false
 
     override init() {
         super.init()
         rememberedDevices = rememberedStorage.load().filter { $0.verifiedRing == true || $0.verifiedWearable == true || $0.verifiedConnection == true || RingDevicePolicy.recognizes(name: $0.name) }
+        automaticConnection.excluded = rememberedStorage.loadBIOAutoExclusions()
         wearable.onRealtimeVitals = { [weak self] values in
             guard let self, let peripheral = self.connected else { return }
             self.latestVitals = values.map { self.makeVital($0.0, value: $0.1, peripheral: peripheral) }
@@ -89,8 +95,67 @@ final class RingScanner: NSObject, ObservableObject {
         #endif
     }
 
+    /// Foreground-only; the first Bluetooth permission prompt still requires a manual search.
+    func setAutomaticConnectionActive(_ active: Bool) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing") { return }
+        #endif
+        guard automaticConnectionActive != active else { return }
+        automaticConnectionActive = active
+        if active { resumeAutomaticConnection() }
+        else {
+            automaticSearchTask?.cancel()
+            if isAutomaticScan { stopScan(userInitiated: false) }
+            if isAutomaticConnection, connectingID != nil { disconnect(userInitiated: false) }
+        }
+    }
+
+    private var canAutomaticallyConnect: Bool {
+        automaticConnectionActive && !automaticConnection.isPaused && connected == nil &&
+        connectingID == nil && pendingReconnect == nil && !isHandingOff && !encryptedBand.isBusy
+    }
+
+    private func resumeAutomaticConnection() {
+        guard canAutomaticallyConnect else { return }
+        guard let central else {
+            guard CBManager.authorization == .allowedAlways else { return }
+            self.central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            return
+        }
+        guard central.state == .poweredOn, !isScanning else { return }
+        if let saved = automaticConnection.preferred(in: rememberedDevices),
+           automaticConnection.accepts(id: saved.id, name: saved.name, remembered: rememberedDevices),
+           let peripheral = central.retrievePeripherals(withIdentifiers: [saved.id]).first,
+           peripheral.state != .disconnecting {
+            connectDevice(NearbyRing(peripheral: peripheral, name: saved.name, rssi: 0), automatically: true)
+            return
+        }
+        isAutomaticScan = true
+        wantsScan = true
+        beginScanIfReady()
+    }
+
+    private func scheduleAutomaticConnection(after seconds: TimeInterval) {
+        automaticSearchTask?.cancel()
+        guard canAutomaticallyConnect, central?.state == .poweredOn else { return }
+        automaticSearchTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.resumeAutomaticConnection()
+        }
+    }
+
+    private func allowManualConnection(to id: UUID) {
+        automaticSearchTask?.cancel()
+        automaticConnection.resume()
+        automaticConnection.excluded.remove(id)
+        rememberedStorage.saveBIOAutoExclusions(automaticConnection.excluded)
+    }
+
     func reconnect(_ device: RememberedDevice) {
         guard connected == nil, connectingID == nil, !isHandingOff else { return }
+        allowManualConnection(to: device.id)
+        stopScan(userInitiated: false)
         pendingReconnect = device
         status = "正在重连已保存的设备…"
         if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
@@ -111,6 +176,9 @@ final class RingScanner: NSObject, ObservableObject {
         do { try encryptedBand.forget(device.id) }
         catch { status = "设备凭证未能移除，请重试。"; return }
         if pendingReconnect?.id == device.id { pendingReconnect = nil }
+        automaticConnection.excluded.insert(device.id)
+        rememberedStorage.saveBIOAutoExclusions(automaticConnection.excluded)
+        if connected?.identifier == device.id { disconnect() }
         rememberedDevices.removeAll { $0.id == device.id }
         rememberedStorage.save(rememberedDevices)
     }
@@ -221,51 +289,74 @@ final class RingScanner: NSObject, ObservableObject {
 
     func scan() {
         guard connected == nil, connectingID == nil, !isHandingOff, !encryptedBand.isBusy else { return }
+        automaticConnection.resume()
+        automaticSearchTask?.cancel()
+        isAutomaticScan = false
         wantsScan = true
         if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
         else { beginScanIfReady() }
     }
 
     private func beginScanIfReady() {
-        guard let central, central.state == .poweredOn, wantsScan else { return }
+        guard let central, central.state == .poweredOn, wantsScan,
+              connected == nil, connectingID == nil, !isHandingOff, !encryptedBand.isBusy else { return }
         scanTimeout?.cancel()
         devices.removeAll()
         isScanning = true
-        status = "正在搜索附近蓝牙设备…"
-        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+        status = isAutomaticScan ? "正在自动查找 BIO-7349…" : "正在搜索附近蓝牙设备…"
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: !isAutomaticScan])
         scanTimeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
-            self?.stopScan()
+            guard !Task.isCancelled else { return }
+            self?.stopScan(userInitiated: false)
         }
     }
 
-    func stopScan() {
+    func stopScan(userInitiated: Bool = true) {
+        let wasAutomatic = isAutomaticScan
+        if userInitiated { automaticConnection.pause(); automaticSearchTask?.cancel() }
         scanTimeout?.cancel()
         wantsScan = false
         central?.stopScan()
         isScanning = false
+        isAutomaticScan = false
         if connectedName == nil && connectingID == nil && central?.state == .poweredOn {
-            status = devices.isEmpty ? "未发现蓝牙设备，请靠近手机并确认设备有电" : "发现 \(devices.count) 台蓝牙设备"
+            status = wasAutomatic ? "等待 BIO-7349 靠近，稍后自动重试" : devices.isEmpty ? "未发现蓝牙设备，请靠近手机并确认设备有电" : "发现 \(devices.count) 台蓝牙设备"
         }
+        if !userInitiated { scheduleAutomaticConnection(after: 48) }
     }
 
     func connect(_ device: NearbyRing) {
+        allowManualConnection(to: device.id)
+        connectDevice(device, automatically: false)
+    }
+
+    private func connectDevice(_ device: NearbyRing, automatically: Bool) {
         guard connectingID == nil, connected == nil, !encryptedBand.isBusy, !isHandingOff, let central, central.state == .poweredOn else { return }
-        stopScan()
         connectingID = device.id
+        automaticSearchTask?.cancel()
+        isAutomaticConnection = automatically
+        stopScan(userInitiated: false)
         connected = device.peripheral
         selectedName = device.name
         status = "正在连接 \(device.name)…"
         central.connect(device.peripheral)
         connectionTimeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
-            guard let self, self.connectingID != nil else { return }
-            self.disconnect()
+            guard !Task.isCancelled, let self, self.connectingID == device.id else { return }
+            self.disconnect(userInitiated: false)
             self.status = "连接超时，请确认设备可配对后重试"
+            let delay = self.automaticConnection.failed(device.id)
+            self.scheduleAutomaticConnection(after: delay)
         }
     }
 
-    func disconnect() {
+    func disconnect(userInitiated: Bool = true) {
+        if userInitiated { automaticConnection.pause() }
+        automaticSearchTask?.cancel()
+        stopScan(userInitiated: false)
+        automaticSearchTask?.cancel()
+        isAutomaticConnection = false
         wearable.cancel()
         encryptedBandChannelDetected = false
         wearableChannelDetected = false; wearableProbeAvailable = false; wearableWriter = nil; wearableNotify = nil; wearableStarted = false
@@ -333,11 +424,11 @@ final class RingScanner: NSObject, ObservableObject {
 extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
-        case .poweredOn: status = "蓝牙已开启"; reconnectIfReady(); beginScanIfReady()
-        case .poweredOff: disconnect(); stopScan(); status = "蓝牙已关闭，请在系统设置中开启"
-        case .unauthorized: stopScan(); status = "蓝牙未授权，请在设置中允许访问"
-        case .unsupported: stopScan(); status = "当前设备不支持蓝牙扫描"
-        case .resetting: stopScan(); status = "蓝牙正在重置，请稍后重试"
+        case .poweredOn: status = "蓝牙已开启"; reconnectIfReady(); beginScanIfReady(); resumeAutomaticConnection()
+        case .poweredOff: disconnect(userInitiated: false); status = "蓝牙已关闭，请在系统设置中开启"
+        case .unauthorized: disconnect(userInitiated: false); status = "蓝牙未授权，请在设置中允许访问"
+        case .unsupported: disconnect(userInitiated: false); status = "当前设备不支持蓝牙扫描"
+        case .resetting: disconnect(userInitiated: false); status = "蓝牙正在重置，请稍后重试"
         case .unknown: status = "正在检查蓝牙状态…"
         @unknown default: status = "暂时无法使用蓝牙"
         }
@@ -351,16 +442,31 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
             previous: devices.first(where: { $0.id == peripheral.identifier })?.name,
             id: peripheral.identifier)
         let device = NearbyRing(peripheral: peripheral, name: name, rssi: RSSI.intValue)
+        let automaticallyConnect = canAutomaticallyConnect &&
+            automaticConnection.accepts(id: device.id, name: device.name, remembered: rememberedDevices)
+        if isAutomaticScan && !automaticallyConnect { return }
         if let index = devices.firstIndex(where: { $0.id == device.id }) { devices[index] = device }
         else { devices.append(device) }
         devices.sort { $0.rssi > $1.rssi }
+        if automaticallyConnect {
+            connectDevice(device, automatically: true)
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard connected?.identifier == peripheral.identifier else { central.cancelPeripheralConnection(peripheral); return }
         connectionTimeout?.cancel()
         connectingID = nil
+        isAutomaticConnection = false
+        automaticConnection.succeeded(peripheral.identifier)
         connectedName = selectedName ?? DevicePresentation.bluetoothName(advertised: nil, peripheral: peripheral.name, id: peripheral.identifier)
+        if let name = connectedName, BIOAutoConnectionPolicy.recognizes(name) {
+            let previous = rememberedDevices.first { $0.id == peripheral.identifier }
+            rememberedDevices.removeAll { $0.id == peripheral.identifier }
+            rememberedDevices.insert(RememberedDevice(id: peripheral.identifier, name: name, lastConnected: .now,
+                verifiedRing: previous?.verifiedRing, verifiedWearable: previous?.verifiedWearable, verifiedConnection: true), at: 0)
+            rememberedStorage.save(rememberedDevices)
+        }
         peripheral.delegate = self
         inspectDevice()
     }
@@ -371,13 +477,18 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
         connected = nil
         connectingID = nil
         selectedName = nil
+        isAutomaticConnection = false
         status = "连接失败：\(error?.localizedDescription ?? "请重试")"
+        let delay = automaticConnection.failed(peripheral.identifier)
+        scheduleAutomaticConnection(after: delay)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard connected?.identifier == peripheral.identifier else { return }
-        disconnect()
+        disconnect(userInitiated: false)
         status = error.map { "连接已中断：\($0.localizedDescription)" } ?? "已断开连接"
+        let delay = automaticConnection.failed(peripheral.identifier)
+        scheduleAutomaticConnection(after: delay)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {

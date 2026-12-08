@@ -214,6 +214,7 @@ struct RootTabView: View {
         .environmentObject(rawSensors)
         .environmentObject(assessment)
         .environmentObject(sleepPlan)
+        .modifier(BIOAutoConnectionLifecycle(scanner: scanner, ring: ring, encryptedBand: scanner.encryptedBand))
         .onChange(of: "\(account.client.serviceID)|\(planUserID.map(String.init) ?? "signed-out")", initial: true) { _, _ in
             sleepPlan.load(service: account.client.serviceID, userID: planUserID)
             scanner.wearable.resetBIAStatus()

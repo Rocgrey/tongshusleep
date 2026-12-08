@@ -83,7 +83,7 @@ struct MonitoringView: View {
             .confirmationDialog("舍弃本次采集？", isPresented: $showDiscard, titleVisibility: .visible) {
                 Button("舍弃采集", role: .destructive) { phone.discard() }
             }
-            .onDisappear { scanner.stopScan() }
+            .onDisappear { scanner.stopScan(userInitiated: false) }
             .confirmationDialog("同意本机保存候选语音？", isPresented: $confirmsVoice, titleVisibility: .visible) {
                 Button("同意保存") { saveVoice = true }
             } message: { Text("仅在主动开始手机监测后分段录音。候选语音可能来自他人或环境，不保证是梦话；默认保留7天、上限200MB，不自动上传。可随时结束监测并删除音频。") }

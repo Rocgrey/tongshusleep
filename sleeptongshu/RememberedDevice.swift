@@ -46,4 +46,12 @@ struct RememberedDeviceStorage {
     func save(_ records: [RememberedDevice]) {
         if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: key) }
     }
+
+    func loadBIOAutoExclusions() -> Set<UUID> {
+        Set((defaults.stringArray(forKey: "bioAutoConnectionExclusionsV1") ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    func saveBIOAutoExclusions(_ ids: Set<UUID>) {
+        defaults.set(ids.map(\.uuidString).sorted(), forKey: "bioAutoConnectionExclusionsV1")
+    }
 }
