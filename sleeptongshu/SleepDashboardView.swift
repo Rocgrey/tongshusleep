@@ -39,80 +39,72 @@ struct SleepDashboardView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
-                    brandHeader
-                    SleepHomeFocus()
-                    CanopyNightHero()
-                    Picker("睡眠来源", selection: Binding(get: { source }, set: { sourceOverride = $0; selectedID = nil })) {
-                        ForEach(SleepDashboardSource.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }.pickerStyle(.segmented).accessibilityIdentifier("sleepDashboardSource")
-                    if let record = selected {
-                        dateNavigation(record, records: records, selectedIndex: selectedIndex)
-                        if let night = record.metadata?.bioNight, !record.hasSleepDuration {
-                            BIONightView(record: record, night: night).id(record.id)
+                    SleepDashboardCard(identifier: "sleepGoodnightCard") {
+                        brandHeader
+                        CanopyNightHero(embedded: true)
+                        SleepHomeFocus(showsDayCard: true, embedded: true)
+                    }
+                    AnyLayout(dynamicType.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 4))) {
+                        sourceMenu(source)
+                        if let record = selected {
+                            dateNavigation(record, records: records, selectedIndex: selectedIndex)
                         } else {
-                        if record.hasStages {
-                            VStack(alignment: .leading, spacing: 14) {
+                            Spacer(minLength: 0)
+                            Image(systemName: "calendar").foregroundStyle(SleepPalette.muted)
+                            Text("—").font(.subheadline).foregroundStyle(SleepPalette.muted)
+                        }
+                    }.accessibilityElement(children: .contain).accessibilityIdentifier("sleepCompactControls")
+                    if let record = selected {
+                        SleepDashboardCard(identifier: "sleepOverviewCard") {
                                 HStack {
-                                    Text("整夜睡眠轨迹").font(.headline).foregroundStyle(SleepPalette.ink)
+                                    Text("一晚概览").font(.headline)
                                     Spacer(minLength: 8)
                                     SourceTag(source: record.source)
-                                }
+                                }.accessibilityElement(children: .contain)
+                                    .accessibilityIdentifier(record.hasStages ? "sleepStageHero" : "sleepSourceHeading")
+                            if let name = record.metadata?.externalSource {
+                                Text(name).font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(2)
+                            }
+                            if record.hasStages {
                                 StageTimeline(record: record).id(record.id)
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(spacing: 14) { stageLegend(record) }
-                                    VStack(alignment: .leading, spacing: 7) { stageLegend(record) }
-                                }
-                            }.groveWash(.lavender).accessibilityElement(children: .contain).accessibilityIdentifier("sleepStageHero")
+                            }
+                            overview(record)
+                            stages(record)
                         }
-                        overview(record)
-                        GroveSleepShortcuts(module: $module)
-                        if record.hasSleepDuration {
-                            let cutoff = Calendar.current.date(byAdding: .day, value: 1 - trendDays, to: Calendar.current.startOfDay(for: .now)) ?? .now
-                            let trend = records.filter { $0.seriesKey == record.seriesKey && $0.isVisible && $0.day >= cutoff && $0.end <= .now && $0.hasSleepDuration }
-                            VStack(alignment: .leading, spacing: 16) {
-                                HStack {
-                                    SectionHeading(title: "最近的睡眠", subtitle: "时长变化 · 不同来源分别统计")
-                                    Spacer(minLength: 6)
-                                    Button { module = .trends } label: { Image(systemName: "arrow.up.right").frame(width: 44, height: 44) }
-                                        .accessibilityLabel("查看完整趋势")
-                                }
-                                Picker("首页趋势范围", selection: $trendDays) { Text("近 7 天").tag(7); Text("近 30 天").tag(30) }
-                                    .pickerStyle(.segmented)
-                                if trend.isEmpty { Text("此时间范围暂无睡眠时长记录").font(.subheadline).foregroundStyle(SleepPalette.muted) }
-                                else { SleepTrendChart(records: trend, metric: .duration, goal: goal) }
+                        SleepDashboardCard(identifier: "sleepSignalsCard") {
+                            vitals(record)
+                            if let night = record.metadata?.bioNight {
+                                DisclosureGroup("更多体征") { BIONightView(record: record, night: night).id(record.id).padding(.top, 12) }
+                                    .font(.subheadline).accessibilityIdentifier("sleepMoreVitals")
                             }
                         }
-                        if record.source == .healthKit { SystemSleepSourceView(record: record) }
-                        if let phone = record.metadata?.phone { PhoneReportView(night: phone) }
-                        stages(record)
-                        if let night = record.metadata?.bioNight { BIONightView(record: record, night: night).id(record.id) }
-                        else { vitals(record) }
-                        DisclosureGroup("这一晚的解读与备注") { analysis(record).padding(.top, 12) }.font(.subheadline)
-                        }
-                        if record.source == .sample {
-                            Label("当前为预览记录，真实睡眠单独保存。可在本地数据中移除预览记录。", systemImage: "info.circle")
-                                .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
-                        }
+                        trendCard(record, records: records)
                     } else if NightlySleepPolicy.showsExample(source: source, records: storedRecords) {
                         SleepExampleCharts(source: source)
-                    } else {
-                        ContentUnavailableView {
-                            Label(systemSleepSelected ? "暂无系统睡眠" : "从第一晚开始", systemImage: "moon.zzz")
-                        } description: { Text(systemSleepSelected ? HealthOverviewStore.noSleepMessage : "添加睡眠时间，逐渐了解自己的节奏。") }
-                        actions: { Button("添加记录") { showsEditor = true }.buttonStyle(GroveButtonStyle(.primary)) }
-                        .padding(.vertical, 40)
+                        Button { showsEditor = true } label: { Label("添加记录", systemImage: "plus").font(.subheadline).frame(minHeight: 44) }
+                            .buttonStyle(GrovePressStyle()).accessibilityIdentifier("addSleepBelowExample")
                     }
-                    if selected == nil || (selected?.metadata?.bioNight != nil && selected?.hasSleepDuration == false) { GroveSleepShortcuts(module: $module) }
-                    DisclosureGroup("活动与身体状态") {
+                    SleepDashboardCard(identifier: "sleepEntryCard") {
+                        GroveSleepShortcuts(module: $module)
+                        HomeContentView()
+                    }
+                    if let record = selected {
+                        DisclosureGroup("解读") {
+                            analysis(record).padding(.top, 12)
+                            if let phone = record.metadata?.phone { PhoneReportView(night: phone) }
+                        }
+                        .font(.subheadline).accessibilityElement(children: .contain).accessibilityIdentifier("sleepInterpretation")
+                    }
+                    DisclosureGroup("活动") {
                         DeviceStepsSummaryView()
                         GroveHealthSummary()
                         if !systemSleepSelected { DeviceRecentVitalsView() }
-                    }.font(.subheadline)
-                    DisclosureGroup("系统健康与同步状态") {
-                        if !(source == .health && selected == nil) { SystemSleepImportView().padding(.top, 12) }
+                    }.font(.subheadline).accessibilityElement(children: .contain).accessibilityIdentifier("sleepActivity")
+                    DisclosureGroup("同步状态") {
+                        SystemSleepImportView(showsReadButton: !(source == .health && selected == nil)).padding(.top, 12)
+                        if let record = selected, record.source == .healthKit { SystemSleepSourceView(record: record) }
                         AutomaticSyncStatusView()
-                    }.font(.subheadline)
-                    HomeContentView()
+                    }.font(.subheadline).accessibilityElement(children: .contain).accessibilityIdentifier("sleepSyncStatus")
                 }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 26)
                     .frame(maxWidth: 680).frame(maxWidth: .infinity)
             }
@@ -150,8 +142,7 @@ struct SleepDashboardView: View {
     private var brandHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Sleep Canopy").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(SleepPalette.ink)
-                Text("昨晚睡得怎么样？").font(.subheadline).foregroundStyle(SleepPalette.muted)
+                Text("桐深睡眠").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(SleepPalette.ink)
             }
             Spacer(minLength: 8)
             Button { showsEditor = true } label: {
@@ -161,244 +152,201 @@ struct SleepDashboardView: View {
         }
     }
 
+    private func sourceMenu(_ source: SleepDashboardSource) -> some View {
+        Menu {
+            ForEach(SleepDashboardSource.allCases, id: \.self) { item in
+                Button { sourceOverride = item; selectedID = nil } label: {
+                    if item == source { Label(item.label, systemImage: "checkmark") } else { Text(item.label) }
+                }.accessibilityIdentifier("sleepSource-" + item.rawValue)
+            }
+        } label: {
+            HStack(spacing: 4) { Text(source.label); Image(systemName: "chevron.down").font(.caption2) }
+                .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+        }.accessibilityLabel("睡眠来源").accessibilityValue(source.label).accessibilityIdentifier("sleepDashboardSource")
+    }
+
     private func dateNavigation(_ record: SleepRecord, records: [SleepRecord], selectedIndex: Int) -> some View {
-        HStack {
+        HStack(spacing: 0) {
             Button { selectedID = records[selectedIndex + 1].id } label: {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 36, height: 36)
+                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 44, height: 44)
             }.disabled(selectedIndex + 1 >= records.count).accessibilityLabel("上一晚")
             Spacer(minLength: 0)
             Button { showsHistory = true } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "calendar").font(.system(size: 12))
-                    VStack(spacing: 3) {
                         Text(record.day.formatted(.dateTime.month().day())).font(.subheadline.weight(.semibold))
-                        Text(record.displayClock(record.start) + "–" + record.displayClock(record.end))
-                            .font(.caption).foregroundStyle(SleepPalette.muted)
-                    }
-                }
+                }.frame(minHeight: 44)
             }.accessibilityLabel("选择睡眠日期").accessibilityValue(record.day.formatted(.dateTime.month().day()))
             Spacer(minLength: 0)
             Button { selectedID = records[selectedIndex - 1].id } label: {
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).frame(width: 36, height: 36)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).frame(width: 44, height: 44)
             }.disabled(selectedIndex == 0).accessibilityLabel("下一晚")
-        }.foregroundStyle(SleepPalette.ink).padding(.horizontal, -9).padding(.vertical, -8)
+        }.foregroundStyle(SleepPalette.ink)
     }
 
     private func overview(_ record: SleepRecord) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 10) {
-                    SourceTag(source: record.source)
-                    if record.source == .band, let name = record.metadata?.externalSource {
-                        Text(name).font(.caption).foregroundStyle(SleepPalette.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text("这一晚的休息").font(.system(size: 19, weight: .bold)).foregroundStyle(SleepPalette.ink)
-                    Text(record.source == .phone ? "估算睡眠时长" : "总睡眠时长").font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
-                    if !record.hasSleepDuration {
-                        Text(record.onlyInBed ? "仅有卧床记录" : record.metadata?.bioNight != nil ? "夜间观测" : "待估算").font(.title2.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(record.source == .phone ? "估算睡眠时长" : "总睡眠时长").font(.caption).foregroundStyle(SleepPalette.muted)
+                    if record.hasSleepDuration {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text("\(record.asleepMinutes / 60)").font(.system(size: 40, weight: .semibold, design: .rounded))
+                            Text("小时").font(.caption)
+                            Text("\(record.asleepMinutes % 60)").font(.system(size: 40, weight: .semibold, design: .rounded))
+                            Text("分").font(.caption)
+                        }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(SleepRecord.durationText(record.asleepMinutes))
+                            .accessibilityIdentifier("totalSleepDuration")
                     } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(record.asleepMinutes / 60)").font(.system(size: 41, weight: .semibold, design: .rounded)).monospacedDigit()
-                        Text("小时").font(.system(size: 13)).padding(.trailing, 3)
-                        Text("\(record.asleepMinutes % 60)").font(.system(size: 41, weight: .semibold, design: .rounded)).monospacedDigit()
-                        Text("分").font(.system(size: 13))
-                    }.foregroundStyle(SleepPalette.ink).minimumScaleFactor(0.75).lineLimit(1)
-                        .accessibilityElement(children: .ignore).accessibilityLabel(SleepRecord.durationText(record.asleepMinutes))
-                        .accessibilityIdentifier("totalSleepDuration")
+                        Text(record.onlyInBed ? "仅有卧床记录" : record.metadata?.bioNight != nil ? "夜间观测" : "待估算").font(.headline)
                     }
                 }
-                Spacer(minLength: 8)
-                if record.source != .healthKit && record.metadata?.bioNight == nil { Button {
-                    help = SleepMetricGuide.score(record)
-                } label: { scoreRing(record) }.buttonStyle(GrovePressStyle()).accessibilityLabel("睡眠参考分说明") }
-                else if record.hasSleepDuration {
+                Spacer(minLength: 4)
+                if record.hasSleepDuration {
                     let progress = Double(record.asleepMinutes) / max(1, goal * 60)
                     ZStack {
-                        Circle().stroke(SleepPalette.teal.opacity(0.12), lineWidth: 7)
-                        Circle().trim(from: 0, to: min(1, progress))
-                            .stroke(SleepPalette.teal, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Circle().stroke(SleepPalette.line, lineWidth: 7)
+                        Circle().trim(from: 0, to: min(1, progress)).stroke(SleepPalette.teal, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90))
                         VStack(spacing: 4) {
-                            Text("\(Int(progress * 100))%").font(.title3.bold()).monospacedDigit()
+                            Image(systemName: "moon.fill")
                             Text("时长目标").font(.caption2)
                         }.foregroundStyle(SleepPalette.teal)
-                    }.frame(width: 82, height: 82).padding(.top, 24)
+                    }.frame(width: 70, height: 70)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("睡眠时长目标完成 \(Int(progress * 100))%，不是睡眠评分")
                 }
             }
-            if record.hasSleepDuration { VStack(spacing: 7) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(SleepPalette.teal.opacity(0.1))
-                        Capsule().fill(SleepPalette.teal).frame(width: proxy.size.width * min(1, Double(record.asleepMinutes) / (goal * 60)))
-                    }
-                }.frame(height: 4)
-                HStack {
-                    Text("睡眠目标 \(goal.formatted(.number.precision(.fractionLength(0...1)))) 小时")
-                    Spacer()
-                    Text(Double(record.asleepMinutes) >= goal * 60 ? "已达成" : "还差 \(SleepRecord.durationText(max(0, Int(goal * 60) - record.asleepMinutes)))")
-                }.font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-            } }
-            LazyVGrid(columns: [GridItem(dynamicType.isAccessibilitySize ? .flexible() : .adaptive(minimum: 100), alignment: .leading)], alignment: .leading, spacing: 14) {
-                timeValue(record.source == .phone ? "估算入睡" : "入睡时间", value: record.source == .phone ? record.metadata?.phone?.estimatedOnset.map(SleepRecord.clock) ?? "--" : record.sleepOnset.map(record.displayClock) ?? "--", symbol: "moon.fill")
-                timeValue(record.source == .phone ? "结束采集" : "睡眠结束", value: record.sleepEnd.map(record.displayClock) ?? "--", symbol: "sun.max.fill")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 240 : 80), alignment: .leading)], alignment: .leading, spacing: 14) {
+                timeValue("入睡", value: record.source == .phone ? record.metadata?.phone?.estimatedOnset.map(record.displayClock) ?? "—" : record.sleepOnset.map(record.displayClock) ?? "—", symbol: "moon.fill")
+                timeValue("结束", value: record.sleepEnd.map(record.displayClock) ?? "—", symbol: "sun.max.fill")
                 Button { help = SleepMetricGuide.efficiency(record) } label: {
-                    timeValue("睡眠效率", value: record.efficiency.map { "\($0)%" } ?? "--", symbol: "leaf.fill", showsInfo: true)
+                    timeValue("效率", value: record.efficiency.map { "\($0)%" } ?? "—", symbol: "leaf.fill")
                 }.buttonStyle(GrovePressStyle()).accessibilityLabel("睡眠效率说明")
             }
-        }
-        .padding(.vertical, 10)
+        }.foregroundStyle(SleepPalette.ink)
     }
 
-    @ViewBuilder private func stageLegend(_ record: SleepRecord) -> some View {
-        ForEach([SleepStage.deep, .light, .rem, .awake].filter { record.minutes($0) > 0 }) { stage in
-            Label { Text(stage.label).font(.caption2) } icon: { Circle().fill(stage.color).frame(width: 6, height: 6) }
-                .foregroundStyle(SleepPalette.muted)
-        }
-    }
-
-    private func scoreRing(_ record: SleepRecord) -> some View {
-        ZStack {
-            Circle().stroke(SleepPalette.teal.opacity(0.12), lineWidth: 6)
-            Circle().trim(from: 0, to: CGFloat(record.score ?? 0) / 100)
-                .stroke(SleepPalette.teal, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
-            VStack(spacing: 2) {
-                Text(record.score.map(String.init) ?? "--").font(.system(size: 28, weight: .semibold, design: .rounded))
-                Text("参考分").font(.system(size: 10))
-            }.foregroundStyle(SleepPalette.teal)
-        }.frame(width: 82, height: 82).padding(.top, 24)
-    }
-
-    private func timeValue(_ title: String, value: String, symbol: String, showsInfo: Bool = false) -> some View {
+    private func timeValue(_ title: String, value: String, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 3) {
-                Label(title, systemImage: symbol)
-                if showsInfo { Image(systemName: "info.circle") }
-            }.font(.caption).foregroundStyle(SleepPalette.muted)
-            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(SleepPalette.ink)
-        }
+            Label(title, systemImage: symbol).font(.caption).foregroundStyle(SleepPalette.muted)
+            Text(value).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+        }.frame(minHeight: 44)
     }
 
     private func stages(_ record: SleepRecord) -> some View {
-        VStack(alignment: .leading, spacing: 17) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
-                SectionHeading(title: "睡眠阶段", subtitle: "看见身体整夜的恢复节奏")
+                Text("睡眠分期").font(.subheadline.weight(.semibold))
                 Spacer()
-                Button {
-                    help = SleepMetricGuide.stages(record)
-                } label: { Image(systemName: "info.circle").frame(width: 36, height: 36) }.accessibilityLabel("睡眠阶段说明")
+                Button { help = SleepMetricGuide.stages(record) } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }
+                    .accessibilityLabel("睡眠阶段说明")
             }
-            if record.source == .healthKit && !record.hasStages {
-                Text(record.onlyInBed ? "仅有卧床记录，不能据此生成睡眠时长或分期。" : "未分期睡眠 · 只展示来源实际记录的睡眠时长，不推算深睡、浅睡或 REM。")
-                    .font(.subheadline).foregroundStyle(SleepPalette.muted).fixedSize(horizontal: false, vertical: true)
-            } else if !record.segments.isEmpty {
-                SleepStageBalance(record: record).id(record.id)
-                if record.segments.contains(where: { [.unobserved, .unspecified].contains($0.stage) }) {
-                    Text("未分期睡眠 \(record.minutes(.unspecified)) 分 · 未记录 \(record.minutes(.unobserved)) 分。缺口不会计作清醒或深睡；分期比例可能不可用。")
-                        .font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
-                }
-                if record.hasStages { LazyVGrid(columns: [GridItem(dynamicType.isAccessibilitySize ? .flexible() : .adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 14) {
-                    ForEach([SleepStage.deep, .light, .rem, .awake]) { stage in
-                        Button { help = SleepMetricGuide.stage(stage, record: record) } label: { VStack(alignment: .leading, spacing: 7) {
-                            HStack(spacing: 4) { Circle().fill(stage.color).frame(width: 5, height: 5); Text(stage.label).font(.system(size: 10)) }
-                            Text(stage == .awake && record.awakeMinutes == nil || (record.source == .healthKit || record.metadata?.bioNight != nil) && stage != .awake && !record.segments.contains(where: { $0.stage == stage }) ? "--" : "\(record.minutes(stage))").font(.title3.weight(.semibold)) + Text(" 分").font(.caption)
-                            Text(stage == .awake ? "清醒时段" : record.share(stage).map { "\($0)%" } ?? "--")
-                                .font(.system(size: 12, weight: .medium)).foregroundStyle(SleepPalette.muted)
-                        }.foregroundStyle(SleepPalette.ink).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
-                            .buttonStyle(GrovePressStyle()).accessibilityLabel("\(stage.label)说明")
-                    }
-                } }
-                if record.hasStages {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach([SleepStage.deep, .light, .rem]) { stage in
+            if record.hasStages {
+                AnyLayout(dynamicType.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))) {
+                    SleepStageBalance(record: record, showsLegend: false).id(record.id)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 200 : 70), alignment: .leading)], spacing: 10) {
+                        ForEach([SleepStage.deep, .light, .rem, .awake]) { stage in
                             Button { help = SleepMetricGuide.stage(stage, record: record) } label: {
-                                HStack(alignment: .top, spacing: 10) {
-                                    Circle().fill(stage.color).frame(width: 7, height: 7).padding(.top, 5)
-                                    Text(stage.label).font(.system(size: 12, weight: .medium))
-                                    Spacer(minLength: 4)
-                                    Text(SleepMetricGuide.referenceText(stage)).font(.system(size: 11)).multilineTextAlignment(.trailing)
-                                    Image(systemName: "info.circle").font(.system(size: 12))
-                                }.frame(minHeight: 44).contentShape(Rectangle()).foregroundStyle(SleepPalette.muted)
-                            }.buttonStyle(GrovePressStyle()).accessibilityLabel("\(stage.label)参考范围")
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 4) { Circle().fill(stage.color).frame(width: 6, height: 6); Text(stage == .rem ? "REM" : stage.label).font(.caption) }
+                                    Text(stageValue(stage, record: record)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                }.foregroundStyle(SleepPalette.ink).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }.buttonStyle(GrovePressStyle()).accessibilityLabel(stage.label + "说明")
                         }
-                        Text("成人的一般参考。年龄和设备会影响结果，不必每晚都达到。")
-                            .font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
                     }
                 }
-            } else {
-                Text(record.source == .manual ? "手动记录包含睡眠时间，暂无睡眠分期。" : "此来源未提供睡眠分期；手机声音与体动不能区分深睡、浅睡或 REM。")
-                    .font(.system(size: 13)).foregroundStyle(SleepPalette.muted).padding(.vertical, 22)
+            } else if record.hasSleepDuration {
+                Label("未分期睡眠", systemImage: "moon.fill").font(.subheadline).foregroundStyle(SleepPalette.muted)
             }
         }
     }
 
+    private func stageValue(_ stage: SleepStage, record: SleepRecord) -> String {
+        let unavailable = stage == .awake && record.awakeMinutes == nil ||
+            (record.source == .healthKit || record.metadata?.bioNight != nil) && stage != .awake && !record.segments.contains { $0.stage == stage }
+        return unavailable ? "—" : "\(record.minutes(stage)) 分"
+    }
+
     private func vitals(_ record: SleepRecord) -> some View {
-        VStack(alignment: .leading, spacing: 15) {
-            SectionHeading(title: "夜间健康体征", subtitle: "睡着以后，身体也在告诉你一些事")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 1), GridItem(.flexible(), spacing: 1)], spacing: 1) {
-                metric("平均心率", value: record.averageHeartRate.map { String(format: "%.0f", $0) } ?? "--", unit: "次/分", icon: "heart.fill", color: SleepPalette.awake,
-                       explanation: "睡眠期间的平均心率。关注多晚的个人趋势比比较单次数字更有意义。没有测量数据时显示 --。")
-                metric("平均血氧", value: record.averageSpO2.map { String(format: "%.1f", $0) } ?? "--", unit: "%", icon: "drop.fill", color: SleepPalette.deep,
-                       explanation: "睡眠期间的平均血氧饱和度。佩戴松紧、动作和传感器贴合会影响结果；平均值不能反映所有短暂波动。")
-            }.background(SleepPalette.line).clipShape(RoundedRectangle(cornerRadius: 8))
-            Button { help = SleepMetricGuide.stage(.awake, record: record) } label: {
-                HStack {
-                    Label("夜间清醒", systemImage: "eye")
-                    Spacer()
-                    Text(record.awakenings.map { "\($0) 次" } ?? "--")
-                    Image(systemName: "info.circle")
-                }.frame(minHeight: 44).contentShape(Rectangle()).font(.system(size: 13)).foregroundStyle(SleepPalette.muted)
-            }.buttonStyle(GrovePressStyle()).accessibilityLabel("夜间清醒说明")
-            if !record.heartSamples.isEmpty {
-                Text("睡眠心率变化").font(.system(size: 12, weight: .medium)).foregroundStyle(SleepPalette.muted).padding(.top, 5)
-                HeartRateChart(samples: record.heartSamples)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("身体信号").font(.headline)
+            if let night = record.metadata?.bioNight, !record.nightPresentation.available.isEmpty {
+                BIONightView(record: record, night: night, compact: true).id(record.id)
+            } else if !record.heartSamples.isEmpty {
+                HeartRateChart(samples: record.heartSamples).id(record.id)
+            } else {
+                CanopyBlockIcon(kind: 2).frame(width: 72, height: 72).frame(maxWidth: .infinity)
+                    .accessibilityLabel("本晚没有心率曲线记录")
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 240 : 80), alignment: .leading)], alignment: .leading, spacing: 14) {
+                metric("平均心率", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.heart]?.mean : record.averageHeartRate).map { String(format: "%.0f", $0) } ?? "—", unit: "次/分", icon: "heart.fill", color: SleepPalette.rose,
+                    explanation: "来自本晚实际采样。已确认分期时仅统计睡着区间；只有夜间观测时为观测区间采样均值，不代表持续睡眠监测。未记录的时段不补值。")
+                metric("平均血氧", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.oxygen]?.mean : record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: SleepPalette.deep,
+                    explanation: "来自本晚实际采样，只有夜间观测时不是睡眠期间均值。佩戴、动作和传感器贴合会影响结果，均值不代表所有瞬时波动。")
+                Button { help = SleepMetricGuide.stage(.awake, record: record) } label: {
+                    timeValue("夜醒", value: record.awakenings.map { "\($0) 次" } ?? "—", symbol: "eye")
+                }.buttonStyle(GrovePressStyle()).accessibilityLabel("夜间清醒说明")
             }
         }
     }
 
     private func metric(_ title: String, value: String, unit: String, icon: String, color: Color, explanation: String) -> some View {
         Button { help = MetricHelp(title: title, body: explanation) } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon).foregroundStyle(color)
-                    Text(title).foregroundStyle(SleepPalette.muted)
-                    Spacer(minLength: 0)
-                    Image(systemName: "info.circle").font(.system(size: 9)).foregroundStyle(SleepPalette.muted.opacity(0.7))
-                }.font(.system(size: 11))
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(value).font(.system(size: 25, weight: .semibold, design: .rounded)).foregroundStyle(SleepPalette.ink)
-                    Text(unit).font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
-                }
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(SleepPalette.surface)
+            VStack(alignment: .leading, spacing: 7) {
+                Label(title, systemImage: icon).font(.caption).foregroundStyle(SleepPalette.muted)
+                Text(value + (value == "—" ? "" : " " + unit)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(SleepPalette.ink)
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }.buttonStyle(GrovePressStyle()).accessibilityLabel("\(title)，\(value)\(unit)，查看说明")
+    }
+
+    private func trendCard(_ record: SleepRecord, records: [SleepRecord]) -> some View {
+        let cutoff = Calendar.current.date(byAdding: .day, value: 1 - trendDays, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        let trend = records.filter { $0.seriesKey == record.seriesKey && $0.isVisible && $0.day >= cutoff && $0.end <= .now && $0.hasSleepDuration }
+        return SleepDashboardCard(identifier: "sleepTrendCard") {
+            HStack {
+                Text("睡眠趋势").font(.headline)
+                Spacer()
+                Button {
+                    help = MetricHelp(title: "睡眠趋势说明", body: "只统计当前所选记录的同一来源，日期按睡眠结束日整理；同一天的午睡保留并合计时长，不把不同来源重叠的睡眠相加。缺少时长的记录不参与统计。所选周期没有可用时长时，只展示明确标记的示例趋势，不代表你的健康数据。")
+                } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("首页趋势说明")
+            }
+            Picker("首页趋势范围", selection: $trendDays) { Text("近 7 天").tag(7); Text("近 30 天").tag(30) }
+                .pickerStyle(.segmented).accessibilityIdentifier("homeTrendRange")
+            if NightlySleepPolicy.showsExample(source: source, records: trend) {
+                SleepExampleCharts(source: source, trendOnly: true, days: trendDays)
+            } else {
+                SleepTrendChart(records: trend, metric: .duration, goal: goal).accessibilityIdentifier("sleepRealTrend")
+            }
+        }
     }
 
     private func analysis(_ record: SleepRecord) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionHeading(title: "这一晚的小结")
-            if record.hasSleepDuration {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "sparkles").foregroundStyle(SleepPalette.teal).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(record.asleepMinutes >= 420 ? "睡眠时长比较充足" : "给睡眠再留一点时间").font(.system(size: 15, weight: .semibold))
-                    Text("\(record.source == .phone ? "手机信号估算约" : "这一晚睡了") \(SleepRecord.durationText(record.asleepMinutes))。\(record.asleepMinutes >= 420 ? "多数成年人可参考每晚 7–9 小时，再结合白天精神状态调整。" : "可以尝试把睡前准备提前一些，观察连续几天的变化。")")
-                        .font(.system(size: 13)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
-                }
-            }
-            } else {
-                Text(record.onlyInBed ? "仅有卧床记录，不能据此判断入睡时间、睡眠时长或睡眠阶段。" : "本次仅记录采集时段与环境信号，暂不能判断睡眠时长或睡眠质量。建议按监测页面的摆放提示完成整晚采集。")
-                    .font(.system(size: 13)).foregroundStyle(SleepPalette.muted)
-            }
-            if let share = record.deepShare {
-                Divider()
-                HStack { Text("深睡占比").foregroundStyle(SleepPalette.muted); Spacer(); Text("\(share)%").fontWeight(.semibold) }.font(.system(size: 13))
-                Text("深睡时间 ÷ 睡着的总时间。每晚有所不同，连续几晚一起看更有用。")
-                    .font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
-            }
-            if !record.note.isEmpty { Divider(); Label(record.note, systemImage: "note.text").font(.system(size: 13)) }
-            Text("体征与睡眠阶段供个人观察，不用于医疗诊断。")
-                .font(.system(size: 10)).foregroundStyle(SleepPalette.muted).padding(.top, 4)
-        }.foregroundStyle(SleepPalette.ink)
+            CanopyTreeArt().frame(width: 120, height: 120).frame(maxWidth: .infinity)
+            Button {
+                help = MetricHelp(title: "这一晚的解读", body: analysisText(record))
+            } label: {
+                HStack {
+                    Text(record.hasSleepDuration ? (record.asleepMinutes >= 420 ? "睡眠时长比较充足" : "给睡眠再留一点时间") : (record.onlyInBed ? "仅记录卧床时间" : "先看看已有的观测"))
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(); Image(systemName: "info.circle")
+                }.frame(minHeight: 44)
+            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepAnalysisHelp")
+            if !record.note.isEmpty { Label(record.note, systemImage: "note.text").font(.subheadline).lineLimit(3) }
+        }
+    }
+
+    private func analysisText(_ record: SleepRecord) -> String {
+        var text: String
+        if record.hasSleepDuration {
+            text = "\(record.source == .phone ? "手机信号估算约" : "这一晚睡了") \(SleepRecord.durationText(record.asleepMinutes))。\(record.asleepMinutes >= 420 ? "多数成年人可参考每晚 7–9 小时，再结合白天精神状态调整。" : "可以尝试把睡前准备提前一些，观察连续几天的变化。")"
+        } else {
+            text = record.onlyInBed ? "仅有卧床记录，不能据此判断入睡时间、睡眠时长或睡眠阶段。" : "本次仅记录采集时段与环境信号，暂不能判断睡眠时长或睡眠质量。建议按监测页面的摆放提示完成整晚采集。"
+        }
+        if let share = record.deepShare { text += "\n\n深睡占比 \(share)%：深睡时间 ÷ 睡着的总时间。每晚有所不同，连续几晚一起看更有用。" }
+        if !record.note.isEmpty { text += "\n\n备注：" + record.note }
+        return text + "\n\n体征与睡眠阶段供个人观察，不用于医疗诊断。"
     }
 }
 

@@ -67,7 +67,7 @@ final class AccountUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.segmentedControls["accountMode"].waitForExistence(timeout: 5))
         enterLogin()
-        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["sleepDashboardSource"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.tabBars.buttons["睡眠"].isSelected)
         capture("notification-summary-synthetic-record")
     }

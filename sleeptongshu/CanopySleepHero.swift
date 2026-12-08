@@ -1,16 +1,19 @@
 import SwiftUI
 
 struct CanopyNightHero: View {
+    var embedded = false
     @EnvironmentObject private var routes: AppRoutes
+    @Environment(\.dynamicTypeSize) private var dynamicType
     var body: some View {
         Button { routes.receive("assessment") } label: {
-            HStack(spacing: 16) {
+            AnyLayout(dynamicType.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))) {
                 VStack(alignment: .leading,spacing: 8) {
                     Text("认识我的睡眠").font(.headline)
                 }.frame(maxWidth: .infinity,alignment: .leading)
-                CanopyTreeArt().frame(width: 44,height: 44)
+                CanopyTreeArt().frame(width: 120,height: 120)
                 Image(systemName: "arrow.right").font(.subheadline)
-            }.foregroundStyle(SleepPalette.ink).padding(14).background { CanopyCardSurface() }
+            }.foregroundStyle(SleepPalette.ink).padding(embedded ? 0 : 14)
+                .background { if !embedded { CanopyCardSurface() } }
         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("homeAssessment")
     }
 }

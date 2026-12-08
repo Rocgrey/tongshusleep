@@ -194,7 +194,7 @@ struct BreathingView: View {
         do { try AVAudioSession.sharedInstance().setCategory(.playback); try AVAudioSession.sharedInstance().setActive(true) }
         catch { message = "音频暂不可用，请稍后再试。"; return }
         player.volume = volume; playing = player.play()
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Sleep Canopy · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "桐深睡眠 · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
     }
     func pause() { player?.pause(); playing = false; MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0 }
     func stop() { operation = UUID(); loading = false; rendering?.cancel(); rendering = nil; task?.cancel(); task = nil; player?.stop(); playing = false; deadline = nil; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; AudioCoordinator.shared.endPlayback(owner: owner) }

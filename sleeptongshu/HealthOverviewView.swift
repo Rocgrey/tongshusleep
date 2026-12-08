@@ -7,6 +7,7 @@ struct HealthOverviewView: View {
     @EnvironmentObject private var health: HealthOverviewStore
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @Query(sort: \SleepRecord.end, order: .reverse) private var sleepRecords: [SleepRecord]
     var embedded = false
     @State private var showsSources = false
     @State private var showsAccess = false
@@ -231,9 +232,8 @@ struct HealthOverviewView: View {
     private var metricGrid: some View {
         VStack(alignment: .leading, spacing: 15) {
             SectionHeading(title: "健康记录", subtitle: "\(available) 项有可展示数据 · 点开看详情")
-            if available == 0 {
-                ContentUnavailableView("等待健康记录", systemImage: "heart.text.clipboard",
-                                       description: Text("请先读取系统健康。若仍为空，请在健康 App 中允许 Sleep Canopy 读取信息，并确认设备记录已同步。"))
+            if available == 0, NightlySleepPolicy.showsExample(source: .health, records: sleepRecords) {
+                SleepExampleCharts(source: .health, showsActions: false)
             }
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(availableMetrics) { metric in

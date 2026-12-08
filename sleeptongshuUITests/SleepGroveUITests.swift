@@ -37,7 +37,7 @@ final class SleepGroveUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["Sleep Canopy"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["桐深睡眠"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.tabBars.buttons.count, 5)
         XCTAssertTrue(app.staticTexts["示例数据"].exists)
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)

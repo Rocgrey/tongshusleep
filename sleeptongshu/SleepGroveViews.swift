@@ -14,7 +14,7 @@ struct GroveModuleSheet<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Sleep Canopy").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.muted)
+                Text("桐深睡眠").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.muted)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44) }
                     .accessibilityLabel("返回主页").accessibilityIdentifier("closeGroveModule")
@@ -43,7 +43,7 @@ struct GrovePageHeading: View {
     let subtitle: String
     var body: some View {
         VStack(alignment: .leading, spacing: SleepPalette.Layout.compact) {
-            Text("Sleep Canopy").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.teal)
+            Text("桐深睡眠").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.teal)
             Text(title).font(.largeTitle.bold()).foregroundStyle(SleepPalette.ink)
             Text(subtitle).font(.subheadline).foregroundStyle(SleepPalette.muted)
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -71,23 +71,26 @@ struct GroveFeatureRow: View {
 
 struct GroveSleepShortcuts: View {
     @Binding var module: GroveModule?
+    @EnvironmentObject private var routes: AppRoutes
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        // Three fixed entries do not need a nested lazy container inside the dashboard.
-        AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))) {
-            shortcut("监测与设备", "sensor.fill", .monitoring, SleepPalette.teal)
-            shortcut("趋势", "chart.xyaxis.line", .trends, SleepPalette.deep)
-            shortcut("健康", "heart.fill", .health, SleepPalette.rose)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 220 : 120))], spacing: 18) {
+            shortcut("设备监测", kind: 0, destination: .monitoring)
+            shortcut("睡眠趋势", kind: 1, destination: .trends)
+            shortcut("系统健康", kind: 2, destination: .health)
+            Button { routes.receive("classroom") } label: { tile("睡眠学堂", kind: 3) }
+                .buttonStyle(GrovePressStyle()).accessibilityIdentifier("grove-classroom")
         }
     }
-    private func shortcut(_ title: String, _ icon: String, _ destination: GroveModule, _ color: Color) -> some View {
-        Button { module = destination } label: {
-            VStack(spacing: 9) {
-                Image(systemName: icon).font(.title2).foregroundStyle(color)
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.ink)
-            }.frame(maxWidth: .infinity, minHeight: 72).padding(8)
-                .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-        }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("grove-" + destination.rawValue)
+    private func shortcut(_ title: String, kind: Int, destination: GroveModule) -> some View {
+        Button { module = destination } label: { tile(title, kind: kind) }
+            .buttonStyle(GrovePressStyle()).accessibilityIdentifier("grove-" + destination.rawValue)
+    }
+    private func tile(_ title: String, kind: Int) -> some View {
+        VStack(spacing: 8) {
+            CanopyBlockIcon(kind: kind).frame(width: 64, height: 64)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+        }.frame(maxWidth: .infinity, minHeight: 108)
     }
 }
 
@@ -248,7 +251,7 @@ struct GroveCenterView: View {
                     NavigationLink { AppSettingsView() } label: {
                         GroveFeatureRow(title: "设置", subtitle: "外观、候选语音与本机存储", icon: "gearshape", tint: SleepPalette.deep)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("enhancedSettings")
-                    Text("Sleep Canopy · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    Text("桐深睡眠 · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                         .font(.caption).foregroundStyle(SleepPalette.muted).frame(maxWidth: .infinity).padding(.top, 20)
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)

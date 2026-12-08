@@ -4,6 +4,7 @@ import Charts
 struct BIONightView: View {
     let record: SleepRecord
     let night: BIONight
+    var compact = false
     @Environment(\.dynamicTypeSize) private var dynamicType
     @EnvironmentObject private var algorithm: BIOAlgorithmStore
     @State private var kind = VitalKind.heart
@@ -14,7 +15,7 @@ struct BIONightView: View {
         let selectedKind = available.contains(kind) ? kind : available.first ?? .heart
         let samples = summary.series[selectedKind]?.samples ?? []
         VStack(alignment: .leading, spacing: 24) {
-            if observation { VStack(alignment: .leading, spacing: 12) {
+            if observation && !compact { VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label("夜间观测", systemImage: "moon.stars.fill").font(.headline).foregroundStyle(SleepPalette.teal)
                     Spacer()
@@ -30,7 +31,7 @@ struct BIONightView: View {
                     .font(.caption).foregroundStyle(SleepPalette.muted)
             } }
             if !available.isEmpty {
-                SectionHeading(title: "夜间健康体征", subtitle: "有记录才展示 · 均值来自实际采样")
+                if !compact { SectionHeading(title: "夜间健康体征", subtitle: "有记录才展示 · 均值来自实际采样") }
                 Picker("夜间指标", selection: $kind) { ForEach(available) { Text($0.title).tag($0) } }.pickerStyle(.menu)
                     .accessibilityIdentifier("bioNightMetric")
                 Chart(samples) { sample in
@@ -44,7 +45,8 @@ struct BIONightView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bioNightChart")
                 Text("每个圆点是一条真实采样。没有圆点的时段没有记录，不连接成连续曲线。")
-                    .font(.caption).foregroundStyle(SleepPalette.muted)
+                    .font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(2)
+                if !compact {
                 if selectedKind == .temperature {
                     Text(VitalKind.temperature.referenceText + "。" + VitalKind.temperature.referenceNote)
                         .font(.caption).foregroundStyle(SleepPalette.muted)
@@ -62,7 +64,9 @@ struct BIONightView: View {
                 }
                 Text(observation ? "这些是有记录时刻的平均值，采样可能有间断，不能代表整晚持续监测或睡眠期间均值。" : "仅统计已识别睡眠期间的有效采样；未记录的时段不参与平均。")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
+                }
             }
+            if !compact {
             VStack(alignment: .leading, spacing: 8) {
                 Label("睡眠分析进度", systemImage: "waveform.path").font(.subheadline.weight(.semibold))
                 Text(observation ? "已收到设备的夜间记录，正在检查睡眠分析所需的数据。" : (night.algorithm.hasPrefix("vendor-local-") ? "已在手机上计算睡眠阶段，新记录同步后会继续更新。" : (night.algorithmResult?.completed == 1 ? "已取得设备睡眠结果。" : "当前为阶段性结果，下次同步时继续更新。")))
@@ -77,6 +81,7 @@ struct BIONightView: View {
                 }
                 Text(BIOLocalSleep.available ? "使用设备的睡眠原始记录和心跳间隔，在手机本地计算睡眠阶段；缺失阶段不按比例补齐。账号数据上传仍由自动同步设置控制。" : "此运行环境未启用本地算法。启用自动同步后，睡眠原始输入经平台提交厂家算法服务，有效结果返回后更新。")
                     .font(.caption2).foregroundStyle(SleepPalette.muted)
+            }
             }
         }
     }

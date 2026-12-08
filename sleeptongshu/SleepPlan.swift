@@ -158,6 +158,6 @@ enum SleepPlanError: LocalizedError {
     static let contactURL = URL(string: "https://sleep.tongshugene.net/#contact")!
     var completionNote: String? {
         guard let progress, progress.isComplete else { return nil }
-        return "Sleep Canopy · 连续21天好睡眠打卡\n计划编号：\(progress.ledger.id.uuidString)\n计日时区：\(progress.ledger.timeZoneID)\n打卡日期：\(progress.run.map(\.day).joined(separator: "、"))\n本机打卡记录，请由客服核实领取事项。"
+        return "桐深睡眠 · 连续21天好睡眠打卡\n计划编号：\(progress.ledger.id.uuidString)\n计日时区：\(progress.ledger.timeZoneID)\n打卡日期：\(progress.run.map(\.day).joined(separator: "、"))\n本机打卡记录，请由客服核实领取事项。"
     }
 }

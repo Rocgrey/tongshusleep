@@ -38,8 +38,8 @@ struct GroveAssessmentRecommendation: View {
                     .accessibilityLabel("练习推荐依据")
             }
             HStack(spacing: 16) {
-                Image(systemName: practice.symbol).font(.system(size: 32)).foregroundStyle(GroveColor.lavender.tint)
-                    .frame(width: 64, height: 64).background(GroveColor.lavender.wash, in: RoundedRectangle(cornerRadius: 8))
+                CanopyBlockIcon(kind: practice == .breathing ? 3 : practice == .noise ? 1 : 0)
+                    .frame(width: 80, height: 80)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(practice.title).font(.title3.bold())
                 }

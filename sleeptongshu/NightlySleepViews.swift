@@ -12,6 +12,7 @@ struct TonightSleepCard: View {
     @AppStorage("sleepGoalHours") private var goal = 8.0
     @State private var help: MetricHelp?
     var compact = false
+    var embedded = false
     private var advice: NightlyAdvice { NightlySleepPolicy.advice(records: records, assessment: history.entries.first, goal: goal) }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -24,7 +25,7 @@ struct TonightSleepCard: View {
             AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 18))) {
                 SleepScheduleArt(bedtime: bedtime, wake: wake).frame(width: compact ? 92 : 120, height: compact ? 92 : 120)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(advice.title).font(compact ? .headline : .title2.weight(.semibold))
+                    Label(advice.title, systemImage: advice.practice.symbol).font(compact ? .subheadline.weight(.semibold) : .headline)
                     Label(NightlySleepPolicy.clock(bedtime) + " → " + NightlySleepPolicy.clock(wake), systemImage: "moon.stars")
                         .font(.subheadline.monospacedDigit()).foregroundStyle(SleepPalette.muted)
                     NavigationLink { GoodnightView() } label: { Label("开启今晚", systemImage: "arrow.right").frame(minHeight: 24) }
@@ -32,7 +33,7 @@ struct TonightSleepCard: View {
                 }
                 Spacer(minLength: 0)
             }
-        }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
+        }.foregroundStyle(SleepPalette.ink).padding(embedded ? 0 : 18).background { if !embedded { CanopyCardSurface() } }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
 }
@@ -53,6 +54,8 @@ struct SleepScheduleArt: View {
 }
 
 struct SleepHomeFocus: View {
+    var showsDayCard = false
+    var embedded = false
     @EnvironmentObject private var phone: PhoneSleepMonitor
     @EnvironmentObject private var routes: AppRoutes
     @Environment(\.scenePhase) private var phase
@@ -70,10 +73,10 @@ struct SleepHomeFocus: View {
                             Text(phone.isStarting ? "等待准备完成" : "查看与结束监测").font(.caption).foregroundStyle(SleepPalette.muted)
                         }
                         Spacer(); Image(systemName: "arrow.right")
-                    }.padding(20).foregroundStyle(SleepPalette.ink).background { CanopyCardSurface() }
+                    }.padding(embedded ? 0 : 20).foregroundStyle(SleepPalette.ink).background { if !embedded { CanopyCardSurface() } }
                 }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("homeActiveMonitoring")
-            } else if isBedtime {
-                TonightSleepCard(compact: true)
+            } else if isBedtime || showsDayCard {
+                TonightSleepCard(compact: true, embedded: embedded)
             }
         }.onAppear { now = .now }.onChange(of: phase) { _, value in if value == .active { now = .now } }
             .task(id: "\(phase)|\(bedtime)|\(wake)") {
@@ -96,41 +99,60 @@ struct SleepHomeFocus: View {
 /// Retained in view state only; no insert, upload, score or inferred advice.
 struct SleepExampleCharts: View {
     var source: SleepDashboardSource = .device
+    var trendOnly = false
+    var days: Int? = nil
+    var showsActions = true
     @State private var examples: [SleepRecord] = []
     @State private var range = 7
     @State private var help: MetricHelp?
     @EnvironmentObject private var routes: AppRoutes
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Label("示例图 · 非本人数据", systemImage: "eye").font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.deep)
-                Spacer(minLength: 0)
-                Button { help = .init(title: "图表预览", body: "以下阶段、心率与趋势均为模拟，仅展示图表样式。没有写入本地健康记录，不参与身体年龄、统计、睡前建议或上传。设备记录、系统健康和全部记录分别检查是否有真实记录，有记录后自动替换示例。只返回卧床、未分期睡眠或夜间观测时，展示实际内容，不补造阶段。连接蓝牙不代表已有系统健康数据，需要配套 App 实际写入 Apple 健康。") } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("示例图说明")
-            }
-            Text(source.label + " · 等待真实记录").font(.caption).foregroundStyle(SleepPalette.muted)
-                .accessibilityIdentifier("sleepExampleSource")
-            if let record = examples.first {
-                ViewThatFits(in: .horizontal) {
-                    HStack { exampleHeading; Spacer(); if source != .health { connectButton } }
-                    VStack(alignment: .leading, spacing: 8) { exampleHeading; if source != .health { connectButton } }
+            if trendOnly {
+                exampleLabel
+                SleepTrendChart(records: Array(examples.prefix(days ?? range)), metric: .duration, goal: 8)
+            } else if let record = examples.first {
+                SleepDashboardCard(identifier: "sleepExampleOverview") {
+                    exampleLabel
+                    Text(source.label + " · 等待真实记录").font(.caption).foregroundStyle(SleepPalette.muted)
+                        .accessibilityIdentifier("sleepExampleSource")
+                    StageTimeline(record: record)
+                    SleepStageBalance(record: record)
+                    if showsActions {
+                        if source == .health { SystemHealthReadButton() }
+                        else { connectButton }
+                    }
                 }
-                StageTimeline(record: record)
-                SleepStageBalance(record: record)
-                if source == .health { SystemSleepImportView() }
-                HStack {
-                    Text("时长趋势 · 示例").font(.headline)
-                    Spacer()
-                    Picker("示例趋势范围", selection: $range) { Text("7天").tag(7); Text("30天").tag(30) }.pickerStyle(.segmented).frame(maxWidth: 150)
+                SleepDashboardCard(identifier: "sleepExampleSignals") {
+                    Text("身体信号").font(.headline)
+                    Label("心率示例 · 非本人数据", systemImage: "eye").font(.caption).foregroundStyle(SleepPalette.muted)
+                    HeartRateChart(samples: record.heartSamples)
                 }
-                SleepTrendChart(records: Array(examples.prefix(range)), metric: .duration, goal: 8)
-                HStack { Text("夜间心率").font(.headline); Spacer(); Text("模拟曲线").font(.caption).foregroundStyle(SleepPalette.muted) }
-                HeartRateChart(samples: record.heartSamples)
+                SleepDashboardCard(identifier: "sleepExampleTrend") {
+                    HStack {
+                        Text("睡眠趋势").font(.headline)
+                        Spacer()
+                        Picker("示例趋势范围", selection: $range) { Text("7天").tag(7); Text("30天").tag(30) }
+                            .pickerStyle(.segmented).frame(maxWidth: 150).accessibilityIdentifier("exampleTrendRange")
+                    }
+                    Label("示例 · 非本人数据", systemImage: "eye").font(.caption).foregroundStyle(SleepPalette.muted)
+                    SleepTrendChart(records: Array(examples.prefix(range)), metric: .duration, goal: 8)
+                }
             }
-        }.accessibilityElement(children: .contain).accessibilityIdentifier("sleepExampleCharts")
+        }.accessibilityElement(children: .contain).accessibilityIdentifier(trendOnly ? "sleepExampleTrendOnly" : "sleepExampleCharts")
+            // These transient sample objects are never inserted into a model context or passed to a store.
             .task { if examples.isEmpty { examples = SampleSleepRecords.makeMonth() } }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
     }
-    private var exampleHeading: some View { Text("整夜睡眠轨迹 · 示例").font(.headline) }
+    private var exampleLabel: some View {
+        HStack {
+            Label("示例图 · 非本人数据", systemImage: "eye").font(.subheadline.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+            Spacer(minLength: 0)
+            Button {
+                help = .init(title: "图表预览", body: "以下阶段、心率与趋势均为模拟，仅展示图表样式。没有写入本地健康记录，不参与身体年龄、统计、睡前建议或上传。设备记录、系统健康和全部记录分别检查是否有真实记录，有记录后自动替换示例。只返回卧床、未分期睡眠或夜间观测时，展示实际内容，不补造阶段。连接蓝牙不代表已有系统健康数据，需要配套 App 实际写入 Apple 健康。")
+            } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("示例图说明")
+        }
+    }
     private var connectButton: some View {
         Button { routes.receive("monitoring") } label: {
             Label("连接设备", systemImage: "sensor.fill").font(.caption).frame(minHeight: 44)

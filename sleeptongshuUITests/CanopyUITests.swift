@@ -57,7 +57,7 @@ final class CanopyUITests: XCTestCase {
         app.launchArguments = ["-ui-testing","-ui-testing-reset-theme","-ui-testing-dark","-ui-testing-psqi-history"]
         app.launch()
         XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].isHittable)
+        XCTAssertTrue(app.buttons["sleepDashboardSource"].isHittable)
         XCTAssertFalse(app.buttons["canopyExperience"].exists)
         XCTAssertFalse(app.otherElements["tonightPlan"].exists)
         capture(app,"v062-streamlined-home")

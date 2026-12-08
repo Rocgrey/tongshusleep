@@ -17,7 +17,7 @@ final class SystemSleepUITests: XCTestCase {
         app.launch()
         readSleep()
         app.openGroveSection("睡眠")
-        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].buttons["系统健康"].isSelected)
+        XCTAssertTrue(app.buttons["sleepDashboardSource"].value as? String == "系统健康")
         XCTAssertFalse(app.buttons["睡眠参考分说明"].exists)
         capture("system-sleep-overview-test-data")
         reveal(app.otherElements["sleepStageTimeline"])
@@ -27,6 +27,8 @@ final class SystemSleepUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["阶段详情"].waitForExistence(timeout: 5))
         capture("system-sleep-stage-detail-test-data")
         app.buttons["完成"].tap()
+        app.revealSleepHomeElement(app.buttons["同步状态"])
+        app.buttons["同步状态"].tap()
         let source = displayed.staticTexts["systemSleepSourceName"]
         reveal(source)
         XCTAssertTrue(source.label.contains("界面测试来源"))
@@ -45,9 +47,12 @@ final class SystemSleepUITests: XCTestCase {
         app.launch()
         readSleep()
         XCTAssertTrue(displayed.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
+        app.revealSleepHomeElement(app.buttons["同步状态"])
+        app.buttons["同步状态"].tap()
         reveal(displayed.staticTexts["systemSleepMessage"])
         XCTAssertTrue(displayed.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "未读取到睡眠记录，请检查系统健康中的数据和访问设置")).firstMatch.exists)
-        app.revealElement(app.otherElements["sleepStageTimeline"])
+        app.selectSleepSource("系统健康")
+        app.revealSleepHomeElement(app.otherElements["sleepStageTimeline"])
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
         capture("system-sleep-empty-test-state")
     }
@@ -59,6 +64,7 @@ final class SystemSleepUITests: XCTestCase {
         reveal(displayed.staticTexts["仅有卧床记录"])
         XCTAssertTrue(displayed.staticTexts["仅有卧床记录"].exists)
         XCTAssertFalse(app.otherElements["sleepStageTimeline"].exists)
+        XCTAssertFalse(app.otherElements["sleepExampleCharts"].exists)
         capture("system-sleep-bed-only-test-data")
     }
 
@@ -66,9 +72,10 @@ final class SystemSleepUITests: XCTestCase {
         app.launchArguments += ["-system-sleep-unspecified"]
         app.launch()
         readSleep()
-        reveal(displayed.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "未分期睡眠 ·")).firstMatch)
-        XCTAssertTrue(displayed.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "未分期睡眠 ·")).firstMatch.exists)
+        reveal(displayed.staticTexts["未分期睡眠"])
+        XCTAssertTrue(displayed.staticTexts["未分期睡眠"].exists)
         XCTAssertFalse(app.otherElements["sleepStageTimeline"].exists)
+        XCTAssertFalse(app.otherElements["sleepExampleCharts"].exists)
         capture("system-sleep-unspecified-test-data")
     }
 
@@ -79,6 +86,8 @@ final class SystemSleepUITests: XCTestCase {
         reveal(app.otherElements["sleepStageTimeline"])
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
         capture("system-sleep-large-type-stages-test-data")
+        app.revealSleepHomeElement(app.buttons["同步状态"])
+        app.buttons["同步状态"].tap()
         reveal(displayed.staticTexts["systemSleepSourceName"])
         capture("system-sleep-large-type-test-data")
     }
@@ -119,7 +128,7 @@ final class SystemSleepUITests: XCTestCase {
         XCTAssertEqual(app.alerts.count, 0)
         if !app.launchArguments.contains("-preview-health") {
             app.openGroveSection("睡眠")
-            app.segmentedControls["sleepDashboardSource"].buttons["系统健康"].tap()
+            app.selectSleepSource("系统健康")
         }
     }
     private func reveal(_ element: XCUIElement) {

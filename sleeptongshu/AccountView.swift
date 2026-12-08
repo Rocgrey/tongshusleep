@@ -77,7 +77,7 @@ struct AccountLoginView: View {
                     Text("让夜晚，慢慢安静下来").font(.system(size: 14)).foregroundStyle(SleepPalette.muted)
                 }.padding(.top, 24)
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("Sleep Canopy").font(.system(size: 32, weight: .semibold, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
+                    Text("桐深睡眠").font(.system(size: 32, weight: .semibold, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
                     Text(register ? "创建账号，记录每一晚的自己" : "欢迎回来，今晚也好好休息")
                         .font(.system(size: 15)).foregroundStyle(SleepPalette.muted)
                 }

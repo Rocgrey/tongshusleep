@@ -50,7 +50,7 @@ final class WearableBIOUITests: XCTestCase {
         app.launchArguments = ["-ui-testing", "-ui-testing-probe", "-ui-testing-bio", "-ui-testing-bio-night"]
         if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
-        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].buttons["设备记录"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["sleepDashboardSource"].waitForExistence(timeout: 8))
         let title = app.staticTexts["先看已有的真实记录"]
         for _ in 0..<12 where !title.isHittable { app.swipeUp() }
         XCTAssertTrue(title.isHittable)

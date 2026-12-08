@@ -155,10 +155,12 @@ struct SleepTrendChart: View {
 
 struct SleepStageBalance: View {
     let record: SleepRecord
+    var showsLegend = true
     @Environment(\.dynamicTypeSize) private var dynamicType
     private var stages: [SleepStage] { SleepStage.allCases.filter { record.minutes($0) > 0 } }
     var body: some View {
-        if dynamicType.isAccessibilitySize {
+        if !showsLegend { distribution }
+        else if dynamicType.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 16) { distribution; legend }
         } else { ViewThatFits(in: .horizontal) {
             HStack(spacing: 22) { distribution; legend }

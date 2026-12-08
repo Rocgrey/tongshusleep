@@ -36,6 +36,13 @@ import SwiftData
         }
         XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<SleepRecord>()), 0)
     }
+    func testAdviceTitlesRemainBriefWithoutChangingEvidence() {
+        for records in [[], [record(source: .band)]] {
+            let advice = NightlySleepPolicy.advice(records: records, assessment: nil, goal: 8, now: now)
+            XCTAssertTrue((8...12).contains(advice.title.count))
+            XCTAssertFalse(advice.reason.isEmpty)
+        }
+    }
     func testAdviceIgnoresSampleFutureStaleAndPhoneEstimates() {
         let samples = SampleSleepRecords.makeMonth(now: now)
         let future = record(source: .band, daysAgo: -1)

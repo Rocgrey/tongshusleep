@@ -11,7 +11,7 @@ final class SleepAppUITests: XCTestCase {
     }
 
     func testDashboardDateAndMetricHelp() {
-        XCTAssertTrue(app.staticTexts["Sleep Canopy"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["桐深睡眠"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["示例数据"].exists)
         capture("01-sleep-overview")
         press(app.buttons["上一晚"])

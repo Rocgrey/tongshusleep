@@ -231,7 +231,7 @@ struct CanopyOpeningView: View {
                         CanopyBlockIcon(kind: 3).frame(width: 100,height: 100).padding(.top,12)
                     }
                     VStack(spacing: 10) {
-                        Text("Sleep Canopy").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
+                        Text("桐深睡眠").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
                         Text(step == 1 ? "选一份今晚的声音" : step == 2 ? "你今天，想从哪里开始？" : "让每个夜晚，都被温柔接住")
                             .font(.headline).foregroundStyle(SleepPalette.muted).multilineTextAlignment(.center)
                     }

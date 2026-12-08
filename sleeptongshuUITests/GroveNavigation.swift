@@ -1,6 +1,28 @@
 import XCTest
 
 extension XCUIApplication {
+    func selectSleepSource(_ title: String) {
+        let menu = buttons["sleepDashboardSource"]
+        for _ in 0..<16 where !menu.exists { swipeDown() }
+        revealSleepHomeElement(menu)
+        menu.tap()
+        let key = ["设备记录": "device", "系统健康": "health", "全部记录": "all"][title]!
+        let option = buttons["sleepSource-" + key]
+        XCTAssertTrue(option.waitForExistence(timeout: 3)); option.tap()
+        XCTAssertEqual(menu.value as? String, title)
+    }
+
+    func revealSleepHomeElement(_ element: XCUIElement) {
+        for _ in 0..<32 {
+            let bottom = tabBars.firstMatch.exists ? tabBars.firstMatch.frame.minY - 12 : frame.maxY - 40
+            if element.exists && element.isHittable && element.frame.midY > frame.minY + 70 && element.frame.midY < bottom { return }
+            let forward = !element.exists || element.frame.midY >= bottom
+            coordinate(withNormalizedOffset: .init(dx: 0.5, dy: forward ? 0.68 : 0.30))
+                .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: .init(dx: 0.5, dy: forward ? 0.46 : 0.52)))
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "Missing sleep home element: \(element)\n\(debugDescription)")
+    }
+
     func revealElement(_ element: XCUIElement, attempts: Int = 28) {
         // Lazy stacks may evict an earlier row after returning from a pushed page.
         if !element.exists {

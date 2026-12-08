@@ -1,6 +1,18 @@
 [
   {
     "date": "2026-12-08",
+    "target": "桐深睡眠 0.6.7 sleep home",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "existing adaptive Canopy and SleepPalette tokens",
+    "composition": "five sections: enlarged tree and goodnight, real timeline and duration, body signals, 7/30 day trend, four compact block-icon shortcuts; three collapsed detail groups",
+    "motion": "existing press feedback and opening animation retained; no new animation timers",
+    "assets": "existing native illustrations and Charts; labeled transient examples only for empty sources",
+    "validation": "see docs/RELEASE_V067.md; compact light/dark and accessibility type, real fixture replacement and empty-source persistence checks"
+  },
+  {
+    "date": "2026-12-08",
     "target": "Sleep Canopy BIA report hierarchy",
     "register": "product",
     "designLanguage": "apple",

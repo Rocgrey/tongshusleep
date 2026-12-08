@@ -16,11 +16,13 @@ final class DeviceDashboardUITests: XCTestCase {
     }
     func testBIOShowsStepsAndVitalsWithoutHealthReadOrInventedSleep() {
         app.launch()
-        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].buttons["设备记录"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.segmentedControls["sleepDashboardSource"].buttons["设备记录"].isSelected)
-        XCTAssertFalse(app.otherElements["sleepStageTimeline"].exists)
+        XCTAssertTrue(app.buttons["sleepDashboardSource"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["sleepDashboardSource"].value as? String == "设备记录")
+        app.revealSleepHomeElement(app.staticTexts["示例图 · 非本人数据"])
+        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].exists)
         XCTAssertFalse(app.staticTexts["systemSleepReadAt"].exists)
-        reveal(app.staticTexts["暂无设备睡眠记录"])
+        app.revealSleepHomeElement(app.buttons["活动"])
+        app.buttons["活动"].tap()
         capture("device-sleep-empty-with-real-input-boundary-synthetic")
         reveal(app.buttons["openDeviceSteps"])
         reveal(app.staticTexts["设备最近体征"])
@@ -38,19 +40,25 @@ final class DeviceDashboardUITests: XCTestCase {
     func testDeviceSleepShowsImmediatelyAndExplicitSourceChoiceIsPreserved() {
         app.launchArguments += ["-ui-testing-device-sleep", "-ui-testing-system-sleep", "-system-sleep-empty"]
         app.launch()
-        let source = app.segmentedControls["sleepDashboardSource"]
+        let source = app.buttons["sleepDashboardSource"]
         XCTAssertTrue(source.waitForExistence(timeout: 8))
-        XCTAssertTrue(source.buttons["设备记录"].isSelected)
+        XCTAssertTrue(source.value as? String == "设备记录")
         reveal(app.otherElements["sleepStageTimeline"])
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
         capture("device-sleep-timeline-synthetic")
         for _ in 0..<10 where !source.isHittable { app.swipeDown() }
-        source.buttons["系统健康"].tap()
+        app.selectSleepSource("系统健康")
+        app.revealSleepHomeElement(app.buttons["readHealthOverview"])
         app.buttons["readHealthOverview"].tap()
+        app.revealSleepHomeElement(app.buttons["同步状态"])
+        app.buttons["同步状态"].tap()
+        app.revealSleepHomeElement(app.staticTexts["systemSleepReadAt"])
         XCTAssertTrue(app.staticTexts["systemSleepReadAt"].waitForExistence(timeout: 8))
-        XCTAssertTrue(source.buttons["系统健康"].isSelected)
-        source.buttons["设备记录"].tap()
-        XCTAssertTrue(source.buttons["设备记录"].isSelected)
+        for _ in 0..<16 where !source.exists { app.swipeDown() }
+        app.revealSleepHomeElement(source)
+        XCTAssertTrue(source.value as? String == "系统健康")
+        app.selectSleepSource("设备记录")
+        XCTAssertTrue(source.value as? String == "设备记录")
         reveal(app.otherElements["sleepStageTimeline"])
         XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
     }
