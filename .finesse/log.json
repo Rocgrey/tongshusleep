@@ -1,5 +1,17 @@
 [
   {
+    "date": "2026-12-08",
+    "target": "Sleep Canopy BIA report hierarchy",
+    "register": "product",
+    "designLanguage": "apple",
+    "mode": "app",
+    "palette": "existing Canopy surfaces and SleepPalette range colors; semantic blue position marker",
+    "composition": "enlarged overview rings, dated history rows, four primary metrics with separate status and advice surfaces, eighteen secondary metrics in disclosure, fixed measurement dock",
+    "motion": "existing press feedback; BLE observation isolated to measurement controls, no new idle animations",
+    "assets": "existing BIAContact artwork; all fourteen vendor screenshots reviewed for presentation only",
+    "validation": "see docs/BIA_REPORT_LAYOUT_20261208.md; synthetic DEBUG screenshots, unchanged report model, reference boundaries, conclusions and storage"
+  },
+  {
     "date": "2026-12-04",
     "target": "Sleep Canopy 0.6.6 sleep previews and BIA reference graphics",
     "register": "product",

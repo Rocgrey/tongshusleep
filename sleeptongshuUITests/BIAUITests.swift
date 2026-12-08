@@ -23,21 +23,30 @@ final class BIAUITests: XCTestCase {
         XCTAssertTrue(app.images["biaMeasurementGuide"].waitForExistence(timeout: 5))
         app.revealElement(app.buttons["startBIA"])
         XCTAssertFalse(app.buttons["startBIA"].isEnabled)
+        XCTAssertEqual(app.buttons.matching(identifier: "startBIA").count, 1)
+        XCTAssertTrue(app.buttons["startBIA"].isHittable)
         XCTAssertFalse(app.otherElements["biaReportOverview"].exists)
-        shot(app, "bia-empty-guide-no-device")
+        shot(app, "bia-bottom-measurement-guide")
     }
     func testSyntheticReportShowsUnitsHistoryAndMetricHelp() {
         let app = open(report: true)
         XCTAssertTrue(app.staticTexts["界面测试示例 · 非真实测量"].waitForExistence(timeout: 5))
         shot(app, "bia-report-synthetic-dark")
-        let muscle = app.buttons["肌肉量结论与建议"]
-        app.revealElement(muscle); muscle.tap()
+        let history = app.buttons["biaHistory-2"]
+        revealReportElement(app, history)
+        XCTAssertTrue(app.buttons["startBIA"].isHittable)
+        shot(app, "bia-history-list")
+        history.tap()
+        XCTAssertEqual(history.value as? String, "当前报告")
+        XCTAssertEqual(app.buttons["biaHistoryPicker"].value as? String, "序号 2")
+        let muscle = app.buttons["biaMetricHelp-muscleMassKg"]
+        revealReportElement(app, muscle); muscle.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "单位是 kg，不是百分比")).firstMatch.waitForExistence(timeout: 3))
         shot(app, "bia-metric-explanation-synthetic")
         app.buttons["完成"].tap()
         shot(app, "bia-metric-trends-synthetic")
         let picker = app.buttons["biaHistoryPicker"]
-        app.revealElement(picker); picker.tap()
+        revealReportElement(app, picker); picker.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "序号 0")).firstMatch.waitForExistence(timeout: 3))
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "序号 0")).firstMatch.tap()
         XCTAssertTrue(picker.exists)
@@ -47,28 +56,89 @@ final class BIAUITests: XCTestCase {
         app.revealElement(app.buttons["startBIA"])
         XCTAssertFalse(app.buttons["startBIA"].isEnabled)
         shot(app, "bia-synthetic-light-accessibility")
-        let help = app.buttons["体脂肪率结论与建议"]
-        app.revealElement(help); help.tap()
+        let help = app.buttons["biaMetricHelp-bodyFatPercentage"]
+        revealReportElement(app, help); help.tap()
         XCTAssertTrue(app.navigationBars["体脂肪率"].waitForExistence(timeout: 3))
+        shot(app, "bia-light-accessibility-help")
         app.buttons["完成"].tap()
     }
     func testReferenceBarsShowOutOfRangeAndKeepGoingWithoutMixingUnits() {
         let app = open(report: true)
         let fat = app.descendants(matching: .any).matching(identifier: "biaRange-bodyFatPercentage").firstMatch
-        app.revealElement(fat)
+        revealReportElement(app, fat)
         XCTAssertTrue(fat.label.contains("厂商截图参考"))
-        XCTAssertEqual(app.staticTexts["biaConclusion-bodyFatPercentage"].label, "参考偏高")
-        shot(app, "bia-vendor-reference-fat-synthetic")
+        let fatConclusion = app.buttons["biaConclusion-bodyFatPercentage-help"]
+        revealReportElement(app, fatConclusion)
+        XCTAssertTrue(fatConclusion.label.contains("参考偏高"))
+        revealReportElement(app, app.staticTexts["biaTitle-bodyFatPercentage"])
+        shot(app, "bia-featured-metric")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "biaRange-muscleMassKg").firstMatch.exists)
         let water = app.descendants(matching: .any).matching(identifier: "biaRange-bodyWaterPercentage").firstMatch
-        app.revealElement(water)
-        app.revealElement(app.staticTexts["biaAdvice-bodyWaterPercentage"])
-        XCTAssertEqual(app.staticTexts["biaConclusion-bodyWaterPercentage"].label, "请继续保持")
-        XCTAssertEqual(app.staticTexts["biaAdvice-bodyWaterPercentage"].label, "请继续保持")
-        shot(app, "bia-vendor-reference-water-synthetic")
-        let help = app.buttons["身体水分率结论与建议"]
-        app.revealElement(help); help.tap()
+        revealReportElement(app, water)
+        let advice = app.buttons["biaAdvice-bodyWaterPercentage-help"]
+        revealReportElement(app, advice)
+        XCTAssertTrue(app.buttons["biaConclusion-bodyWaterPercentage-help"].label.contains("请继续保持"))
+        XCTAssertTrue(advice.label.contains("请继续保持"))
+        revealReportElement(app, app.staticTexts["biaTitle-bodyWaterPercentage"])
+        shot(app, "bia-reference-bar")
+        let help = app.buttons["biaMetricHelp-bodyWaterPercentage"]
+        revealReportElement(app, help); help.tap()
         XCTAssertTrue(app.staticTexts["结论：请继续保持"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["建议：请继续保持"].exists)
+    }
+    func testFocusDisclosureAndAllModeKeepEveryMetricAndMissingValues() {
+        let app = open(report: true, light: true)
+        let others = app.buttons["biaOtherMetrics"]
+        scrollForward(app, to: others)
+        XCTAssertFalse(app.staticTexts["biaTitle-boneMassKg"].exists)
+        others.tap()
+        let bone = app.staticTexts["biaTitle-boneMassKg"]
+        scrollForward(app, to: bone)
+        XCTAssertTrue(bone.exists)
+        shot(app, "bia-expanded-secondary-metrics")
+        let scope = app.segmentedControls["biaMetricScope"]
+        revealReportElement(app, scope)
+        scope.buttons["全部 22 项"].tap()
+        XCTAssertTrue(scope.buttons["全部 22 项"].isSelected)
+        let missing = app.staticTexts["biaValue-idealWeightKg"]
+        scrollForward(app, to: missing)
+        XCTAssertEqual(missing.label, "—")
+        shot(app, "bia-all-metrics-missing-kept-empty")
+        let last = app.staticTexts["biaTitle-proteinFactor"]
+        scrollForward(app, to: last)
+        XCTAssertTrue(last.exists)
+        XCTAssertTrue(app.buttons["startBIA"].isHittable)
+    }
+    func testHistorySelectionUpdatesReportAndQuickMenuStillWorks() {
+        let app = open(report: true)
+        let row = app.buttons["biaHistory-1"]
+        scrollForward(app, to: row)
+        row.tap()
+        XCTAssertEqual(row.value as? String, "当前报告")
+        XCTAssertEqual(app.buttons["biaHistoryPicker"].value as? String, "序号 1")
+        let value = app.staticTexts["biaValue-bodyFatPercentage"]
+        scrollForward(app, to: value)
+        XCTAssertEqual(value.label, "22.2")
+        let picker = app.buttons["biaHistoryPicker"]
+        revealReportElement(app, picker); picker.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "序号 0")).firstMatch.tap()
+        scrollForward(app, to: value)
+        XCTAssertEqual(value.label, "22")
+    }
+    private func scrollForward(_ app: XCUIApplication, to element: XCUIElement) {
+        revealReportElement(app, element)
+    }
+    private func revealReportElement(_ app: XCUIApplication, _ element: XCUIElement) {
+        // isHittable can be true for a row whose center is still behind the fixed dock.
+        for _ in 0..<100 {
+            let top = app.navigationBars.firstMatch.frame.maxY + 8
+            let bottom = app.buttons["startBIA"].frame.minY - 40
+            if element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom { return }
+            let forward = !element.exists || element.frame.maxY > bottom
+            app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: forward ? 0.65 : 0.32))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: forward ? 0.45 : 0.52)))
+        }
+        XCTAssertTrue(element.exists && element.isHittable)
+        XCTAssertLessThanOrEqual(element.frame.maxY, app.buttons["startBIA"].frame.minY - 40)
     }
 }
