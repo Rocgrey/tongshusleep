@@ -3,6 +3,12 @@ import UserNotifications
 import Combine
 
 enum SleepReminderContent {
+    static let snoozeMinutes = [5, 15, 30, 45, 60, 90]
+    static func snooze(minutes: Int) -> UNNotificationRequest? {
+        guard snoozeMinutes.contains(minutes) else { return nil }
+        return UNNotificationRequest(identifier: "goodnight-snooze", content: bedtime(),
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(minutes * 60), repeats: false))
+    }
     static func morning() -> UNMutableNotificationContent {
         let value = UNMutableNotificationContent()
         value.title = "早安，看看昨晚的休息"
@@ -109,12 +115,13 @@ final class SleepAppDelegate: NSObject, UIApplicationDelegate {
         } catch { message = "提醒未能保存，请稍后再试。" }
     }
     /// Explicit snooze only: never infer wakefulness from missing wearable data.
-    func remindInThirtyMinutes() async -> String {
+    func remind(afterMinutes minutes: Int) async -> String {
+        guard let request = SleepReminderContent.snooze(minutes: minutes) else { return "请选择可用的提醒时长。" }
         let center = UNUserNotificationCenter.current()
         do {
             guard try await center.requestAuthorization(options: [.alert, .sound, .badge]) else { return "请在系统设置中允许通知，再设置提醒。" }
-            try await center.add(UNNotificationRequest(identifier: "goodnight-snooze", content: SleepReminderContent.bedtime(), trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1800, repeats: false)))
-            return "已设置30分钟后的本机提醒"
+            try await center.add(request)
+            return "已设置\(minutes)分钟后的本机提醒"
         } catch { return "提醒暂未设置，请稍后重试。" }
     }
     func cancelSnooze() {
@@ -195,7 +202,7 @@ struct ReminderSettingsView: View {
             Section("提醒") {
                 Toggle("睡前晚安卡", isOn: $bedtime)
                 Toggle("起床看睡眠", isOn: $morning)
-                Button("取消本次30分钟提醒") { service.cancelSnooze(); service.message = "已取消本次稍后提醒" }
+                Button("取消本次定时提醒") { service.cancelSnooze(); service.message = "已取消本次定时提醒" }
             }
             Section("提醒方式") {
                 Toggle("使用远程内容推送", isOn: $remote)
@@ -209,7 +216,7 @@ struct ReminderSettingsView: View {
                     Label("打开系统通知设置", systemImage: "bell.badge")
                 }
                 Button {
-                    help = .init(title: "作息与提醒", body: "睡前晚安卡在准备睡觉的时间提醒；起床提醒仅提示你打开 App 查看和同步，不保证届时已有记录。\n\n起床提醒与主动设置的30分钟提醒由本机安排，不依赖远程推送；远程每日内容和睡前提醒需要后台与推送签名就绪，未启用推送签名的版本使用本机提醒。睡眠摘要只在打开 App 后展示。后台时间投递可能受系统设置影响。\n\n不会根据没有睡眠记录推断你还没睡着，不自动每半小时提醒。锁屏不展示睡眠分期、心率等私人信息。关闭开关并保存即可退订。")
+                    help = .init(title: "作息与提醒", body: "睡前晚安卡在准备睡觉的时间提醒；起床提醒仅提示你打开 App 查看和同步，不保证届时已有记录。\n\n起床提醒与晚安卡中由你主动选择时长的定时提醒由本机安排，不依赖远程推送；远程每日内容和睡前提醒需要后台与推送签名就绪，未启用推送签名的版本使用本机提醒。睡眠摘要只在打开 App 后展示。后台时间投递可能受系统设置影响。\n\n不会根据没有睡眠记录推断你还没睡着，不自动每半小时提醒。锁屏不展示睡眠分期、心率等私人信息。关闭开关并保存即可退订。")
                 } label: { Label("提醒说明", systemImage: "info.circle") }
             }
         }.navigationTitle("作息与提醒").toolbar(.visible, for: .navigationBar)

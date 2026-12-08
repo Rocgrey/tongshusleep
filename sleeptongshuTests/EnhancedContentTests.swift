@@ -104,6 +104,16 @@ private final class ContentTransport: URLProtocol {
         let data = try JSONEncoder().encode(items)
         return try JSONSerialization.data(withJSONObject: ["items": JSONSerialization.jsonObject(with: data), "total": total ?? items.count])
     }
+    func testKnownSeriesRenameOldRemoteTitlesWithoutChangingOtherPublishers() {
+        for (id, title) in [("insomnia-course", "失眠诊疗指南学习"), ("cbti", "改善睡眠方法"), ("sleep-harm", "失眠的危害")] {
+            var value = item(id)
+            value.title = "Old published title"
+            XCTAssertEqual(value.readerTitle, title)
+        }
+        var other = item("new-publisher-course")
+        other.title = "Publisher title"
+        XCTAssertEqual(other.readerTitle, "Publisher title")
+    }
     func testPublishedCatalogReplacesBundleCachesAndRemovesUnpublishedItems() async throws {
         let store = ContentStore(directory: directory)
         let bytes = try page([item()])

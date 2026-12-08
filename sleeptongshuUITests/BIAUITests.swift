@@ -22,11 +22,18 @@ final class BIAUITests: XCTestCase {
         let app = open()
         XCTAssertTrue(app.images["biaMeasurementGuide"].waitForExistence(timeout: 5))
         app.revealElement(app.buttons["startBIA"])
-        XCTAssertFalse(app.buttons["startBIA"].isEnabled)
+        XCTAssertTrue(app.buttons["startBIA"].isEnabled)
         XCTAssertEqual(app.buttons.matching(identifier: "startBIA").count, 1)
         XCTAssertTrue(app.buttons["startBIA"].isHittable)
         XCTAssertFalse(app.otherElements["biaReportOverview"].exists)
         shot(app, "bia-bottom-measurement-guide")
+        app.buttons["startBIA"].tap()
+        XCTAssertTrue(app.navigationBars["测量前准备"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.images["biaMeasurementGuide"].exists)
+        XCTAssertFalse(app.buttons["confirmStartBIA"].isEnabled)
+        shot(app, "v069-bia-measurement-confirmation")
+        app.buttons["取消"].tap()
+        XCTAssertFalse(app.otherElements["biaReportOverview"].exists)
     }
     func testSyntheticReportShowsUnitsHistoryAndMetricHelp() {
         let app = open(report: true)
@@ -44,7 +51,8 @@ final class BIAUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "单位是 kg，不是百分比")).firstMatch.waitForExistence(timeout: 3))
         shot(app, "bia-metric-explanation-synthetic")
         app.buttons["完成"].tap()
-        shot(app, "bia-metric-trends-synthetic")
+        XCTAssertFalse(app.buttons["biaTrend-muscleMassKg"].exists)
+        shot(app, "bia-metric-no-line-chart-synthetic")
         let picker = app.buttons["biaHistoryPicker"]
         revealReportElement(app, picker); picker.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "序号 0")).firstMatch.waitForExistence(timeout: 3))
@@ -54,7 +62,7 @@ final class BIAUITests: XCTestCase {
     func testLightAndAccessibilityTextKeepControlsReachable() {
         let app = open(report: true, light: true, large: true)
         app.revealElement(app.buttons["startBIA"])
-        XCTAssertFalse(app.buttons["startBIA"].isEnabled)
+        XCTAssertTrue(app.buttons["startBIA"].isEnabled)
         shot(app, "bia-synthetic-light-accessibility")
         let help = app.buttons["biaMetricHelp-bodyFatPercentage"]
         revealReportElement(app, help); help.tap()
@@ -69,7 +77,9 @@ final class BIAUITests: XCTestCase {
         XCTAssertTrue(fat.label.contains("厂商截图参考"))
         let fatConclusion = app.buttons["biaConclusion-bodyFatPercentage-help"]
         revealReportElement(app, fatConclusion)
-        XCTAssertTrue(fatConclusion.label.contains("参考偏高"))
+        XCTAssertTrue(fatConclusion.label.contains("偏高"))
+        XCTAssertTrue(fatConclusion.label.contains("厂家说明"))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "厂家说明 · 科普参考，非诊断")).firstMatch.exists)
         revealReportElement(app, app.staticTexts["biaTitle-bodyFatPercentage"])
         shot(app, "bia-featured-metric")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "biaRange-muscleMassKg").firstMatch.exists)

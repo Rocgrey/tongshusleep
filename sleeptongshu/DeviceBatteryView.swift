@@ -49,3 +49,44 @@ struct DeviceBatteryView: View {
         }
     }
 }
+
+/// Observe the active transport directly so BIO battery updates do not depend on navigation.
+struct CenterDeviceBatteryView: View {
+    @ObservedObject var wearable: WearableProbeClient
+    @EnvironmentObject private var scanner: RingScanner
+    @EnvironmentObject private var band: EncryptedBandStore
+    @EnvironmentObject private var ring: VeepooRingClient
+
+    private var connected: Bool { scanner.connectedName != nil || ring.isBusy || band.isBusy }
+    private var reading: DeviceBatteryReading? {
+        if scanner.connectedName != nil {
+            if scanner.encryptedBandChannelDetected { return band.battery.flatMap { DeviceBatteryReading(level: $0, isPercentage: true) } }
+            if scanner.wearableChannelDetected { return wearable.battery }
+            return scanner.battery.flatMap { DeviceBatteryReading(level: $0, isPercentage: true) }
+        }
+        if ring.isBusy { return ring.battery }
+        if band.isBusy { return band.battery.flatMap { DeviceBatteryReading(level: $0, isPercentage: true) } }
+        return nil
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if connected {
+                Text(scanner.connectedName ?? (band.isBusy ? band.deviceName : ring.deviceName) ?? "设备")
+                    .font(.headline).foregroundStyle(SleepPalette.ink)
+                DeviceBatteryView(reading: reading, isCurrent: true,
+                    isReading: scanner.isInspecting || wearable.isBusy || ring.isBusy || band.isBusy,
+                    deviceName: scanner.connectedName ?? ring.deviceName ?? band.deviceName)
+            } else {
+                HStack(spacing: 16) {
+                    Image(systemName: "battery.0percent").font(.system(size: 34)).foregroundStyle(SleepPalette.muted)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("设备电量").font(.headline).foregroundStyle(SleepPalette.ink)
+                        Text("未连接手环").font(.subheadline).foregroundStyle(SleepPalette.muted)
+                    }
+                    Spacer(minLength: 0)
+                }.frame(minHeight: 76)
+            }
+        }.padding(20).background { CanopyCardSurface() }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("centerDeviceBattery")
+    }
+}

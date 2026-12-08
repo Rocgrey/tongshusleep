@@ -56,12 +56,10 @@ final class SleepHomeCardsUITests: XCTestCase {
         app.revealSleepHomeElement(trend); trend.buttons["近 30 天"].tap()
         XCTAssertTrue(app.otherElements["sleepRealTrend"].exists)
         shot(app, "real-trend-device-fixture")
-        let explanation = app.buttons["解读"]
+        let explanation = app.buttons["sleepInterpretation"]
         app.revealSleepHomeElement(explanation)
         XCTAssertFalse(app.buttons["sleepAnalysisHelp"].exists)
         explanation.tap()
-        let help = app.buttons["sleepAnalysisHelp"]
-        app.revealSleepHomeElement(help); help.tap()
         XCTAssertTrue(app.staticTexts["这一晚的解读"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["openSleepUpload"].exists)
         shot(app, "interpretation-help")
@@ -69,7 +67,7 @@ final class SleepHomeCardsUITests: XCTestCase {
 
     func testLargeTypeKeepsSourcesExamplesAndShortcutsReachable() {
         let app = launch(["-ui-testing-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        app.revealSleepHomeElement(app.buttons["openTonightCard"])
+        XCTAssertFalse(app.buttons["openTonightCard"].exists)
         shot(app, "home-large-type")
         app.selectSleepSource("系统健康")
         app.revealSleepHomeElement(app.buttons["readHealthOverview"])

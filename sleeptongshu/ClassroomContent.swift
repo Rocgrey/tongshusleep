@@ -20,10 +20,15 @@ struct ClassroomItem: Codable, Identifiable, Hashable {
     var updated_at: Double
     var external_url: String?
     var mediaURL: URL? { Self.https(media_url) }
-    /// Only rename the known bundled lessons; publisher titles otherwise remain untouched.
+    /// Stable series IDs keep these headings consistent with older published catalogs.
     var readerTitle: String {
-        switch (id, title) {
-        case ("insomnia-course", "失眠症的诊断与治疗"): "了解失眠"
+        switch id {
+        case "insomnia-course": return "失眠诊疗指南学习"
+        case "cbti": return "改善睡眠方法"
+        case "sleep-harm": return "失眠的危害"
+        default: break
+        }
+        return switch (id, title) {
         case ("course-l1", "失眠症的诊断与病因"): "为什么会失眠？"
         case ("course-l2", "失眠症的危害"): "睡不好，会带来哪些影响？"
         case ("sleep-harm", "失眠到底在消耗什么？"), ("sleep-harm-video", "失眠到底在消耗什么？"),

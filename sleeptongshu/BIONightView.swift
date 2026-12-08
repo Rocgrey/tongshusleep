@@ -32,8 +32,12 @@ struct BIONightView: View {
             } }
             if !available.isEmpty {
                 if !compact { SectionHeading(title: "夜间健康体征", subtitle: "有记录才展示 · 均值来自实际采样") }
-                Picker("夜间指标", selection: $kind) { ForEach(available) { Text($0.title).tag($0) } }.pickerStyle(.menu)
-                    .accessibilityIdentifier("bioNightMetric")
+                if compact {
+                    Text(selectedKind.title).font(.caption.weight(.medium)).foregroundStyle(SleepPalette.muted)
+                } else {
+                    Picker("夜间指标", selection: $kind) { ForEach(available) { Text($0.title).tag($0) } }.pickerStyle(.menu)
+                        .accessibilityIdentifier("bioNightMetric")
+                }
                 Chart(samples) { sample in
                     PointMark(x: .value("记录时间", sample.date), y: .value(selectedKind.title, sample.value))
                         .symbolSize(26).foregroundStyle(selectedKind == .temperature ? SleepPalette.rose : selectedKind == .oxygen ? SleepPalette.deep : SleepPalette.teal)
@@ -83,6 +87,137 @@ struct BIONightView: View {
                     .font(.caption2).foregroundStyle(SleepPalette.muted)
             }
             }
+        }
+    }
+}
+
+/// One cached night projection supplies every tile; thumbnails never scan the global store.
+struct BIONightMetricGrid: View {
+    let record: SleepRecord
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var selected: VitalKind?
+
+    var body: some View {
+        let summary = record.nightPresentation
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 132))], spacing: 12) {
+            ForEach(summary.available) { kind in
+                if let series = summary.series[kind], let latest = series.samples.last {
+                    Button { selected = kind } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label(kind.title, systemImage: kind.nightSymbol).font(.caption.weight(.semibold))
+                                Spacer(minLength: 0)
+                                Image(systemName: "arrow.up.right").font(.caption2)
+                            }
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(VitalInsights.number(latest.value)).font(.system(size: 24, weight: .semibold, design: .rounded))
+                                Text(latest.displayUnit).font(.caption2)
+                            }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                            BIONightSampleChart(record: record, kind: kind, samples: series.samples, thumbnail: true)
+                                .frame(height: 42).accessibilityHidden(true)
+                        }.foregroundStyle(kind.nightTint).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                            .background { CanopyCardSurface(tint: kind.nightTint) }
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("nightMetric-" + kind.rawValue)
+                        .accessibilityLabel(kind.title + "，最近值 " + VitalInsights.number(latest.value) + latest.displayUnit + "，查看本晚记录")
+                }
+            }
+        }.sheet(item: $selected) { kind in
+            if let series = summary.series[kind] {
+                BIONightMetricDetail(record: record, kind: kind, series: series)
+            }
+        }
+    }
+}
+
+private struct BIONightSampleChart: View {
+    let record: SleepRecord
+    let kind: VitalKind
+    let samples: [WearableVital]
+    var thumbnail = false
+
+    private var displayed: [WearableVital] {
+        guard thumbnail, samples.count > 48 else { return samples }
+        return stride(from: 0, to: samples.count, by: max(1, samples.count / 47)).map { samples[$0] }
+    }
+    var body: some View {
+        Chart(displayed) { sample in
+            PointMark(x: .value("时间", sample.date), y: .value(kind.title, sample.value))
+                .symbolSize(thumbnail ? 9 : 28).foregroundStyle(kind.nightTint)
+        }.chartXScale(domain: record.start...record.end)
+            .chartYScale(domain: .automatic(includesZero: false))
+            .chartXAxis {
+                if !thumbnail {
+                    AxisMarks(values: .automatic(desiredCount: 3)) { value in
+                        AxisValueLabel { if let date = value.as(Date.self) { Text(record.displayClock(date)).font(.caption2) } }
+                    }
+                }
+            }
+            .chartYAxis { if !thumbnail { AxisMarks(position: .leading) } }
+    }
+}
+
+private struct BIONightMetricDetail: View {
+    let record: SleepRecord
+    let kind: VitalKind
+    let series: BIONightPresentation.Series
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedTime: Date?
+    private var inspected: WearableVital? {
+        guard let selectedTime else { return series.samples.last }
+        return series.samples.min { abs($0.date.timeIntervalSince(selectedTime)) < abs($1.date.timeIntervalSince(selectedTime)) }
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    Label(record.metadata?.externalSource ?? record.source.label, systemImage: kind.nightSymbol)
+                        .font(.caption).foregroundStyle(SleepPalette.muted)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(inspected.map { VitalInsights.number($0.value) } ?? "—")
+                            .font(.system(size: 40, weight: .semibold, design: .rounded)).foregroundStyle(kind.nightTint)
+                        Text(series.unit).font(.subheadline)
+                        Spacer(minLength: 0)
+                        if let inspected { Text(record.displayClock(inspected.date)).font(.caption.monospacedDigit()) }
+                    }
+                    BIONightSampleChart(record: record, kind: kind, samples: series.samples)
+                        .chartXSelection(value: $selectedTime).frame(height: 240)
+                        .accessibilityIdentifier("nightMetricDetailChart")
+                    Text("均值 " + VitalInsights.number(series.mean) + " " + series.unit + " · \(series.count) 次采样")
+                        .font(.subheadline.weight(.medium))
+                    Text(record.hasSleepDuration ? "仅统计已识别睡眠期间的采样，空白时段不补值。" : "夜间观测采样，不代表持续睡眠监测；空白时段不补值。")
+                        .font(.caption).foregroundStyle(SleepPalette.muted)
+                    Divider()
+                    Text(kind.meaning).font(.system(size: 14))
+                    Text(kind.referenceText).font(.system(size: 14, weight: .semibold))
+                    Text(kind.referenceNote).font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
+                }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
+            }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
+                .navigationTitle(kind.title).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("关闭") { dismiss() } } }
+        }.presentationDragIndicator(.visible)
+    }
+}
+
+private extension VitalKind {
+    var nightTint: Color {
+        switch self {
+        case .heart, .temperature: SleepPalette.rose
+        case .oxygen, .hrv: SleepPalette.deep
+        case .systolic, .diastolic: SleepPalette.rem
+        case .stress: SleepPalette.awake
+        default: SleepPalette.teal
+        }
+    }
+    var nightSymbol: String {
+        switch self {
+        case .heart: "heart.fill"
+        case .oxygen: "drop.fill"
+        case .respiration: "lungs.fill"
+        case .systolic, .diastolic: "waveform.path.ecg"
+        case .hrv: "waveform.path"
+        case .temperature: "thermometer.medium"
+        case .stress: "leaf.fill"
+        default: "circle"
         }
     }
 }

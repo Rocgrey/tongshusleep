@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 struct BIAView: View {
     let client: WearableProbeClient
@@ -38,17 +37,16 @@ struct BIAView: View {
                         Text("重点").tag(false)
                         Text("全部 22 项").tag(true)
                     }.pickerStyle(.segmented).accessibilityIdentifier("biaMetricScope")
-                    let history = store.reports.filter { $0.deviceKey == report.deviceKey && $0.readAt <= report.readAt }
                     LazyVStack(alignment: .leading, spacing: 28) {
                         ForEach(showsAllMetrics ? BIAMetric.allCases : featuredMetrics) { metric in
-                            BIAMetricRow(metric: metric, report: report, history: history,
+                            BIAMetricRow(metric: metric, report: report,
                                 featured: !showsAllMetrics, showInfo: { info = metric })
                         }
                         if !showsAllMetrics {
                             DisclosureGroup("全部体成分指标 · 18 项", isExpanded: $showsOtherMetrics) {
                                 LazyVStack(spacing: 16) {
                                     ForEach(otherMetrics) { metric in
-                                        BIAMetricRow(metric: metric, report: report, history: history, showInfo: { info = metric })
+                                        BIAMetricRow(metric: metric, report: report, showInfo: { info = metric })
                                     }
                                 }.padding(.top, 16)
                             }.font(.subheadline.weight(.semibold)).accessibilityIdentifier("biaOtherMetrics")
@@ -80,7 +78,8 @@ struct BIAView: View {
                 "佩戴手环，手指轻触左右两侧电极，保持安静，双手不要相碰。以设备说明和适用条件为准。",
                 "测量约 35 秒后读取设备历史。实时结果标记不代表完整报告，旧历史也可能被读到。",
                 "当前协议未给出体成分测量日期、输入身高体重资料、算法版本和参考人群。页面只标读取日期，不与系统健康资料混算。",
-                "分段条转录自厂家 App 截图，只作示例范围对照，适用人群未提供。范围内显示‘请继续保持’，不代表所有身体指标正常；偏离也不代表疾病。肌肉量、去脂体重的截图与协议单位不同，不套用其百分比阈值。",
+                "分段参考条及有出处的状态、建议来自厂家 App 截图。厂家说明仅作科普参考，非诊断；涉及风险和量化饮食、运动的内容是厂家一般说明，不是针对你的个体处方，应以设备说明和专业意见为准。",
+                "厂家未提供完整适用人群和所有区间的说明，缺少说明时不补造；参考范围内显示‘请继续保持’，不代表所有身体指标正常。肌肉量、去脂体重截图为百分比，协议返回 kg，不套用其百分比阈值。",
                 "新报告默认只保存在当前账号的本机空间；现有设备接入诊断报告仍遵循原有自动同步设置。不同设备、算法和测量条件的结果不宜直接比较。"
             ])
         }
@@ -104,32 +103,7 @@ struct BIAView: View {
         #endif
     }
 
-    private var guide: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("轻触，了解身体的信号").font(.title2.bold())
-                Spacer(minLength: 0)
-            }
-            Image("BIAContact").resizable().scaledToFit()
-                .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-                .accessibilityLabel("手环佩戴在左手腕，右手手指轻触手环左右两侧电极，双手不要接触")
-                .accessibilityIdentifier("biaMeasurementGuide")
-            HStack(alignment: .top, spacing: 12) {
-                guideStep("佩戴手环", "applewatch", SleepPalette.teal)
-                guideStep("轻触两侧电极", "hand.point.up.left.fill", SleepPalette.rem)
-                guideStep("静待约35秒", "timer", SleepPalette.awake)
-            }
-            Text("双手不要相碰，保持安静。以设备说明为准。")
-                .font(.caption).foregroundStyle(SleepPalette.muted)
-        }
-    }
-    private func guideStep(_ title: String, _ symbol: String, _ tint: Color) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.body).foregroundStyle(tint).frame(height: 22)
-            Text(title).font(.caption2.weight(.medium)).multilineTextAlignment(.center)
-        }.frame(maxWidth: .infinity)
-    }
+    private var guide: some View { BIAMeasurementGuide() }
 
     private var reportPicker: some View {
         HStack {
@@ -227,7 +201,7 @@ struct BIAView: View {
                 Text("固件：\(report.firmware ?? "未提供") · 历史类型 15 · 序号 \(report.sequence)")
                 Text("首次读取：\(report.readAt.formatted())")
                 Text("最近读取：\(report.lastReadAt.formatted())")
-                Text("测量时间：设备未提供。趋势按首次读取顺序排列，不代表每天测量。")
+                Text("测量时间：设备未提供。历史报告按读取时间排列，不代表每天测量。")
                 Text("报告中的项目可能相互重叠，不可相加；没有返回的项目保持空白。")
             }.font(.caption).foregroundStyle(SleepPalette.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
         }.font(.subheadline)
@@ -291,7 +265,6 @@ private struct BIAMeasurementPanel: View {
 private struct BIAMetricRow: View {
     var metric: BIAMetric
     var report: BIAReport
-    var history: [BIAReport]
     var featured = false
     var showInfo: () -> Void
     @ScaledMetric(relativeTo: .title) private var headingSize = 28.0
@@ -305,9 +278,6 @@ private struct BIAMetricRow: View {
         case 2: SleepPalette.rem
         default: SleepPalette.awake
         }
-    }
-    private var points: [(index: Int, value: Double)] {
-        history.sorted { $0.readAt < $1.readAt }.compactMap { $0[metric] }.suffix(12).enumerated().map { ($0.offset + 1, $0.element) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: featured ? 16 : 14) {
@@ -338,21 +308,16 @@ private struct BIAMetricRow: View {
                     BIAReferenceBar(reference: reference, value: value, metric: metric)
                     if !featured { compactResult(value) }
                 } else {
-                    Text("暂无可比范围 · 查看趋势").font(.caption).foregroundStyle(SleepPalette.muted)
+                    Text("暂无可比范围 · 保留设备数值").font(.caption).foregroundStyle(SleepPalette.muted)
                 }
             }
             if featured {
-                BIAResultBlock(title: "状态", text: metric.conclusion(for: report[metric]), tint: tint,
+                BIAResultBlock(title: "状态" + (report[metric].flatMap { metric.reference?.status(for: $0) }.map { " · " + $0 } ?? ""), text: metric.conclusion(for: report[metric]), tint: tint,
                     identifier: "biaConclusion-" + metric.rawValue, showInfo: showInfo)
                 BIAResultBlock(title: "建议", text: metric.advice(for: report[metric]), tint: SleepPalette.teal,
                     identifier: "biaAdvice-" + metric.rawValue, showInfo: showInfo)
             }
-            if report[metric] != nil {
-                if featured {
-                    DisclosureGroup("同设备趋势") { trend.padding(.top, 12) }
-                        .font(.caption).accessibilityIdentifier("biaTrend-" + metric.rawValue)
-                } else { trend }
-            } else {
+            if report[metric] == nil {
                 RoundedRectangle(cornerRadius: 4).fill(tint.opacity(0.1)).frame(height: 16)
                     .overlay { Text("暂无结果").font(.caption2).foregroundStyle(SleepPalette.muted) }.accessibilityHidden(true)
             }
@@ -371,20 +336,7 @@ private struct BIAMetricRow: View {
                 .accessibilityIdentifier("biaConclusion-" + metric.rawValue)
             Text(metric.advice(for: value)).font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(3)
                 .accessibilityIdentifier("biaAdvice-" + metric.rawValue)
-        }
-    }
-    private var trend: some View {
-        VStack(alignment: .leading, spacing: 8) {
-                Chart(points, id: \.index) { point in
-                    if points.count > 1 {
-                        LineMark(x: .value("读取顺序", point.index), y: .value(metric.title, point.value))
-                            .foregroundStyle(tint).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    }
-                    PointMark(x: .value("读取顺序", point.index), y: .value(metric.title, point.value)).foregroundStyle(tint)
-                }.chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: .automatic(includesZero: false))
-                    .frame(height: 56).accessibilityLabel(metric.title + "，最近\(points.count)份同设备结果，按读取顺序排列")
-                Text(points.count > 1 ? "最近 \(points.count) 份 · 按读取顺序" : "首份记录 · 等待后续趋势")
-                    .font(.caption2).foregroundStyle(SleepPalette.muted)
+            Text("厂家说明 · 科普参考，非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
         }
     }
 }

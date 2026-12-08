@@ -55,7 +55,7 @@ struct SleepClassroomView: View {
                                         VStack(alignment: .leading, spacing: 10) {
                                             ContentCover(name: item.resolvedCover(), ratio: 2.2)
                                             HStack(alignment: .top) {
-                                                Text(item.readerTitle).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                                                Text(item.readerTitle).font(.system(.title3, design: .rounded, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
                                                 Image(systemName: lessons.isEmpty ? "play.circle.fill" : expandedCourses.contains(item.id) ? "chevron.up" : "chevron.down").frame(minWidth: 32, minHeight: 32)
                                             }
                                             if !lessons.isEmpty { Text("\(lessons.count) 节课程").font(.caption).foregroundStyle(SleepPalette.muted) }

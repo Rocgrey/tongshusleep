@@ -24,7 +24,7 @@ struct HomeContentView: View {
                             Label("推荐课程", systemImage: "play.circle.fill").font(.caption).foregroundStyle(GroveColor.coral.tint)
                             Spacer(); Image(systemName: "arrow.up.right")
                         }
-                        Text(course.title).font(.headline).foregroundStyle(SleepPalette.ink)
+                        Text(course.readerTitle).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(SleepPalette.ink)
                     }.padding(.vertical, 8)
                 }.buttonStyle(GrovePressStyle())
             }

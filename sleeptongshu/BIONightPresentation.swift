@@ -37,7 +37,8 @@ final class BIONightPresentation {
 enum BIONightPerformanceFixture {
     static func make() -> [SleepPayload] {
         let stages: [SleepStage] = [.deep,.light,.rem,.awake]
-        let kinds: [VitalKind] = [.heart,.oxygen,.hrv,.stress]
+        let kinds: [(VitalKind, Double)] = [(.heart, 64), (.oxygen, 97), (.respiration, 15), (.systolic, 112),
+                                          (.diastolic, 72), (.hrv, 42), (.stress, 28), (.temperature, 36.4)]
         return SampleSleepRecords.makeMonth().prefix(7).map { sample in
             var payload = sample.payload
             payload.source = .band
@@ -51,8 +52,9 @@ enum BIONightPerformanceFixture {
             var samples: [WearableVital] = []
             for index in 0..<1000 {
                 let date = payload.start.addingTimeInterval(Double(index) * duration / 1000)
+                let (kind, base) = kinds[index % kinds.count]
                 samples.append(WearableVital(device: "ui-dense-bio", deviceLabel: "BIO · 界面性能测试示例", date: date,
-                    kind: kinds[index % 4], value: Double(60 + index % 20), origin: "界面测试示例 · 非真实数据"))
+                    kind: kind, value: base + Double(index % 3) * (kind == .temperature ? 0.1 : 0.5), origin: "界面测试示例 · 非真实数据"))
             }
             payload.metadata = SleepMetadata(externalSource: "BIO · 界面性能测试示例 · 非真实数据",
                 bioNight: BIONight(device: "ui-dense-bio", endDay: StepDates.format(payload.end), readAt: .now, samples: samples, sleepInputMinutes: 480))

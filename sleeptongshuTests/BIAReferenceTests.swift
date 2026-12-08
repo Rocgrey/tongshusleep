@@ -21,16 +21,17 @@ final class BIAReferenceTests: XCTestCase {
         XCTAssertEqual(reference.index(for: 20), 2)
         XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 15), "请继续保持")
         XCTAssertEqual(BIAMetric.bodyFatPercentage.advice(for: 15), "请继续保持")
-        XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 25), "参考偏高")
+        XCTAssertEqual(reference.status(for: 25), "偏高")
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 25).contains("厂家说明"))
         XCTAssertNotEqual(BIAMetric.bodyFatPercentage.advice(for: 25), "请继续保持")
         XCTAssertEqual(BIAMetric.visceralFatLevel.conclusion(for: 4.69), "请继续保持")
-        XCTAssertEqual(BIAMetric.visceralFatLevel.conclusion(for: 10), "参考偏高")
-        XCTAssertEqual(BIAMetric.bmi.conclusion(for: 24), "参考偏高")
-        XCTAssertEqual(BIAMetric.bmi.conclusion(for: 28), "参考更高")
+        XCTAssertTrue(BIAMetric.visceralFatLevel.conclusion(for: 10).hasPrefix("偏高"))
+        XCTAssertTrue(BIAMetric.bmi.conclusion(for: 24).hasPrefix("偏高"))
+        XCTAssertTrue(BIAMetric.bmi.conclusion(for: 28).hasPrefix("更高"))
         // Real proto Float boundaries must agree with the two-decimal number in the UI.
         XCTAssertEqual(BIAMetric.phaseAngleDeg.conclusion(for: Double(Float(5.7))), "请继续保持")
         XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 9.996), "请继续保持")
-        XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 9.994), "参考偏低")
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 9.994).hasPrefix("偏低"))
     }
     func testNoResultAndInvalidValuesNeverReceiveAClassification() throws {
         let reference = try XCTUnwrap(BIAMetric.bmi.reference)
@@ -54,5 +55,15 @@ final class BIAReferenceTests: XCTestCase {
             let positions = stride(from: 0.0, through: 3000, by: 0.5).compactMap { reference.markerFraction(for: $0) }
             XCTAssertEqual(positions, positions.sorted(), metric.title)
         }
+    }
+    func testManufacturerExplanationsAreStateSpecificAndDoNotInventMissingEvidence() {
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.advice(for: 30).contains("150分钟"))
+        XCTAssertTrue(BIAMetric.bodyWaterPercentage.advice(for: 51).contains("1500–2000ml"))
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 5).contains("未提供"))
+        XCTAssertFalse(BIAMetric.bodyFatPercentage.advice(for: 5).contains("150分钟"))
+        XCTAssertTrue(BIAMetric.naKRatio.conclusion(for: 2.31).contains("不是血液钠钾浓度"))
+        XCTAssertFalse(BIAMetric.muscleMassKg.advice(for: 40.24).contains("无健康风险"))
+        XCTAssertFalse(BIAMetric.fatFreeMassKg.advice(for: 41.84).contains("1.2"))
+        XCTAssertTrue(BIAMetric.bmi.rangeExplanation.contains("非诊断"))
     }
 }

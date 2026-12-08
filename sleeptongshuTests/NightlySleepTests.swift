@@ -1,5 +1,6 @@
 import XCTest
 import SwiftData
+import UserNotifications
 @testable import sleeptongshu
 
 @MainActor final class NightlySleepTests: XCTestCase {
@@ -92,5 +93,16 @@ import SwiftData
             XCTAssertFalse(notification.body.contains("心率"))
             XCTAssertFalse(notification.body.contains("深睡"))
         }
+    }
+    func testSelectedReminderDurationUsesOneLocalRequestAndGoodnightRoute() throws {
+        for minutes in SleepReminderContent.snoozeMinutes {
+            let request = try XCTUnwrap(SleepReminderContent.snooze(minutes: minutes))
+            let trigger = try XCTUnwrap(request.trigger as? UNTimeIntervalNotificationTrigger)
+            XCTAssertEqual(trigger.timeInterval, Double(minutes * 60))
+            XCTAssertFalse(trigger.repeats)
+            XCTAssertEqual(request.identifier, "goodnight-snooze")
+            XCTAssertEqual(request.content.userInfo["route"] as? String, "goodnight")
+        }
+        for invalid in [-1, 0, 1, 100, Int.max] { XCTAssertNil(SleepReminderContent.snooze(minutes: invalid)) }
     }
 }

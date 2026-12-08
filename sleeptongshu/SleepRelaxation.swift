@@ -305,6 +305,7 @@ struct GoodnightView: View {
     @AppStorage("sleepGoalHours") private var goal = 8.0
     @AppStorage("bedtimeMinute") private var bedtime = 1320
     @AppStorage("wakeMinute") private var wake = 420
+    @AppStorage("goodnightSnoozeMinutes") private var reminderMinutes = 30
     @State private var help: MetricHelp?
     @State private var reminderNotice: String?
     @State private var scheduling = false
@@ -331,17 +332,24 @@ struct GoodnightView: View {
                 NavigationLink { NightlyPracticeDestination(practice: advice.practice) } label: {
                     Label(advice.practice.title, systemImage: advice.practice.symbol).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("goodnightPractice")
-                NavigationLink { WhiteNoiseView() } label: { Label("音乐与白噪音", systemImage: "music.note").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.secondary))
-                NavigationLink { SleepEveningGuide() } label: { Label("睡前小习惯", systemImage: "sparkles").frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(GrovePressStyle()).frame(minHeight: 44)
+                NavigationLink { WhiteNoiseView() } label: {
+                    Label("音乐与白噪音", systemImage: "music.note").frame(maxWidth: .infinity, minHeight: 32)
+                }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightMusic")
+                NavigationLink { SleepEveningGuide() } label: {
+                    Label("睡前小习惯", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 32)
+                }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightHabits")
                 Button { routes.receive("monitoring") } label: { Label("开始监测我的睡眠", systemImage: "sensor.fill").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightMonitor")
-                HStack {
-                    Button {
-                        scheduling = true
-                        Task { reminderNotice = await ReminderService.shared.remindInThirtyMinutes(); scheduling = false }
-                    } label: { Label("30分钟后提醒我", systemImage: "bell.badge").font(.subheadline).frame(minHeight: 44) }.disabled(scheduling).accessibilityIdentifier("goodnightSnooze")
-                    Spacer()
-                    if scheduling { ProgressView() }
-                }
+                Picker("提醒时间", selection: $reminderMinutes) {
+                    ForEach(SleepReminderContent.snoozeMinutes, id: \.self) { Text("\($0) 分钟").tag($0) }
+                }.pickerStyle(.menu).accessibilityIdentifier("goodnightReminderDuration")
+                Button {
+                    scheduling = true
+                    let minutes = reminderMinutes
+                    Task { reminderNotice = await ReminderService.shared.remind(afterMinutes: minutes); scheduling = false }
+                } label: {
+                    Label(scheduling ? "正在设置…" : "\(reminderMinutes)分钟后提醒我", systemImage: "bell.badge")
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }.buttonStyle(GroveButtonStyle(.secondary)).disabled(scheduling).accessibilityIdentifier("goodnightSnooze")
                 if let reminderNotice { Text(reminderNotice).font(.caption).foregroundStyle(SleepPalette.muted) }
                 if let item = content.items.first(where: { $0.kind == "goodnight" }) {
                     DisclosureGroup("今晚寄语") { Text(item.body).font(.body).lineSpacing(6) }
@@ -349,5 +357,6 @@ struct GoodnightView: View {
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }.navigationTitle("今晚晚安卡").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
+            .onAppear { if !SleepReminderContent.snoozeMinutes.contains(reminderMinutes) { reminderMinutes = 30 } }
     }
 }

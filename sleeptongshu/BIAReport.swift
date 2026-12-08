@@ -91,7 +91,7 @@ enum BIAMetric: String, Codable, CaseIterable, Identifiable, Sendable {
         case .muscleMassKg, .fatFreeMassKg:
             "建议比较同设备、相近条件下的多次结果，不把单次浮动直接解释为肌肉增减。"
         case .boneMassKg:
-            "建议仅将此项保留作设备趋势记录；如关注骨骼状况，需要使用适当的专门检查。"
+            "建议仅将此项保留作设备记录；如关注骨骼状况，需要使用适当的专门检查。"
         case .proteinKg, .proteinFactor:
             "建议保持日常规律饮食，不根据此项估计自行增减营养补充剂。"
         case .bmrKcal:

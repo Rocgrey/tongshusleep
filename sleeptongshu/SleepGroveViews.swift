@@ -117,7 +117,18 @@ struct GroveRelaxView: View {
                             Spacer(minLength: 0); Image(systemName: "play.circle.fill").font(.title2)
                         }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveBreathing")
-                    TonightSleepCard()
+                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
+                        AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))) {
+                            ContentCover(name: "palm-device-official", ratio: 1.5).frame(width: 112).clipShape(RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("掌心安睡仪").font(.headline)
+                                Text("介绍 · 使用 · 购买").font(.caption).foregroundStyle(SleepPalette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                        }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
+                    TonightSleepCard(compact: true)
                     NavigationLink { WhiteNoiseView() } label: {
                         HStack(spacing: 18) {
                             NoiseArtwork(sound: GroveNoise.library[0]).frame(width: 96, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -129,17 +140,6 @@ struct GroveRelaxView: View {
                         }.foregroundStyle(SleepPalette.ink)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveNoise")
                     SleepSoundSuggestions()
-                    NavigationLink { GroveProductsView(isSelected: isSelected) } label: {
-                        AnyLayout(typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))) {
-                            ContentCover(name: "palm-device-official", ratio: 1.5).frame(width: 112).clipShape(RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("掌心安睡仪").font(.headline)
-                                Text("介绍 · 使用 · 购买").font(.caption).foregroundStyle(SleepPalette.muted)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "arrow.up.right")
-                        }.foregroundStyle(SleepPalette.ink).padding(16).background { CanopyCardSurface() }
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveProducts")
                     SleepPlanEntry()
                     ForEach(content.items.filter { ["noise", "breathing", "goodnight", "story"].contains($0.kind) }) { item in
                         NavigationLink { ClassroomDetailView(item: item) } label: { ContentTile(item: item) }.buttonStyle(GrovePressStyle())
@@ -225,7 +225,7 @@ struct GroveCenterView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    GroveSectionBanner(title: "照顾好每一个自己", subtitle: "用户中心 · 记录、设备与休息习惯", symbol: "person.crop.circle.fill", color: .honey)
+                    CenterDeviceBatteryView(wearable: scanner.wearable)
                     Button { account.open(.profile) } label: {
                         GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill")
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveAccount")

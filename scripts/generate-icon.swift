@@ -21,7 +21,7 @@ func gradient(_ colors: [NSColor], in path: NSBezierPath, angle: CGFloat) {
 }
 
 let canvas = NSBezierPath(rect: NSRect(x: 0, y: 0, width: side, height: side))
-gradient([color(0xD8E8F9), color(0xF2F7FD), color(0xEAF6F9)], in: canvas, angle: 65)
+gradient([color(0x141D22), color(0x22343A), color(0x17262D)], in: canvas, angle: 65)
 
 // A broad crescent silhouette stays readable at the smallest home-screen sizes.
 let moon = NSBezierPath()
@@ -48,11 +48,11 @@ moon.close()
 
 NSGraphicsContext.saveGraphicsState()
 let moonShadow = NSShadow()
-moonShadow.shadowColor = color(0xA77942, alpha: 0.16)
+moonShadow.shadowColor = color(0x000000, alpha: 0.22)
 moonShadow.shadowBlurRadius = 24
 moonShadow.shadowOffset = NSSize(width: 0, height: -16)
 moonShadow.set()
-gradient([color(0xECA74F), color(0xFFD17D), color(0xFFE8B0)], in: moon, angle: 68)
+gradient([color(0xE2E9EB), color(0xF4F7F8), color(0xFFFFFF)], in: moon, angle: 68)
 NSGraphicsContext.restoreGraphicsState()
 
 NSGraphicsContext.saveGraphicsState()
@@ -63,7 +63,7 @@ moonHighlight.curve(to: NSPoint(x: 286, y: 570),
                     controlPoint1: NSPoint(x: 404, y: 831), controlPoint2: NSPoint(x: 266, y: 723))
 moonHighlight.lineWidth = 7
 moonHighlight.lineCapStyle = .round
-color(0xFFF5D9, alpha: 0.7).setStroke()
+color(0xFFFFFF, alpha: 0.85).setStroke()
 moonHighlight.stroke()
 NSGraphicsContext.restoreGraphicsState()
 
@@ -87,8 +87,8 @@ func sparkle(center: NSPoint, radius: CGFloat, fill: NSColor) {
     p.fill()
 }
 
-sparkle(center: NSPoint(x: 735, y: 751), radius: 49, fill: color(0x6C82BD))
-sparkle(center: NSPoint(x: 810, y: 647), radius: 23, fill: color(0xA4B6D8))
+sparkle(center: NSPoint(x: 735, y: 751), radius: 49, fill: color(0xFFFFFF))
+sparkle(center: NSPoint(x: 810, y: 647), radius: 23, fill: color(0xCAD5DA))
 
 // Two simple flowing ribbons suggest sleep cycles without a medical waveform.
 let backWave = NSBezierPath()
@@ -106,7 +106,7 @@ backWave.curve(to: NSPoint(x: 190, y: 307),
 backWave.curve(to: NSPoint(x: 190, y: 355),
                controlPoint1: NSPoint(x: 163, y: 293), controlPoint2: NSPoint(x: 161, y: 341))
 backWave.close()
-gradient([color(0x8CCBC6), color(0xC1E2DD)], in: backWave, angle: 12)
+gradient([color(0xB5C6CC), color(0xE1E8EB)], in: backWave, angle: 12)
 
 let frontWave = NSBezierPath()
 frontWave.move(to: NSPoint(x: 190, y: 293))
@@ -126,11 +126,11 @@ frontWave.close()
 
 NSGraphicsContext.saveGraphicsState()
 let waveShadow = NSShadow()
-waveShadow.shadowColor = color(0x397F89, alpha: 0.12)
+waveShadow.shadowColor = color(0x000000, alpha: 0.18)
 waveShadow.shadowBlurRadius = 14
 waveShadow.shadowOffset = NSSize(width: 0, height: -10)
 waveShadow.set()
-gradient([color(0x409B9E), color(0x69C5BC), color(0xA6DFCD)], in: frontWave, angle: 20)
+gradient([color(0xEDF2F4), color(0xFFFFFF), color(0xE6EEF1)], in: frontWave, angle: 20)
 NSGraphicsContext.restoreGraphicsState()
 
 NSGraphicsContext.restoreGraphicsState()

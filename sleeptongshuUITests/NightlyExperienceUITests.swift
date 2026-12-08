@@ -38,6 +38,8 @@ final class NightlyExperienceUITests: XCTestCase {
     func testBedtimeCardToolsAndScheduleUseRealDestinations() {
         continueAfterFailure = false
         let app = launch(["-ui-testing-empty-sleep", "-ui-testing-bedtime", "-ui-testing-dark"])
+        XCTAssertFalse(app.buttons["openTonightCard"].exists)
+        app.tabBars.buttons["助眠工具"].tap()
         let tonight = app.buttons["openTonightCard"]
         XCTAssertTrue(tonight.waitForExistence(timeout: 5))
         capture(app, "night-home-examples-not-personal")
@@ -53,7 +55,9 @@ final class NightlyExperienceUITests: XCTestCase {
         XCTAssertTrue(app.switches["睡前晚安卡"].exists)
         XCTAssertTrue(app.switches["起床看睡眠"].exists)
         capture(app, "schedule-settings")
-        app.tabBars.buttons["助眠工具"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["今晚晚安卡"].waitForExistence(timeout: 3))
+        app.navigationBars.buttons.firstMatch.tap()
         let breathing = app.buttons["groveBreathing"]; app.revealElement(breathing); breathing.tap()
         XCTAssertTrue(app.navigationBars["4-7-8 呼吸"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["轻声语音引导"].exists)
@@ -87,9 +91,11 @@ final class NightlyExperienceUITests: XCTestCase {
     func testLargeTypeTonightCardAndExampleChartsRemainReachable() {
         continueAfterFailure = false
         let app = launch(["-ui-testing-empty-sleep", "-ui-testing-bedtime", "-ui-testing-dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        app.tabBars.buttons["助眠工具"].tap()
         let tonight = app.buttons["openTonightCard"]; app.revealElement(tonight)
         XCTAssertTrue(tonight.isHittable)
         capture(app, "large-type-night-card")
+        app.tabBars.buttons["睡眠"].tap()
         let connect = app.buttons["exampleConnectDevice"]; app.revealElement(connect)
         XCTAssertTrue(connect.isHittable)
         capture(app, "large-type-examples-not-personal")

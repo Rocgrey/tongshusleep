@@ -15,6 +15,23 @@ struct TonightSleepCard: View {
     var embedded = false
     private var advice: NightlyAdvice { NightlySleepPolicy.advice(records: records, assessment: history.entries.first, goal: goal) }
     var body: some View {
+        if compact {
+            NavigationLink { GoodnightView() } label: {
+                HStack(spacing: 18) {
+                    SleepScheduleArt(bedtime: bedtime, wake: wake).frame(width: 76, height: 76)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("今晚晚安卡").font(.title3.weight(.semibold))
+                        Text(NightlySleepPolicy.clock(bedtime) + " → " + NightlySleepPolicy.clock(wake))
+                            .font(.caption.monospacedDigit()).foregroundStyle(SleepPalette.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.right").font(.title3)
+                }.foregroundStyle(SleepPalette.ink).padding(embedded ? 0 : 18)
+                    .background { if !embedded { CanopyCardSurface() } }
+            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("openTonightCard")
+        } else { fullCard }
+    }
+    private var fullCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("今晚的晚安卡").font(.headline)
@@ -100,6 +117,7 @@ struct SleepHomeFocus: View {
 struct SleepExampleCharts: View {
     var source: SleepDashboardSource = .device
     var trendOnly = false
+    var signalsOnly = false
     var days: Int? = nil
     var showsActions = true
     @State private var examples: [SleepRecord] = []
@@ -111,8 +129,13 @@ struct SleepExampleCharts: View {
             if trendOnly {
                 exampleLabel
                 SleepTrendChart(records: Array(examples.prefix(days ?? range)), metric: .duration, goal: 8)
+            } else if signalsOnly, let record = examples.first {
+                Label("示例 · 非本人数据", systemImage: "eye").font(.caption).foregroundStyle(SleepPalette.muted)
+                HeartRateChart(samples: record.heartSamples)
+                    .accessibilityLabel("心率示例图，非本人数据")
             } else if let record = examples.first {
                 SleepDashboardCard(identifier: "sleepExampleOverview") {
+                    Text("一晚概览").font(.headline)
                     exampleLabel
                     Text(source.label + " · 等待真实记录").font(.caption).foregroundStyle(SleepPalette.muted)
                         .accessibilityIdentifier("sleepExampleSource")
@@ -139,7 +162,7 @@ struct SleepExampleCharts: View {
                     SleepTrendChart(records: Array(examples.prefix(range)), metric: .duration, goal: 8)
                 }
             }
-        }.accessibilityElement(children: .contain).accessibilityIdentifier(trendOnly ? "sleepExampleTrendOnly" : "sleepExampleCharts")
+        }.accessibilityElement(children: .contain).accessibilityIdentifier(trendOnly ? "sleepExampleTrendOnly" : signalsOnly ? "sleepExampleSignalsOnly" : "sleepExampleCharts")
             // These transient sample objects are never inserted into a model context or passed to a store.
             .task { if examples.isEmpty { examples = SampleSleepRecords.makeMonth() } }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }

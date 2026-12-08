@@ -1,0 +1,102 @@
+import XCTest
+
+final class SleepRefinementsUITests: XCTestCase {
+    private func launch(dark: Bool = false, large: Bool = false) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-reset-theme", "-ui-testing-reduce-motion", dark ? "-ui-testing-dark" : "-ui-testing-light"]
+        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["助眠工具"].waitForExistence(timeout: 8))
+        return app
+    }
+
+    func testToolsOrderCompactCardsAndConfigurableGoodnightReminder() {
+        let app = launch()
+        app.tabBars.buttons["助眠工具"].tap()
+        let breathing = app.buttons["groveBreathing"], product = app.buttons["groveProducts"], tonight = app.buttons["openTonightCard"]
+        XCTAssertTrue(tonight.waitForExistence(timeout: 5))
+        XCTAssertLessThan(breathing.frame.minY, product.frame.minY)
+        XCTAssertLessThan(product.frame.minY, tonight.frame.minY)
+        XCTAssertEqual(breathing.frame.height, tonight.frame.height, accuracy: 3)
+        shot(app, "tools-light")
+        tonight.tap()
+        XCTAssertTrue(app.navigationBars["今晚晚安卡"].waitForExistence(timeout: 5))
+        let music = app.buttons["goodnightMusic"], habits = app.buttons["goodnightHabits"], snooze = app.buttons["goodnightSnooze"]
+        app.revealElement(snooze)
+        XCTAssertEqual(music.frame.height, habits.frame.height, accuracy: 1)
+        XCTAssertEqual(habits.frame.height, snooze.frame.height, accuracy: 1)
+        let duration = app.buttons["goodnightReminderDuration"]
+        duration.tap()
+        app.buttons["15 分钟"].tap()
+        XCTAssertTrue(snooze.label.contains("15分钟后提醒我"))
+        shot(app, "goodnight-light-15-minutes")
+    }
+
+    func testSeriesHeadingsAndOriginalLessonsRemainAvailable() {
+        let app = launch()
+        app.tabBars.buttons["睡眠学堂"].tap()
+        for (id, title) in [("insomnia-course", "失眠诊疗指南学习"), ("cbti", "改善睡眠方法"), ("sleep-harm", "失眠的危害")] {
+            let item = app.buttons["classroomItem-" + id]
+            app.revealElement(item)
+            XCTAssertTrue(item.label.contains(title))
+        }
+        app.expandClassroomSeries("insomnia-course")
+        app.revealElement(app.buttons["classroomLesson-course-l1"])
+        XCTAssertTrue(app.buttons["classroomLesson-course-l1"].isHittable)
+        shot(app, "classroom-series-and-lessons")
+    }
+
+    func testDarkLargeTypeGoodnightControlsRemainReachable() {
+        let app = launch(dark: true, large: true)
+        app.tabBars.buttons["助眠工具"].tap()
+        app.revealElement(app.buttons["openTonightCard"])
+        shot(app, "tools-dark-large-type")
+        app.buttons["openTonightCard"].tap()
+        for key in ["goodnightMusic", "goodnightHabits", "goodnightSnooze"] {
+            app.revealElement(app.buttons[key])
+            XCTAssertTrue(app.buttons[key].isHittable)
+        }
+        shot(app, "goodnight-dark-large-type")
+    }
+
+    func testDisconnectedCenterDoesNotPresentCachedBatteryAsCurrent() {
+        let app = launch()
+        app.tabBars.buttons["用户中心"].tap()
+        XCTAssertTrue(app.staticTexts["未连接手环"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["deviceBatteryValue"].exists)
+        XCTAssertFalse(app.staticTexts["照顾好每一个自己"].exists)
+        shot(app, "center-disconnected")
+    }
+
+    func testEachNightMetricOpensItsOwnChartWithoutHeartRatePicker() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-device-sleep", "-ui-testing-dense-bio", "-ui-testing-dark", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
+        app.launch()
+        app.revealSleepHomeElement(app.buttons["sleepMoreVitals"])
+        app.buttons["sleepMoreVitals"].tap()
+        for kind in ["heart", "oxygen", "respiration", "systolic", "diastolic", "hrv", "stress", "temperature"] {
+            let tile = app.buttons["nightMetric-" + kind]
+            app.revealSleepHomeElement(tile)
+            XCTAssertTrue(tile.isHittable)
+        }
+        shot(app, "night-metric-grid-test-data")
+        for (kind, title) in [("temperature", "体温"), ("oxygen", "血氧"), ("respiration", "呼吸率")] {
+            let tile = app.buttons["nightMetric-" + kind]
+            app.revealElement(tile)
+            tile.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.otherElements["nightMetricDetailChart"].exists)
+            XCTAssertFalse(app.buttons["bioNightMetric"].exists)
+            shot(app, "night-metric-" + kind + "-test-data")
+            app.buttons["关闭"].tap()
+        }
+    }
+
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "v069-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
