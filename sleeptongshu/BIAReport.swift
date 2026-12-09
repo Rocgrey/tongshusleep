@@ -62,51 +62,10 @@ enum BIAMetric: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
     var explanation: String {
-        switch self {
-        case .bodyFatPercentage: "设备对脂肪占身体质量比例的估计。单次结果会受接触状态和水分变化影响。"
-        case .muscleMassKg: "设备估计的肌肉质量，单位是 kg，不是百分比；不同设备的模型不宜直接比较。"
-        case .bodyWaterPercentage: "设备估计的身体水分比例，不代表一次饮水后就能精确测出变化。"
-        case .visceralFatLevel: "设备算法给出的等级，并非直接测量脂肪体积；分级范围仅供科普参考。"
-        case .boneMassKg: "算法估计的骨量，不是骨密度，不能据此判断骨骼疾病。"
-        case .bodyFatKg: "设备估计的脂肪质量。本页仅记录设备返回值，不设减重或增重目标。"
-        case .bodyWaterKg: "算法估计的全身水分质量。不要与细胞内液、外液再次相加。"
-        case .proteinKg: "设备估计的蛋白质量，不是化验结果，也不用于决定蛋白摄入量。"
-        case .bmrKcal: "设备估计的基础状态能量消耗，不是每日进食或运动的目标。"
-        case .phaseAngleDeg: "与阻抗信号相位相关的设备结果。测量频率和适用人群未提供；参数范围仅作科普参考。"
-        case .icwKg, .ecwKg: "设备模型估计的细胞内外液体质量。单次阻抗估计不能用于判断脱水或疾病。"
-        case .fatFreeMassKg: "除脂肪以外的身体质量估计，包含水分、骨等，不等于肌肉量。"
-        case .bodyCellMassKg, .intracellularMassKg, .extracellularMassKg, .bodyCellMassIndex:
-            "体成分模型的派生指标；与水分、肌肉等字段存在重叠，不可把各项相加。"
-        case .naKRatio: "阻抗模型估计的比值，不是血液钠钾浓度，不能用于判断电解质异常。"
-        case .bmi: "设备根据个人资料计算的质量指数；本页不根据 BMI 评价体型，生长期也不套用成人分界。"
-        case .idealWeightKg: "仅作设备记录，不代表适合你的体重或需要达到的目标。"
-        case .impedanceOhm: "设备返回的生物电阻抗值。原始实时信号包不能直接替代完整体成分报告。"
-        case .proteinFactor: "设备模型中的蛋白系数，参数表区间仅作科普参考；不是血液蛋白质浓度。"
-        }
+        BIAReferenceCatalog.entry(self)?.explanation ?? "参数表未提供名词解释"
     }
     var suggestion: String {
-        switch self {
-        case .bodyWaterPercentage, .bodyWaterKg, .icwKg, .ecwKg:
-            "建议在相近时段和日常状态下复测，记录水分相关变化；不要依据单次结果刻意增减饮水。"
-        case .muscleMassKg, .fatFreeMassKg:
-            "建议比较同设备、相近条件下的多次结果，不把单次浮动直接解释为肌肉增减。"
-        case .boneMassKg:
-            "建议仅将此项保留作设备记录；如关注骨骼状况，需要使用适当的专门检查。"
-        case .proteinKg, .proteinFactor:
-            "建议保持日常规律饮食，不根据此项估计自行增减营养补充剂。"
-        case .bmrKcal:
-            "建议把它作为设备估计留档，不用它设定饮食限制或代替完整的活动能量评估。"
-        case .phaseAngleDeg, .impedanceOhm:
-            "建议先检查佩戴和电极接触，在相近条件下复测；不同频率或设备的值不直接比较。"
-        case .naKRatio:
-            "建议仅作设备记录，不据此调整盐、钾摄入或补充剂；真实浓度需要相应检查。"
-        case .idealWeightKg:
-            "建议将这个设备字段仅作记录，不围绕它设定体重目标。"
-        case .bmi, .bodyFatPercentage, .bodyFatKg, .visceralFatLevel:
-            "建议先核对设备使用的个人资料，观察相近条件下的重复测量，不以单次估计评价体型。"
-        default:
-            "建议与相同设备的多次结果对照；这些模型指标相互重叠，不相加，也不单凭一项作身体状态判断。"
-        }
+        "暂无可比范围，不作分档建议。"
     }
     func accepts(_ value: Double) -> Bool {
         guard value.isFinite, value >= 0 else { return false }
@@ -158,6 +117,8 @@ struct BIAReport: Codable, Identifiable, Equatable, Sendable {
     var payloadBase64: String
     /// The current BIA wire message has no measurement timestamp. Never substitute readAt.
     var measuredAt: Date? = nil
+    /// User-entered context at first import, NOT inputs verified/sent to the device.
+    var readingProfile: BIAProfile? = nil
 
     subscript(_ metric: BIAMetric) -> Double? {
         guard let value = values[metric.rawValue], metric.accepts(value) else { return nil }
@@ -191,6 +152,7 @@ struct BIAReport: Codable, Identifiable, Equatable, Sendable {
             if let old = result[row.id] {
                 row.readAt = min(old.readAt, row.readAt)
                 row.lastReadAt = max(old.lastReadAt, row.lastReadAt)
+                row.readingProfile = old.readingProfile
             }
             result[row.id] = row
         }

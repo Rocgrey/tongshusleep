@@ -129,4 +129,53 @@ final class BIATests: XCTestCase {
         client.cancelBIA()
         XCTAssertNotEqual(client.biaState, .completed)
     }
+    func testProfileValidationAndLocalBMIDoesNotReplaceDeviceBMI() throws {
+        XCTAssertNil(BIAProfile(heightCM: 0, weightKG: 60, sex: .female, age: 30))
+        XCTAssertNil(BIAProfile(heightCM: 170, weightKG: .nan, sex: .male, age: 30))
+        XCTAssertNil(BIAProfile(heightCM: 170, weightKG: 60, sex: .unspecified, age: 30))
+        XCTAssertNil(BIAProfile(heightCM: 170, weightKG: 60, sex: .male, age: 0))
+        let profile = try XCTUnwrap(BIAProfile(heightCM: 180, weightKG: 81, sex: .male, age: 30))
+        XCTAssertEqual(profile.bmi, 25, accuracy: 0.0001)
+        var output = IW_BIAOutput(); output.bmi = 24; output.bodyFatPercentage = 20
+        var row = try decode(output); row.readingProfile = profile
+        XCTAssertEqual(row[.bmi], 24); XCTAssertEqual(row[.bodyFatPercentage], 20)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? [String: Any])
+        json.removeValue(forKey: "readingProfile")
+        XCTAssertNil(try JSONDecoder().decode(BIAReport.self, from: JSONSerialization.data(withJSONObject: json)).readingProfile)
+        var invalid = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
+        invalid["heightCM"] = 0
+        XCTAssertThrowsError(try JSONDecoder().decode(BIAProfile.self, from: JSONSerialization.data(withJSONObject: invalid)))
+    }
+    @MainActor func testProfileIsAccountScopedPersistentAndReportSnapshotCannotBeRewritten() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = BIAStore(directory: directory)
+        func load(_ scope: String) async throws {
+            store.load(scope: scope)
+            for _ in 0..<100 where store.isLoadingProfile { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertFalse(store.isLoadingProfile)
+        }
+        let a = try XCTUnwrap(BIAProfile(heightCM: 170, weightKG: 60, sex: .female, age: 30))
+        let b = try XCTUnwrap(BIAProfile(heightCM: 180, weightKG: 81, sex: .male, age: 40))
+        try await load("server|1")
+        var output = IW_BIAOutput(); output.bmi = 24
+        let old = try decode(output, sequence: 1)
+        await store.merge([old], scope: "server|1")
+        let savedA = await store.saveProfile(a, scope: "server|1"); XCTAssertTrue(savedA)
+        let new = try decode(output, sequence: 2)
+        await store.merge([new], scope: "server|1")
+        XCTAssertEqual(store.reports.first { $0.sequence == 2 }?.readingProfile, a)
+        let savedB = await store.saveProfile(b, scope: "server|1"); XCTAssertTrue(savedB)
+        await store.merge([old, new], scope: "server|1")
+        XCTAssertNil(store.reports.first { $0.sequence == 1 }?.readingProfile)
+        XCTAssertEqual(store.reports.first { $0.sequence == 2 }?.readingProfile, a)
+        try await load("server|2")
+        XCTAssertNil(store.profile); XCTAssertTrue(store.reports.isEmpty)
+        let stale = await store.saveProfile(a, scope: "server|1"); XCTAssertFalse(stale)
+        XCTAssertNil(store.profile)
+        store.load(scope: nil); XCTAssertNil(store.profile)
+        try await load("server|1")
+        XCTAssertEqual(store.profile, b)
+        XCTAssertEqual(store.reports.first { $0.sequence == 2 }?.readingProfile, a)
+    }
 }

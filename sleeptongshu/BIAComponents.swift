@@ -1,5 +1,16 @@
 import SwiftUI
 
+enum BIARangeColor {
+    static func color(_ label: String) -> Color {
+        switch label {
+        case "正常", "良好": CanopyTheme.color { $0.chart(2) }
+        case "偏低", "偏瘦": CanopyTheme.color { $0.chart(6) }
+        case "超高", "肥胖": CanopyTheme.color { $0.chart(0).mix(CanopyRGB(0), 0.2).readable(on: $0.legibleSurfaces, minimum: 3) }
+        default: CanopyTheme.color { $0.chart(0) }
+        }
+    }
+}
+
 /// Educational notes stay attributed separately from the device's measured values.
 struct BIAResultBlock: View {
     let title: String
@@ -7,25 +18,32 @@ struct BIAResultBlock: View {
     let tint: Color
     let identifier: String
     let showInfo: () -> Void
+    var embedded = false
     @ScaledMetric(relativeTo: .subheadline) private var typeSize = 14.0
+    @State private var expanded = false
 
     var body: some View {
-        Button(action: showInfo) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: showInfo) {
                 HStack(spacing: 8) {
                     Circle().fill(tint).frame(width: 8, height: 8).accessibilityHidden(true)
                     Text(title).font(.system(size: typeSize, weight: .semibold))
                     Spacer(minLength: 4)
                     Image(systemName: "info.circle").accessibilityHidden(true)
-                }
-                Text(text).font(.system(size: typeSize)).foregroundStyle(SleepPalette.muted).lineLimit(3)
+                }.frame(minHeight: 28).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier(identifier + "-help")
+                .accessibilityLabel(title + "：" + text + "，查看完整说明")
+                Text(text).font(.system(size: typeSize)).foregroundStyle(SleepPalette.muted).lineLimit(expanded ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier(identifier)
-                Text("科普参考 · 非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
+                if text.count > 38 || text.contains("\n") {
+                    Button(expanded ? "收起" : "展开全文") { expanded.toggle() }
+                        .font(.caption.weight(.semibold)).frame(minHeight: 44)
+                        .accessibilityIdentifier(identifier + "-expand")
+                }
+                Text(BIAReferenceCatalog.attribution).font(.caption2).foregroundStyle(SleepPalette.muted)
             }.padding(16).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background { CanopyCardSurface(tint: tint) }
-        }.buttonStyle(GrovePressStyle())
-            .accessibilityIdentifier(identifier + "-help")
-            .accessibilityLabel(title + "：" + text + "，查看完整说明")
+            .background { if !embedded { CanopyCardSurface(tint: tint) } }
     }
 }
 

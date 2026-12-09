@@ -1,6 +1,28 @@
 import XCTest
 
 final class CanopyUITests: XCTestCase {
+    func testThreeYawnVoicesAreSelectableAndPersistWithoutChangingOpeningSwitch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
+        app.launch()
+        app.tabBars.buttons["用户中心"].tap()
+        let settings = app.buttons["enhancedSettings"]; reveal(app, settings); settings.tap()
+        app.buttons["外观"].tap()
+        let picker = app.buttons["canopyYawnVoicePicker"]; reveal(app, picker)
+        for voice in ["儿童", "女生", "男生"] {
+            picker.tap(); app.buttons[voice].tap()
+            XCTAssertTrue(picker.label.contains(voice) || (picker.value as? String)?.contains(voice) == true)
+        }
+        let preview = app.buttons["previewYawnVoice"]; reveal(app, preview); preview.tap()
+        XCTAssertTrue(app.buttons["停止试听"].exists || preview.label.contains("停止试听"))
+        capture(app, "v0611-three-yawn-voice-settings")
+        preview.tap()
+        app.terminate(); app.launch()
+        app.tabBars.buttons["用户中心"].tap(); reveal(app, settings); settings.tap(); app.buttons["外观"].tap()
+        reveal(app, picker)
+        XCTAssertTrue(picker.label.contains("男生") || (picker.value as? String)?.contains("男生") == true)
+    }
     func testOpeningAudioPreferencePersistsAndCanBeChangedInSettings() {
         continueAfterFailure = false
         let app = XCUIApplication()

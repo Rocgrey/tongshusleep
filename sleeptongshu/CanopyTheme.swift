@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 private struct CanopyRevisionKey: EnvironmentKey { static let defaultValue = "pineglass" }
 private struct CanopyForceStillKey: EnvironmentKey { static let defaultValue = false }
@@ -152,11 +153,14 @@ enum CanopyTheme {
 
 struct CanopyAppearanceView: View {
     @EnvironmentObject private var routes: AppRoutes
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("canopyPalette") private var palette = "pine"
     @AppStorage("canopyNight") private var night = true
     @AppStorage("canopyTexture") private var texture = "glass"
     @AppStorage("canopyStory") private var story = "breathing"
     @AppStorage("canopyOpeningSoundEnabled") private var openingSound = true
+    @AppStorage("canopyYawnVoice") private var yawnVoice = CanopyYawnVoice.adultFemale.rawValue
+    @StateObject private var audioPreview = CanopyOpeningAudio()
     @State private var replay = false
     var body: some View {
         List {
@@ -183,10 +187,27 @@ struct CanopyAppearanceView: View {
             Section("开场小故事") {
                 Toggle("开场音乐与音效", isOn: $openingSound).accessibilityIdentifier("openingSoundSetting")
                 Picker("故事", selection: $story) { ForEach(CanopyStory.allCases) { Text($0.title).tag($0.id) } }
+                Picker("哈欠声音", selection: $yawnVoice) {
+                    ForEach(CanopyYawnVoice.allCases) { Text($0.title).tag($0.id) }
+                }.accessibilityIdentifier("canopyYawnVoicePicker")
+                Button {
+                    if audioPreview.playing { audioPreview.stop() }
+                    else { audioPreview.play(story: .yawn) }
+                } label: {
+                    Label(audioPreview.playing ? "停止试听" : "试听哈欠声", systemImage: audioPreview.playing ? "stop.fill" : "speaker.wave.2")
+                }.accessibilityIdentifier("previewYawnVoice")
+                Text("合成人声音色，仅在「哈欠传染」故事播放。").font(.caption).foregroundStyle(SleepPalette.muted)
+                if let message = audioPreview.message { Text(message).font(.caption) }
                 Button("重播开场与引导") { replay = true }.accessibilityIdentifier("canopyReplay")
             }.listRowBackground(SleepPalette.surface)
         }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
             .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
+            .onChange(of: yawnVoice) { _, _ in audioPreview.stop() }
+            .onChange(of: openingSound) { _, _ in audioPreview.stop() }
+            .onChange(of: replay) { _, _ in audioPreview.stop() }
+            .onDisappear { audioPreview.stop() }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { audioPreview.stop() } }
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in audioPreview.stop() }
             .fullScreenCover(isPresented: $replay) { CanopyOpeningView(needsOnboarding: true) { route in replay = false; if let route { routes.receive(route) } } }
     }
 }

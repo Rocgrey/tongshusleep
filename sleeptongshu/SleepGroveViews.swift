@@ -240,7 +240,7 @@ struct GroveCenterView: View {
                     Button { module = .health } label: {
                         GroveFeatureRow(title: "身体状态", subtitle: "从系统健康读取真实记录", icon: "heart.text.clipboard", tint: GroveColor.coral.tint).groveWash(.coral)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveHealth")
-                    NavigationLink { BIAView(client: scanner.wearable) } label: {
+                    NavigationLink { BIAEntryView(client: scanner.wearable) } label: {
                         GroveFeatureRow(title: "生物阻抗与体成分", subtitle: "BIO 测量 · 本机报告", icon: "waveform.path.ecg", tint: SleepPalette.rem).groveWash(.lavender)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("biaEntry")
                     Divider()

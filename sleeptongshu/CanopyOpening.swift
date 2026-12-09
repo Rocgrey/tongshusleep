@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-enum CanopyStory: String, CaseIterable, Identifiable {
+enum CanopyStory: String, CaseIterable, Identifiable, Sendable {
     case breathing, cradle, yawn, water
     var id: String { rawValue }
     var title: String { switch self { case .breathing: "聚散呼吸"; case .cradle: "摇篮入梦"; case .yawn: "哈欠传染"; case .water: "水球落下" } }
@@ -134,13 +134,50 @@ struct CanopyStoryScene: View {
     }
 }
 
-/// Finite original pentatonic audio, generated off the main actor.
+enum CanopyYawnVoice: String, CaseIterable, Identifiable, Sendable {
+    case child, adultFemale, adultMale
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .child: "儿童"; case .adultFemale: "女生"; case .adultMale: "男生" }
+    }
+    var fundamental: Double {
+        switch self { case .child: 250; case .adultFemale: 200; case .adultMale: 120 }
+    }
+    var formantScale: Double {
+        switch self { case .child: 1.28; case .adultFemale: 1.12; case .adultMale: 1 }
+    }
+}
+
+/// Finite pentatonic music plus a voiced, formant-filtered yawn approximation.
+/// These are synthetic timbres, not recordings of people.
 enum CanopyOpeningTone {
-    static func waveData(yawn: Bool) -> Data {
+    private struct Resonator {
+        let a1: Double, a2: Double, gain: Double
+        var previous = 0.0, older = 0.0
+        init(frequency: Double, bandwidth: Double, rate: Double) {
+            let radius = exp(-Double.pi * bandwidth / rate)
+            a1 = 2 * radius * cos(2 * .pi * frequency / rate)
+            a2 = -radius * radius
+            gain = 1 - radius
+        }
+        mutating func filter(_ input: Double) -> Double {
+            let output = gain * input + a1 * previous + a2 * older
+            older = previous; previous = output
+            return output
+        }
+    }
+    static func waveData(story: CanopyStory, voice: CanopyYawnVoice = .adultFemale) -> Data {
+        waveData(yawn: story == .yawn, voice: voice)
+    }
+    static func waveData(yawn: Bool, voice: CanopyYawnVoice = .adultFemale) -> Data {
         let rate = 16000, count = rate * 10
         var samples = [Int16](); samples.reserveCapacity(count)
         let notes = [392.0,523.25,587.33,783.99,659.25,523.25]
-        var noiseSeed: UInt32 = 724, airflow = 0.0
+        let scale = voice.formantScale
+        var filters = [Resonator(frequency: 650 * scale, bandwidth: 95, rate: Double(rate)),
+                       Resonator(frequency: 1100 * scale, bandwidth: 120, rate: Double(rate)),
+                       Resonator(frequency: 2450 * scale, bandwidth: 180, rate: Double(rate))]
+        var phase = 0.0
         for i in 0..<count {
             let t = Double(i)/Double(rate)
             var v = 0.0
@@ -152,11 +189,21 @@ enum CanopyOpeningTone {
                     if n%3 == 0 { v += sin(2 * .pi * notes[n%6]/2*age)*envelope*0.018 }
                 }
             }
-            if yawn, t >= 2, t <= 3.6 {
-                let age = (t-2)/1.6
-                noiseSeed = noiseSeed &* 1664525 &+ 1013904223
-                airflow = airflow*0.85+(Double(noiseSeed)/Double(UInt32.max)*2-1)*0.15
-                v += (airflow*0.10+sin(2 * .pi * (150*(t-2)+55*pow(t-2,2)))*0.018)*sin(.pi*age)
+            if yawn, t >= 1.25, t <= 4.55 {
+                let age = (t - 1.25) / 3.3
+                let pitch = voice.fundamental * (1.02 - 0.24 * age + 0.055 * sin(.pi * age))
+                phase += pitch / Double(rate)
+                // A periodic glottal source excites three vocal-tract resonances.
+                // No random noise is mixed into the voice.
+                var source = 0.0
+                for harmonic in 1...24 {
+                    let h = Double(harmonic)
+                    source += sin(2 * .pi * h * phase) / pow(h, 1.25)
+                }
+                var vowel = 0.0
+                for index in filters.indices { vowel += filters[index].filter(source) * [1.0, 0.7, 0.3][index] }
+                let envelope = pow(sin(.pi * age), 1.4)
+                v += tanh(vowel * 3.2) * 0.16 * envelope
             }
             let fade = min(1,t/0.1)*min(1,(10-t)/0.4)
             samples.append(Int16(max(-1,min(1,v*fade))*32767))
@@ -177,18 +224,19 @@ enum CanopyOpeningTone {
     private let owner = UUID()
     private var generation: Task<Void,Never>?
     private var generationID = UUID()
-    func play(story: CanopyStory) {
+    func play(story: CanopyStory, voice: CanopyYawnVoice? = nil) {
         stop()
         guard !AudioCoordinator.shared.recording, WhiteNoisePlayer.shared.deadline == nil else {
             message = "正在录音或播放助眠声音，开场音暂不播放。"; return
         }
         message = nil; playing = true
+        let voice = voice ?? CanopyYawnVoice(rawValue: UserDefaults.standard.string(forKey: "canopyYawnVoice") ?? "") ?? .adultFemale
         let requestID = generationID
         generation = Task {
-            let data = await Task.detached(priority: .utility) { CanopyOpeningTone.waveData(yawn: true) }.value
+            let data = await Task.detached(priority: .utility) { CanopyOpeningTone.waveData(story: story, voice: voice) }.value
             guard !Task.isCancelled, generationID == requestID else { return }
             guard WhiteNoisePlayer.shared.deadline == nil, AudioCoordinator.shared.beginPlayback(owner: owner) else { playing = false; message = "声音暂不可用"; return }
-            AudioCoordinator.shared.stopPlayback = { [weak self] in self?.stop() }
+            AudioCoordinator.shared.stopPlayback = { [weak audio = self] in audio?.stop() }
             do {
                 player = try AVAudioPlayer(data: data); player?.volume = 0.42
                 guard player?.play() == true else { throw CocoaError(.fileReadUnknown) }
@@ -206,6 +254,7 @@ struct CanopyOpeningView: View {
     @AppStorage("canopyStory") private var storyID = "breathing"
     @AppStorage("canopyPreferredSound") private var sound = 0
     @AppStorage("canopyOpeningSoundEnabled") private var openingSound = true
+    @AppStorage("canopyYawnVoice") private var yawnVoice = CanopyYawnVoice.adultFemale.rawValue
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.canopyForceStill) private var forceStill
     private var reduceMotion: Bool { systemReduceMotion || forceStill }
@@ -279,7 +328,7 @@ struct CanopyOpeningView: View {
                 do { try await Task.sleep(for: .seconds(reduceMotion ? 0.35 : story.duration)) } catch { return }
                 guard !Task.isCancelled, step < 0 else { return }; advance()
             }.onChange(of: scenePhase) { _, phase in if phase != .active { audio.stop() } }
-            .task(id: "\(storyID)|\(scenePhase)|\(openingSound)") {
+            .task(id: "\(storyID)|\(scenePhase)|\(openingSound)|\(yawnVoice)") {
                 guard scenePhase == .active, openingSound else { audio.stop(); return }
                 audio.play(story: story)
             }

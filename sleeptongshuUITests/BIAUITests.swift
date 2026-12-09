@@ -13,7 +13,38 @@ final class BIAUITests: XCTestCase {
         app.tabBars.buttons["用户中心"].tap()
         app.revealElement(app.buttons["biaEntry"])
         app.buttons["biaEntry"].tap()
+        completeProfile(app)
         return app
+    }
+    private func completeProfile(_ app: XCUIApplication) {
+        XCTAssertTrue(app.textFields["biaProfileHeight"].waitForExistence(timeout: 5))
+        // Form lazily creates rows; the save row is not present above the fold at XXXL.
+        if app.buttons["biaProfileContinue"].exists { XCTAssertFalse(app.buttons["biaProfileContinue"].isEnabled) }
+        for (id, value) in [("biaProfileHeight", "170"), ("biaProfileWeight", "65")] {
+            let field = app.textFields[id]; app.revealElement(field); field.tap(); field.typeText(value)
+            app.toolbars.buttons["完成"].tap()
+        }
+        app.revealElement(app.buttons["biaProfileSex"])
+        app.buttons["biaProfileSex"].tap()
+        app.buttons["男"].tap()
+        app.revealElement(app.textFields["biaProfileAge"])
+        app.textFields["biaProfileAge"].tap(); app.textFields["biaProfileAge"].typeText("35")
+        app.toolbars.buttons["完成"].tap()
+        shot(app, "v0611-bia-profile-synthetic-input")
+        let save = app.buttons["biaProfileContinue"]; app.revealElement(save); save.tap()
+    }
+    func testMonitoringEntryAlsoRequiresProfileBeforeMeasurement() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-reduce-motion", "-ui-testing-reset-theme"]
+        app.launch()
+        app.openGroveSection("监测与设备")
+        app.segmentedControls["monitorMode"].buttons["设备检测"].tap()
+        let entry = app.buttons["biaEntry"]; app.revealElement(entry); entry.tap()
+        XCTAssertTrue(app.textFields["biaProfileHeight"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["biaProfileContinue"].isEnabled)
+        XCTAssertFalse(app.buttons["startBIA"].exists)
+        shot(app, "v0611-monitoring-bia-empty-profile")
     }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = name
@@ -49,7 +80,7 @@ final class BIAUITests: XCTestCase {
         XCTAssertEqual(app.buttons["biaHistoryPicker"].value as? String, "序号 2")
         let muscle = app.buttons["biaMetricHelp-muscleMassKg"]
         revealReportElement(app, muscle); muscle.tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "单位是 kg，不是百分比")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "协议返回 kg")).firstMatch.waitForExistence(timeout: 3))
         shot(app, "bia-metric-explanation-synthetic")
         app.buttons["完成"].tap()
         XCTAssertFalse(app.buttons["biaTrend-muscleMassKg"].exists)
@@ -79,7 +110,7 @@ final class BIAUITests: XCTestCase {
         let fatConclusion = app.buttons["biaConclusion-bodyFatPercentage-help"]
         revealReportElement(app, fatConclusion)
         XCTAssertTrue(fatConclusion.label.contains("偏高"))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "科普参考 · 非诊断")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "厂家说明 · 科普参考，非诊断")).firstMatch.exists)
         revealReportElement(app, app.staticTexts["biaTitle-bodyFatPercentage"])
         shot(app, "bia-featured-metric")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "biaRange-muscleMassKg").firstMatch.exists)
@@ -133,7 +164,22 @@ final class BIAUITests: XCTestCase {
         app.buttons["biaReferenceMale"].tap()
         revealReportElement(app, range)
         XCTAssertTrue(range.label.contains("10、20"))
-        XCTAssertTrue(app.buttons["biaConclusion-bodyFatPercentage-help"].label.contains("高于所选参考组"))
+        XCTAssertTrue(app.buttons["biaConclusion-bodyFatPercentage-help"].label.contains("腹部、内脏脂肪"))
+    }
+    func testProfileCanBeEditedAndLongNumberedAdviceCanBeExpanded() {
+        continueAfterFailure = false
+        let app = open(report: true)
+        let profile = app.buttons["biaEditProfile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5)); profile.tap()
+        XCTAssertEqual(app.textFields["biaProfileHeight"].value as? String, "170.0")
+        XCTAssertEqual(app.textFields["biaProfileWeight"].value as? String, "65.0")
+        app.buttons["取消"].tap()
+        let expand = app.buttons["biaAdvice-bodyFatPercentage-expand"]
+        revealReportElement(app, expand); expand.tap()
+        XCTAssertEqual(expand.label, "收起")
+        let text = app.staticTexts["biaAdvice-bodyFatPercentage"]
+        XCTAssertTrue(text.label.contains("4. 规律排便"))
+        shot(app, "v0611-bia-expanded-original-advice")
     }
     func testHistorySelectionUpdatesReportAndQuickMenuStillWorks() {
         let app = open(report: true)
@@ -158,13 +204,13 @@ final class BIAUITests: XCTestCase {
         // isHittable can be true for a row whose center is still behind the fixed dock.
         for _ in 0..<100 {
             let top = app.navigationBars.firstMatch.frame.maxY + 8
-            let bottom = app.buttons["startBIA"].frame.minY - 40
+            let bottom = app.otherElements["biaMeasurementDock"].frame.minY - 8
             if element.exists && element.isHittable && element.frame.minY >= top && element.frame.maxY <= bottom { return }
             let forward = !element.exists || element.frame.maxY > bottom
             app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: forward ? 0.65 : 0.32))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: forward ? 0.45 : 0.52)))
         }
         XCTAssertTrue(element.exists && element.isHittable)
-        XCTAssertLessThanOrEqual(element.frame.maxY, app.buttons["startBIA"].frame.minY - 40)
+        XCTAssertLessThanOrEqual(element.frame.maxY, app.otherElements["biaMeasurementDock"].frame.minY - 8)
     }
 }

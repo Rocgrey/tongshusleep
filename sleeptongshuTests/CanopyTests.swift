@@ -94,4 +94,21 @@ final class CanopyTests: XCTestCase {
         }
         XCTAssertGreaterThan(yawnPeak, musicPeak)
     }
+    func testOnlyYawnStoryHasVoiceAndThreeFormantTimbresAreDistinct() {
+        let music = CanopyOpeningTone.waveData(yawn: false)
+        for story in [CanopyStory.breathing, .cradle, .water] {
+            for voice in CanopyYawnVoice.allCases {
+                XCTAssertEqual(CanopyOpeningTone.waveData(story: story, voice: voice), music)
+            }
+        }
+        let voices = CanopyYawnVoice.allCases.map { CanopyOpeningTone.waveData(story: .yawn, voice: $0) }
+        XCTAssertEqual(Set(voices).count, 3)
+        for data in voices {
+            XCTAssertEqual(data.prefix(44), music.prefix(44))
+            XCTAssertEqual(data.prefix(44 + 16000 * 2), music.prefix(44 + 16000 * 2))
+            let pcm = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+            XCTAssertLessThan(pcm.map { abs(Int($0)) }.max()!, 10000)
+            XCTAssertEqual(pcm.last, 0)
+        }
+    }
 }
