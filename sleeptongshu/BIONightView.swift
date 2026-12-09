@@ -40,7 +40,7 @@ struct BIONightView: View {
                 }
                 Chart(samples) { sample in
                     PointMark(x: .value("记录时间", sample.date), y: .value(selectedKind.title, sample.value))
-                        .symbolSize(26).foregroundStyle(selectedKind == .temperature ? SleepPalette.rose : selectedKind == .oxygen ? SleepPalette.deep : SleepPalette.teal)
+                        .symbolSize(32).foregroundStyle(selectedKind.nightTint)
                 }.chartXScale(domain: record.start...record.end)
                     .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { value in
                         AxisValueLabel { if let date = value.as(Date.self) { Text(record.displayClock(date)).font(.caption2) } }
@@ -60,7 +60,7 @@ struct BIONightView: View {
                         VStack(alignment: .leading, spacing: 7) {
                             Text("平均\(metric.title)").font(.caption).foregroundStyle(SleepPalette.muted)
                             Text((summary.series[metric]?.mean.formatted(.number.precision(.fractionLength(0...1))) ?? "--") + " " + (summary.series[metric]?.unit ?? metric.unit))
-                                .font(.title3.weight(.semibold)).foregroundStyle(metric == .oxygen ? SleepPalette.deep : metric == .heart ? SleepPalette.rose : SleepPalette.teal)
+                                .font(.title3.weight(.semibold)).foregroundStyle(metric.nightTint)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text("\(summary.series[metric]?.count ?? 0) 次采样").font(.caption2).foregroundStyle(SleepPalette.muted)
                         }
@@ -198,15 +198,21 @@ private struct BIONightMetricDetail: View {
     }
 }
 
-private extension VitalKind {
+extension VitalKind {
     var nightTint: Color {
+        let index: Int
         switch self {
-        case .heart, .temperature: SleepPalette.rose
-        case .oxygen, .hrv: SleepPalette.deep
-        case .systolic, .diastolic: SleepPalette.rem
-        case .stress: SleepPalette.awake
-        default: SleepPalette.teal
+        case .heart: index = 0
+        case .oxygen: index = 1
+        case .respiration: index = 2
+        case .systolic: index = 3
+        case .diastolic: index = 4
+        case .hrv: index = 5
+        case .stress: index = 6
+        case .temperature: index = 7
+        default: index = 2
         }
+        return CanopyTheme.color { $0.chart(index) }
     }
     var nightSymbol: String {
         switch self {

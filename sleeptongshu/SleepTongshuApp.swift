@@ -77,13 +77,13 @@ enum SleepPalette {
     static var onAccent: Color { CanopyTheme.color { $0.onAccent } }
     static var muted: Color { CanopyTheme.color { $0.muted } }
     static var teal: Color { CanopyTheme.color { $0.accent } }
-    static var rose: Color { CanopyTheme.color { $0.tint(0) } }
+    static var rose: Color { CanopyTheme.color { $0.chart(0) } }
     static var recovery: Color { CanopyTheme.color { $0.tint(1) } }
-    // Stage colors stay distinct while deriving from the active pigments.
-    static var mint: Color { CanopyTheme.color { $0.pigments[0].mix($0.pigments[3], 0.5) } }
-    static var deep: Color { CanopyTheme.color { $0.pigments[1].mix($0.pigments[2], 0.28).readable(on: [$0.background,$0.surface],minimum: 3) } }
-    static var rem: Color { CanopyTheme.color { $0.pigments[2].mix($0.pigments[3], 0.32) } }
-    static var awake: Color { CanopyTheme.color { $0.pigments[3] } }
+    // Chart colors retain their identities across the decorative themes.
+    static var mint: Color { CanopyTheme.color { $0.chart(2) } }
+    static var deep: Color { CanopyTheme.color { $0.chart(3) } }
+    static var rem: Color { CanopyTheme.color { $0.chart(1) } }
+    static var awake: Color { CanopyTheme.color { $0.chart(6) } }
     static var line: Color { CanopyTheme.color { $0.line } }
     static var controlLine: Color { CanopyTheme.color { $0.muted } }
 

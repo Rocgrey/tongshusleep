@@ -1,6 +1,32 @@
 import XCTest
 
 final class CanopyUITests: XCTestCase {
+    func testOpeningAudioPreferencePersistsAndCanBeChangedInSettings() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-ui-testing-reset-theme", "-ui-testing-reduce-motion", "-canopyOnboardedV061", "YES"]
+        app.launch()
+        let toggle = app.buttons["openingAudioToggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        if toggle.value as? String == "已开启" { toggle.tap() }
+        XCTAssertEqual(toggle.value as? String, "已关闭")
+        capture(app, "v0610-opening-sound-off")
+        app.terminate(); app.launch()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "已关闭")
+        app.buttons["skipOpening"].tap()
+        app.tabBars.buttons["用户中心"].tap()
+        let settings = app.buttons["enhancedSettings"]; reveal(app, settings); settings.tap()
+        app.buttons["外观"].tap()
+        let setting = app.switches["openingSoundSetting"]; reveal(app, setting)
+        setting.coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(setting.value as? String, "1")
+        capture(app, "v0610-opening-audio-settings")
+        app.terminate(); app.launch()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "已开启")
+        capture(app, "v0610-opening-sound-enabled")
+    }
     func testExistingDestinationsRemainAvailableWithBlockTabs() {
         continueAfterFailure = false
         let app = XCUIApplication()

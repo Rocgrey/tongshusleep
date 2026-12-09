@@ -227,7 +227,7 @@ struct GroveCenterView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     CenterDeviceBatteryView(wearable: scanner.wearable)
                     Button { account.open(.profile) } label: {
-                        GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill")
+                        GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill").groveWash(.mint)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveAccount")
                     NavigationLink { SleepAssetsView() } label: {
                         GroveFeatureRow(title: "睡眠资产", subtitle: "星光 · 里程碑 · 21 天计划", icon: "sparkles", tint: SleepPalette.teal).groveWash(.honey)
@@ -235,7 +235,7 @@ struct GroveCenterView: View {
                     Divider()
                     SectionHeading(title: "记录与设备")
                     Button { module = .monitoring } label: {
-                        GroveFeatureRow(title: "监测与设备", subtitle: "设备连接、手机监测与本地数据", icon: "sensor.fill")
+                        GroveFeatureRow(title: "监测与设备", subtitle: "设备连接、手机监测与本地数据", icon: "sensor.fill").groveWash(.mint)
                     }.buttonStyle(GrovePressStyle())
                     Button { module = .health } label: {
                         GroveFeatureRow(title: "身体状态", subtitle: "从系统健康读取真实记录", icon: "heart.text.clipboard", tint: GroveColor.coral.tint).groveWash(.coral)

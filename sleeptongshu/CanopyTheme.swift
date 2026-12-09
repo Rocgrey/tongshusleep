@@ -114,6 +114,12 @@ struct CanopyTokens {
         let seed = pigments[[3,2,0,3,2][index % 5]]
         return seed.readable(on: legibleSurfaces)
     }
+    /// Metric identities remain distinct when the decorative palette changes.
+    func chart(_ index: Int) -> CanopyRGB {
+        let day: [UInt32] = [0xC52254, 0x145BD1, 0x00796B, 0x8240BF, 0x4656BB, 0x267823, 0xA85D00, 0xC34713]
+        let dark: [UInt32] = [0xFF7196, 0x59A5FF, 0x22D9B5, 0xC084FC, 0x93A0FF, 0x7CD65C, 0xFFBF47, 0xFF925A]
+        return CanopyRGB((night ? dark : day)[index % day.count]).readable(on: legibleSurfaces)
+    }
 }
 
 enum CanopyTheme {
@@ -150,6 +156,7 @@ struct CanopyAppearanceView: View {
     @AppStorage("canopyNight") private var night = true
     @AppStorage("canopyTexture") private var texture = "glass"
     @AppStorage("canopyStory") private var story = "breathing"
+    @AppStorage("canopyOpeningSoundEnabled") private var openingSound = true
     @State private var replay = false
     var body: some View {
         List {
@@ -174,6 +181,7 @@ struct CanopyAppearanceView: View {
             }
             Section("界面质感") { Picker("质感", selection: $texture) { ForEach(CanopyTexture.allCases) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden() }.listRowBackground(SleepPalette.surface)
             Section("开场小故事") {
+                Toggle("开场音乐与音效", isOn: $openingSound).accessibilityIdentifier("openingSoundSetting")
                 Picker("故事", selection: $story) { ForEach(CanopyStory.allCases) { Text($0.title).tag($0.id) } }
                 Button("重播开场与引导") { replay = true }.accessibilityIdentifier("canopyReplay")
             }.listRowBackground(SleepPalette.surface)

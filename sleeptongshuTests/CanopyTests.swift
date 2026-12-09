@@ -27,6 +27,34 @@ final class CanopyTests: XCTestCase {
             }
         }
     }
+    func testMetricChartColorsAreContrastedAndDistinctAcrossThemes() {
+        for palette in CanopyPalette.allCases {
+            for night in [true, false] {
+                for texture in CanopyTexture.allCases {
+                    let tokens = CanopyTokens(palette: palette, night: night, texture: texture)
+                    let colors = (0..<8).map { tokens.chart($0) }
+                    for color in colors {
+                        for background in tokens.legibleSurfaces {
+                            XCTAssertGreaterThanOrEqual(color.contrast(background), 4.5)
+                        }
+                    }
+                    XCTAssertGreaterThanOrEqual(Set(colors.map { "\($0.r),\($0.g),\($0.b)" }).count, 7)
+                }
+            }
+        }
+    }
+    @MainActor func testOpeningAudioRapidRestartDoesNotLetOldTaskStopNewPlayback() async throws {
+        let audio = CanopyOpeningAudio()
+        defer { audio.stop() }
+        audio.play(story: .yawn)
+        try await Task.sleep(for: .seconds(0.8))
+        XCTAssertTrue(audio.playing)
+        audio.play(story: .yawn)
+        try await Task.sleep(for: .seconds(0.8))
+        XCTAssertTrue(audio.playing)
+        audio.stop()
+        XCTAssertFalse(audio.playing)
+    }
     func testLuminanceUsesLinearSRGBRatherThanAverageRGB() {
         XCTAssertEqual(CanopyRGB(0).luminance,0)
         XCTAssertEqual(CanopyRGB(0xFFFFFF).luminance,1,accuracy: 0.0001)
@@ -57,5 +85,13 @@ final class CanopyTests: XCTestCase {
         XCTAssertLessThan(samples.map { abs(Int($0)) }.max()!,5000)
         XCTAssertGreaterThan(samples.map { abs(Int($0)) }.max()!,100)
         XCTAssertEqual(samples.first,0)
+        let active = 2 * 16000..<4 * 16000
+        let yawnPeak = yawn.dropFirst(44).withUnsafeBytes { bytes in
+            bytes.bindMemory(to: Int16.self)[active].map { abs(Int($0)) }.max() ?? 0
+        }
+        let musicPeak = normal.dropFirst(44).withUnsafeBytes { bytes in
+            bytes.bindMemory(to: Int16.self)[active].map { abs(Int($0)) }.max() ?? 0
+        }
+        XCTAssertGreaterThan(yawnPeak, musicPeak)
     }
 }

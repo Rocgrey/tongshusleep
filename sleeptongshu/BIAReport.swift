@@ -31,7 +31,7 @@ enum BIAMetric: String, Codable, CaseIterable, Identifiable, Sendable {
         case .naKRatio: "钠钾比值"
         case .bmi: "身体质量指数"
         case .bodyCellMassIndex: "体细胞指数"
-        case .idealWeightKg: "理想体重 · 厂商估计"
+        case .idealWeightKg: "理想体重 · 设备估计"
         case .impedanceOhm: "生物电阻抗"
         case .proteinFactor: "蛋白系数"
         }
@@ -64,24 +64,24 @@ enum BIAMetric: String, Codable, CaseIterable, Identifiable, Sendable {
     var explanation: String {
         switch self {
         case .bodyFatPercentage: "设备对脂肪占身体质量比例的估计。单次结果会受接触状态和水分变化影响。"
-        case .muscleMassKg: "设备估计的肌肉质量，单位是 kg，不是百分比；不同厂商的模型不宜直接比较。"
+        case .muscleMassKg: "设备估计的肌肉质量，单位是 kg，不是百分比；不同设备的模型不宜直接比较。"
         case .bodyWaterPercentage: "设备估计的身体水分比例，不代表一次饮水后就能精确测出变化。"
-        case .visceralFatLevel: "厂商算法给出的等级，并非直接测量脂肪体积；当前资料未提供该固件的分级范围。"
+        case .visceralFatLevel: "设备算法给出的等级，并非直接测量脂肪体积；分级范围仅供科普参考。"
         case .boneMassKg: "算法估计的骨量，不是骨密度，不能据此判断骨骼疾病。"
         case .bodyFatKg: "设备估计的脂肪质量。本页仅记录设备返回值，不设减重或增重目标。"
         case .bodyWaterKg: "算法估计的全身水分质量。不要与细胞内液、外液再次相加。"
-        case .proteinKg: "算法估计的蛋白质量，不是化验结果，也不用于决定蛋白摄入量。"
-        case .bmrKcal: "厂商估计的基础状态能量消耗，不是每日进食或运动的目标。"
-        case .phaseAngleDeg: "与阻抗信号相位相关的设备结果。测量频率和适用人群未提供；图中仅与厂家截图的范围对照，不据此判断身体状态。"
-        case .icwKg, .ecwKg: "厂商模型估计的细胞内外液体质量。单次阻抗估计不能用于判断脱水或疾病。"
+        case .proteinKg: "设备估计的蛋白质量，不是化验结果，也不用于决定蛋白摄入量。"
+        case .bmrKcal: "设备估计的基础状态能量消耗，不是每日进食或运动的目标。"
+        case .phaseAngleDeg: "与阻抗信号相位相关的设备结果。测量频率和适用人群未提供；参数范围仅作科普参考。"
+        case .icwKg, .ecwKg: "设备模型估计的细胞内外液体质量。单次阻抗估计不能用于判断脱水或疾病。"
         case .fatFreeMassKg: "除脂肪以外的身体质量估计，包含水分、骨等，不等于肌肉量。"
         case .bodyCellMassKg, .intracellularMassKg, .extracellularMassKg, .bodyCellMassIndex:
-            "厂商体成分模型的派生指标；与水分、肌肉等字段存在重叠，不可把各项相加。"
-        case .naKRatio: "厂商通过阻抗模型估计的比值，不是血液钠钾浓度，不能用于判断电解质异常。"
-        case .bmi: "设备根据其资料计算的质量指数；本页不根据 BMI 评价体型，生长期也不套用成人分界。"
-        case .idealWeightKg: "仅保留厂商原始字段供溯源，不代表适合你的体重或需要达到的目标。"
+            "体成分模型的派生指标；与水分、肌肉等字段存在重叠，不可把各项相加。"
+        case .naKRatio: "阻抗模型估计的比值，不是血液钠钾浓度，不能用于判断电解质异常。"
+        case .bmi: "设备根据个人资料计算的质量指数；本页不根据 BMI 评价体型，生长期也不套用成人分界。"
+        case .idealWeightKg: "仅作设备记录，不代表适合你的体重或需要达到的目标。"
         case .impedanceOhm: "设备返回的生物电阻抗值。原始实时信号包不能直接替代完整体成分报告。"
-        case .proteinFactor: "厂商模型中的蛋白系数；当前资料没有提供完整定义或可用于分级的参考范围。"
+        case .proteinFactor: "设备模型中的蛋白系数，参数表区间仅作科普参考；不是血液蛋白质浓度。"
         }
     }
     var suggestion: String {
@@ -99,9 +99,9 @@ enum BIAMetric: String, Codable, CaseIterable, Identifiable, Sendable {
         case .phaseAngleDeg, .impedanceOhm:
             "建议先检查佩戴和电极接触，在相近条件下复测；不同频率或设备的值不直接比较。"
         case .naKRatio:
-            "建议仅作厂商算法记录，不据此调整盐、钾摄入或补充剂；真实浓度需要相应检查。"
+            "建议仅作设备记录，不据此调整盐、钾摄入或补充剂；真实浓度需要相应检查。"
         case .idealWeightKg:
-            "建议将这个厂商字段仅作溯源保留，不围绕它设定体重目标。"
+            "建议将这个设备字段仅作记录，不围绕它设定体重目标。"
         case .bmi, .bodyFatPercentage, .bodyFatKg, .visceralFatLevel:
             "建议先核对设备使用的个人资料，观察相近条件下的重复测量，不以单次估计评价体型。"
         default:

@@ -139,8 +139,8 @@ struct SleepExampleCharts: View {
                     exampleLabel
                     Text(source.label + " · 等待真实记录").font(.caption).foregroundStyle(SleepPalette.muted)
                         .accessibilityIdentifier("sleepExampleSource")
-                    StageTimeline(record: record)
-                    SleepStageBalance(record: record)
+                    StageTimeline(record: record, prominent: true)
+                    SleepStageBalance(record: record, diameter: 144)
                     if showsActions {
                         if source == .health { SystemHealthReadButton() }
                         else { connectButton }

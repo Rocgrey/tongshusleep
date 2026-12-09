@@ -3,6 +3,8 @@ import SwiftUI
 struct BIAView: View {
     let client: WearableProbeClient
     @EnvironmentObject private var store: BIAStore
+    @EnvironmentObject private var health: HealthOverviewStore
+    @AppStorage("biaReferenceSex") private var referenceSexChoice = "auto"
     @State private var selectedID: String?
     @State private var info: BIAMetric?
     @State private var showsGuide = false
@@ -14,6 +16,11 @@ struct BIAView: View {
     private let featuredMetrics: [BIAMetric] = [.bodyFatPercentage, .muscleMassKg, .bodyWaterPercentage, .visceralFatLevel]
     private var otherMetrics: [BIAMetric] { BIAMetric.allCases.filter { !featuredMetrics.contains($0) } }
     private var selected: BIAReport? { store.reports.first { $0.id == selectedID } ?? store.reports.first }
+    private var referenceSex: HealthReferenceSex {
+        if referenceSexChoice == "female" { return .female }
+        if referenceSexChoice == "male" { return .male }
+        return health.snapshot?.referenceSex ?? .unspecified
+    }
 
     var body: some View {
         ScrollView {
@@ -24,6 +31,7 @@ struct BIAView: View {
                     reportPicker
                     overview(report)
                     historyReports
+                    referenceGroupPicker
                 }
                 BIAMeasurementPanel(client: client, hasReport: selected != nil, showsGuide: $showsGuide)
                 if let error = store.error { Label(error, systemImage: "exclamationmark.circle").font(.callout) }
@@ -39,14 +47,14 @@ struct BIAView: View {
                     }.pickerStyle(.segmented).accessibilityIdentifier("biaMetricScope")
                     LazyVStack(alignment: .leading, spacing: 28) {
                         ForEach(showsAllMetrics ? BIAMetric.allCases : featuredMetrics) { metric in
-                            BIAMetricRow(metric: metric, report: report,
+                            BIAMetricRow(metric: metric, report: report, referenceSex: referenceSex,
                                 featured: !showsAllMetrics, showInfo: { info = metric })
                         }
                         if !showsAllMetrics {
                             DisclosureGroup("全部体成分指标 · 18 项", isExpanded: $showsOtherMetrics) {
                                 LazyVStack(spacing: 16) {
                                     ForEach(otherMetrics) { metric in
-                                        BIAMetricRow(metric: metric, report: report, showInfo: { info = metric })
+                                        BIAMetricRow(metric: metric, report: report, referenceSex: referenceSex, showInfo: { info = metric })
                                     }
                                 }.padding(.top, 16)
                             }.font(.subheadline.weight(.semibold)).accessibilityIdentifier("biaOtherMetrics")
@@ -69,8 +77,8 @@ struct BIAView: View {
         .sheet(item: $info) { metric in
             BIAInfoSheet(title: metric.title, paragraphs: [metric.explanation,
                 metric.rangeExplanation,
-                "结论：" + metric.conclusion(for: selected?[metric]),
-                "建议：" + metric.advice(for: selected?[metric])])
+                "结论：" + metric.conclusion(for: selected?[metric], sex: referenceSex),
+                "建议：" + metric.advice(for: selected?[metric], sex: referenceSex)])
         }
         .sheet(isPresented: $showsAbout) {
             BIAInfoSheet(title: "了解这份报告", paragraphs: [
@@ -78,8 +86,8 @@ struct BIAView: View {
                 "佩戴手环，手指轻触左右两侧电极，保持安静，双手不要相碰。以设备说明和适用条件为准。",
                 "测量约 35 秒后读取设备历史。实时结果标记不代表完整报告，旧历史也可能被读到。",
                 "当前协议未给出体成分测量日期、输入身高体重资料、算法版本和参考人群。页面只标读取日期，不与系统健康资料混算。",
-                "分段参考条及有出处的状态、建议来自厂家 App 截图。厂家说明仅作科普参考，非诊断；涉及风险和量化饮食、运动的内容是厂家一般说明，不是针对你的个体处方，应以设备说明和专业意见为准。",
-                "厂家未提供完整适用人群和所有区间的说明，缺少说明时不补造；参考范围内显示‘请继续保持’，不代表所有身体指标正常。肌肉量、去脂体重截图为百分比，协议返回 kg，不套用其百分比阈值。",
+                "范围与建议参考随附设备参数表，已审慎改写为科普内容，不用于诊断或个人饮食、运动处方。适用人群、固件和测量条件可能不同；请结合设备说明及专业意见。",
+                "部分范围按参考组区分，可选系统健康资料、男性或女性参考组；系统资料未提供时需手动选择。肌肉量、去脂体重表中单位为百分比，但协议返回 kg，因此不套用该范围。",
                 "新报告默认只保存在当前账号的本机空间；现有设备接入诊断报告仍遵循原有自动同步设置。不同设备、算法和测量条件的结果不宜直接比较。"
             ])
         }
@@ -125,6 +133,26 @@ struct BIAView: View {
     }
 
     private func select(_ report: BIAReport) { selectedID = report.id; showsGuide = false }
+
+    private var referenceGroupPicker: some View {
+        Menu {
+            Button { referenceSexChoice = "auto" } label: {
+                if referenceSexChoice == "auto" { Label("使用系统健康资料", systemImage: "checkmark") }
+                else { Text("使用系统健康资料") }
+            }
+            Button { referenceSexChoice = "male" } label: {
+                if referenceSexChoice == "male" { Label("男性参考组", systemImage: "checkmark") }
+                else { Text("男性参考组") }
+            }.accessibilityIdentifier("biaReferenceMale")
+            Button { referenceSexChoice = "female" } label: {
+                if referenceSexChoice == "female" { Label("女性参考组", systemImage: "checkmark") }
+                else { Text("女性参考组") }
+            }.accessibilityIdentifier("biaReferenceFemale")
+        } label: {
+            Label(referenceSex == .female ? "女性参考组" : referenceSex == .male ? "男性参考组" : "选择参考组", systemImage: "person.crop.circle")
+                .font(.caption.weight(.medium)).frame(minHeight: 44)
+        }.accessibilityIdentifier("biaReferenceGroup")
+    }
 
     private var historyReports: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -265,6 +293,7 @@ private struct BIAMeasurementPanel: View {
 private struct BIAMetricRow: View {
     var metric: BIAMetric
     var report: BIAReport
+    var referenceSex: HealthReferenceSex = .unspecified
     var featured = false
     var showInfo: () -> Void
     @ScaledMetric(relativeTo: .title) private var headingSize = 28.0
@@ -304,7 +333,7 @@ private struct BIAMetricRow: View {
                 Text(metric.explanation).font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(2)
             }
             if report[metric] != nil {
-                if let reference = metric.reference, let value = report[metric] {
+                if let reference = BIAReference.reference(for: metric, sex: referenceSex), let value = report[metric] {
                     BIAReferenceBar(reference: reference, value: value, metric: metric)
                     if !featured { compactResult(value) }
                 } else {
@@ -312,9 +341,9 @@ private struct BIAMetricRow: View {
                 }
             }
             if featured {
-                BIAResultBlock(title: "状态" + (report[metric].flatMap { metric.reference?.status(for: $0) }.map { " · " + $0 } ?? ""), text: metric.conclusion(for: report[metric]), tint: tint,
+                BIAResultBlock(title: "状态" + (report[metric].flatMap { BIAReference.reference(for: metric, sex: referenceSex)?.status(for: $0) }.map { " · " + $0 } ?? ""), text: metric.conclusion(for: report[metric], sex: referenceSex), tint: tint,
                     identifier: "biaConclusion-" + metric.rawValue, showInfo: showInfo)
-                BIAResultBlock(title: "建议", text: metric.advice(for: report[metric]), tint: SleepPalette.teal,
+                BIAResultBlock(title: "建议", text: metric.advice(for: report[metric], sex: referenceSex), tint: SleepPalette.teal,
                     identifier: "biaAdvice-" + metric.rawValue, showInfo: showInfo)
             }
             if report[metric] == nil {
@@ -332,11 +361,11 @@ private struct BIAMetricRow: View {
     }
     private func compactResult(_ value: Double) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(metric.conclusion(for: value)).font(.subheadline.weight(.semibold))
+            Text(metric.conclusion(for: value, sex: referenceSex)).font(.subheadline.weight(.semibold))
                 .accessibilityIdentifier("biaConclusion-" + metric.rawValue)
-            Text(metric.advice(for: value)).font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(3)
+            Text(metric.advice(for: value, sex: referenceSex)).font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(3)
                 .accessibilityIdentifier("biaAdvice-" + metric.rawValue)
-            Text("厂家说明 · 科普参考，非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
+            Text("科普参考 · 非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
         }
     }
 }
@@ -383,9 +412,9 @@ private struct BIAReferenceBar: View {
                         .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                 }
             }.fixedSize(horizontal: false, vertical: true)
-            Text("厂商截图参考 · 适用人群未提供").font(.caption2).foregroundStyle(SleepPalette.muted)
+            Text("科普参考 · 适用人群因设备而异").font(.caption2).foregroundStyle(SleepPalette.muted)
         }.accessibilityElement(children: .ignore)
-            .accessibilityLabel(metric.title + "，" + (reference.status(for: value) ?? "无结果") + "，厂商截图参考，适用人群未提供。分界值 " + reference.boundaries.map { $0.formatted() }.joined(separator: "、"))
+            .accessibilityLabel(metric.title + "，" + (reference.status(for: value) ?? "无结果") + "，科普参考。分界值 " + reference.boundaries.map { $0.formatted() }.joined(separator: "、"))
             .accessibilityIdentifier("biaRange-" + metric.rawValue)
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Manufacturer explanations stay attributed separately from the device's measured values.
+/// Educational notes stay attributed separately from the device's measured values.
 struct BIAResultBlock: View {
     let title: String
     let text: String
@@ -20,7 +20,7 @@ struct BIAResultBlock: View {
                 }
                 Text(text).font(.system(size: typeSize)).foregroundStyle(SleepPalette.muted).lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier(identifier)
-                Text("厂家说明 · 科普参考，非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
+                Text("科普参考 · 非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
             }.padding(16).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background { CanopyCardSurface(tint: tint) }
         }.buttonStyle(GrovePressStyle())

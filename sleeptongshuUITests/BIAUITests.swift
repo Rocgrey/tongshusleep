@@ -1,9 +1,10 @@
 import XCTest
 
 final class BIAUITests: XCTestCase {
-    private func open(report: Bool = false, light: Bool = false, large: Bool = false) -> XCUIApplication {
+    private func open(report: Bool = false, light: Bool = false, large: Bool = false, fixedReferenceGroup: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
+        if fixedReferenceGroup { app.launchArguments += ["-biaReferenceSex", "male"] }
         if report { app.launchArguments += ["-ui-testing-bia-report"] }
         if light { app.launchArguments += ["-ui-testing-light"] }
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
@@ -74,12 +75,11 @@ final class BIAUITests: XCTestCase {
         let app = open(report: true)
         let fat = app.descendants(matching: .any).matching(identifier: "biaRange-bodyFatPercentage").firstMatch
         revealReportElement(app, fat)
-        XCTAssertTrue(fat.label.contains("厂商截图参考"))
+        XCTAssertTrue(fat.label.contains("科普参考"))
         let fatConclusion = app.buttons["biaConclusion-bodyFatPercentage-help"]
         revealReportElement(app, fatConclusion)
         XCTAssertTrue(fatConclusion.label.contains("偏高"))
-        XCTAssertTrue(fatConclusion.label.contains("厂家说明"))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "厂家说明 · 科普参考，非诊断")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "科普参考 · 非诊断")).firstMatch.exists)
         revealReportElement(app, app.staticTexts["biaTitle-bodyFatPercentage"])
         shot(app, "bia-featured-metric")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "biaRange-muscleMassKg").firstMatch.exists)
@@ -118,6 +118,22 @@ final class BIAUITests: XCTestCase {
         scrollForward(app, to: last)
         XCTAssertTrue(last.exists)
         XCTAssertTrue(app.buttons["startBIA"].isHittable)
+    }
+    func testReferenceGroupChangesRangeWithoutChangingDeviceValue() {
+        let app = open(report: true, light: true, fixedReferenceGroup: false)
+        let group = app.buttons["biaReferenceGroup"]
+        revealReportElement(app, group); group.tap()
+        app.buttons["biaReferenceFemale"].tap()
+        let range = app.descendants(matching: .any).matching(identifier: "biaRange-bodyFatPercentage").firstMatch
+        revealReportElement(app, range)
+        XCTAssertTrue(range.label.contains("20、28"))
+        XCTAssertTrue(app.buttons["biaConclusion-bodyFatPercentage-help"].label.contains("请继续保持"))
+        shot(app, "v0610-bia-female-parameter-reference-test-data")
+        revealReportElement(app, group); group.tap()
+        app.buttons["biaReferenceMale"].tap()
+        revealReportElement(app, range)
+        XCTAssertTrue(range.label.contains("10、20"))
+        XCTAssertTrue(app.buttons["biaConclusion-bodyFatPercentage-help"].label.contains("高于所选参考组"))
     }
     func testHistorySelectionUpdatesReportAndQuickMenuStillWorks() {
         let app = open(report: true)

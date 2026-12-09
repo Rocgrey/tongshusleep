@@ -63,7 +63,7 @@ struct SleepDashboardView: View {
                                 Text(name).font(.caption).foregroundStyle(SleepPalette.muted).lineLimit(2)
                             }
                             if record.hasStages {
-                                StageTimeline(record: record).id(record.id)
+                                StageTimeline(record: record, prominent: true).id(record.id)
                             }
                             overview(record)
                             stages(record)
@@ -259,7 +259,7 @@ struct SleepDashboardView: View {
             }
             if record.hasStages {
                 AnyLayout(dynamicType.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))) {
-                    SleepStageBalance(record: record, showsLegend: false).id(record.id)
+                    SleepStageBalance(record: record, showsLegend: false, diameter: 144).id(record.id)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 200 : 70), alignment: .leading)], spacing: 10) {
                         ForEach([SleepStage.deep, .light, .rem, .awake]) { stage in
                             Button { help = SleepMetricGuide.stage(stage, record: record) } label: {
@@ -296,9 +296,9 @@ struct SleepDashboardView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 240 : 80), alignment: .leading)], alignment: .leading, spacing: 14) {
                 metric("平均心率", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.heart]?.mean : record.averageHeartRate).map { String(format: "%.0f", $0) } ?? "—", unit: "次/分", icon: "heart.fill", color: SleepPalette.rose,
                     explanation: "来自本晚实际采样。已确认分期时仅统计睡着区间；只有夜间观测时为观测区间采样均值，不代表持续睡眠监测。未记录的时段不补值。")
-                metric("平均血氧", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.oxygen]?.mean : record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: SleepPalette.deep,
+                metric("平均血氧", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.oxygen]?.mean : record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: VitalKind.oxygen.nightTint,
                     explanation: "来自本晚实际采样，只有夜间观测时不是睡眠期间均值。佩戴、动作和传感器贴合会影响结果，均值不代表所有瞬时波动。")
-                metric("呼吸率", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.respiration]?.mean : record.averageRespiratoryRate).map { String(format: "%.1f", $0) } ?? "—", unit: "次/分", icon: "lungs.fill", color: SleepPalette.teal,
+                metric("呼吸率", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.respiration]?.mean : record.averageRespiratoryRate).map { String(format: "%.1f", $0) } ?? "—", unit: "次/分", icon: "lungs.fill", color: VitalKind.respiration.nightTint,
                     explanation: "来自本晚实际呼吸率记录。已确认分期时按睡着区间统计；仅有夜间观测时为观测区间均值。缺失数据不补值，不从心率推算呼吸率。")
             }
         }
@@ -307,7 +307,7 @@ struct SleepDashboardView: View {
     private func metric(_ title: String, value: String, unit: String, icon: String, color: Color, explanation: String) -> some View {
         Button { help = MetricHelp(title: title, body: explanation) } label: {
             VStack(alignment: .leading, spacing: 7) {
-                Label(title, systemImage: icon).font(.caption).foregroundStyle(SleepPalette.muted)
+                Label(title, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(color)
                 Text(value + (value == "—" ? "" : " " + unit)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(SleepPalette.ink)
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }.buttonStyle(GrovePressStyle()).accessibilityLabel("\(title)，\(value)\(unit)，查看说明")

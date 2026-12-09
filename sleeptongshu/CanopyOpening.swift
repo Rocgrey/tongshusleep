@@ -134,7 +134,7 @@ struct CanopyStoryScene: View {
     }
 }
 
-/// Finite original pentatonic audio, generated off the main actor and only after a tap.
+/// Finite original pentatonic audio, generated off the main actor.
 enum CanopyOpeningTone {
     static func waveData(yawn: Bool) -> Data {
         let rate = 16000, count = rate * 10
@@ -156,7 +156,7 @@ enum CanopyOpeningTone {
                 let age = (t-2)/1.6
                 noiseSeed = noiseSeed &* 1664525 &+ 1013904223
                 airflow = airflow*0.85+(Double(noiseSeed)/Double(UInt32.max)*2-1)*0.15
-                v += (airflow*0.04+sin(2 * .pi * (150*(t-2)+55*pow(t-2,2)))*0.009)*sin(.pi*age)
+                v += (airflow*0.10+sin(2 * .pi * (150*(t-2)+55*pow(t-2,2)))*0.018)*sin(.pi*age)
             }
             let fade = min(1,t/0.1)*min(1,(10-t)/0.4)
             samples.append(Int16(max(-1,min(1,v*fade))*32767))
@@ -176,25 +176,28 @@ enum CanopyOpeningTone {
     private var player: AVAudioPlayer?
     private let owner = UUID()
     private var generation: Task<Void,Never>?
+    private var generationID = UUID()
     func play(story: CanopyStory) {
         stop()
         guard !AudioCoordinator.shared.recording, WhiteNoisePlayer.shared.deadline == nil else {
             message = "正在录音或播放助眠声音，开场音暂不播放。"; return
         }
         message = nil; playing = true
+        let requestID = generationID
         generation = Task {
-            let data = await Task.detached(priority: .utility) { CanopyOpeningTone.waveData(yawn: story == .yawn) }.value
-            guard !Task.isCancelled else { return }
+            let data = await Task.detached(priority: .utility) { CanopyOpeningTone.waveData(yawn: true) }.value
+            guard !Task.isCancelled, generationID == requestID else { return }
             guard WhiteNoisePlayer.shared.deadline == nil, AudioCoordinator.shared.beginPlayback(owner: owner) else { playing = false; message = "声音暂不可用"; return }
             AudioCoordinator.shared.stopPlayback = { [weak self] in self?.stop() }
             do {
-                player = try AVAudioPlayer(data: data); player?.volume = 0.28
+                player = try AVAudioPlayer(data: data); player?.volume = 0.42
                 guard player?.play() == true else { throw CocoaError(.fileReadUnknown) }
-                try await Task.sleep(for: .seconds(10)); stop()
-            } catch { stop() }
+                try await Task.sleep(for: .seconds(10))
+            } catch { }
+            if generationID == requestID { stop() }
         }
     }
-    func stop() { generation?.cancel(); generation = nil; player?.stop(); player = nil; playing = false; AudioCoordinator.shared.endPlayback(owner: owner) }
+    func stop() { generationID = UUID(); generation?.cancel(); generation = nil; player?.stop(); player = nil; playing = false; AudioCoordinator.shared.endPlayback(owner: owner) }
 }
 
 struct CanopyOpeningView: View {
@@ -202,6 +205,7 @@ struct CanopyOpeningView: View {
     let finish: (String?) -> Void
     @AppStorage("canopyStory") private var storyID = "breathing"
     @AppStorage("canopyPreferredSound") private var sound = 0
+    @AppStorage("canopyOpeningSoundEnabled") private var openingSound = true
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.canopyForceStill) private var forceStill
     private var reduceMotion: Bool { systemReduceMotion || forceStill }
@@ -259,9 +263,10 @@ struct CanopyOpeningView: View {
                     }
                     Spacer(minLength: 12)
                     HStack {
-                        Button { if audio.playing { audio.stop() } else { audio.play(story: story) } } label: {
-                            Label(audio.playing ? "关闭开场音" : "轻听开场音",systemImage: audio.playing ? "speaker.slash" : "speaker.wave.2")
-                        }.font(.caption).frame(minHeight: 44)
+                        Button { openingSound.toggle() } label: {
+                            Label(openingSound ? "关闭开场音" : "轻听开场音",systemImage: openingSound ? "speaker.slash" : "speaker.wave.2")
+                        }.font(.caption).frame(minHeight: 44).accessibilityIdentifier("openingAudioToggle")
+                            .accessibilityValue(openingSound ? "已开启" : "已关闭")
                         Spacer()
                         if step < 0 { Button("进入") { advance() }.frame(minHeight: 44).accessibilityIdentifier("canopyEnter") }
                     }
@@ -274,11 +279,14 @@ struct CanopyOpeningView: View {
                 do { try await Task.sleep(for: .seconds(reduceMotion ? 0.35 : story.duration)) } catch { return }
                 guard !Task.isCancelled, step < 0 else { return }; advance()
             }.onChange(of: scenePhase) { _, phase in if phase != .active { audio.stop() } }
+            .task(id: "\(storyID)|\(scenePhase)|\(openingSound)") {
+                guard scenePhase == .active, openingSound else { audio.stop(); return }
+                audio.play(story: story)
+            }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in audio.stop() }
             .onDisappear { audio.stop() }
     }
     private func advance() {
-        audio.stop()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { step = needsOnboarding ? 0 : 2 }
     }
     private func purpose(_ title: String, route: String, kind: Int) -> some View {

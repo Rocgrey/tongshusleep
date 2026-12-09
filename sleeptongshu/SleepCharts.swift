@@ -3,6 +3,7 @@ import Charts
 
 struct StageTimeline: View {
     let record: SleepRecord
+    var prominent = false
     @State private var selected: SleepSegment?
     @ScaledMetric(relativeTo: .body) private var chartHeight = 156.0
     private var levels: [Int] { Array(Set(record.segments.map { $0.stage.level })).sorted() }
@@ -62,7 +63,7 @@ struct StageTimeline: View {
                 }
             }
         }
-        .frame(height: chartHeight).accessibilityIdentifier("sleepStageTimeline")
+        .frame(height: prominent ? chartHeight * 1.22 : chartHeight).accessibilityIdentifier("sleepStageTimeline")
         .sheet(item: $selected) { segment in
             NavigationStack {
                 Form {
@@ -86,9 +87,9 @@ struct HeartRateChart: View {
     var body: some View {
         Chart(samples) { sample in
             AreaMark(x: .value("时间", sample.date), yStart: .value("基线", 40), yEnd: .value("心率", sample.bpm))
-                .foregroundStyle(LinearGradient(colors: [SleepPalette.awake.opacity(0.19), SleepPalette.awake.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .foregroundStyle(LinearGradient(colors: [SleepPalette.rose.opacity(0.22), SleepPalette.rose.opacity(0)], startPoint: .top, endPoint: .bottom))
             LineMark(x: .value("时间", sample.date), y: .value("心率", sample.bpm))
-                .foregroundStyle(SleepPalette.awake).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
+                .foregroundStyle(SleepPalette.rose).lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.monotone)
         }
         .chartYScale(domain: 40...max(85, (samples.map(\.bpm).max() ?? 80) + 5))
         .chartYAxis { AxisMarks(position: .leading, values: [40, 60, 80]) { _ in AxisGridLine().foregroundStyle(SleepPalette.line); AxisValueLabel() } }
@@ -156,6 +157,7 @@ struct SleepTrendChart: View {
 struct SleepStageBalance: View {
     let record: SleepRecord
     var showsLegend = true
+    var diameter: CGFloat = 112
     @Environment(\.dynamicTypeSize) private var dynamicType
     private var stages: [SleepStage] { SleepStage.allCases.filter { record.minutes($0) > 0 } }
     var body: some View {
@@ -172,7 +174,7 @@ struct SleepStageBalance: View {
                 SectorMark(angle: .value("分钟", record.minutes(stage)), innerRadius: .ratio(0.76), angularInset: 2)
                     .foregroundStyle(stage.color).cornerRadius(2)
                     .accessibilityLabel(stage.label).accessibilityValue("\(record.minutes(stage)) 分钟")
-            }.frame(width: 112, height: 112)
+            }.frame(width: diameter, height: diameter)
                 .chartBackground { _ in
                     VStack(spacing: 3) {
                         Image(systemName: "moon.fill").font(.system(size: 18)).foregroundStyle(SleepPalette.deep)

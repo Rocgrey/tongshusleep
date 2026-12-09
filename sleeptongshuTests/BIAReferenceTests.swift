@@ -4,9 +4,9 @@ import XCTest
 final class BIAReferenceTests: XCTestCase {
     func testScreenshotRangesAndUnitsAreNotMixed() {
         let expected: [BIAMetric: [Double]] = [
-            .bodyFatPercentage: [10, 20], .bodyWaterPercentage: [55, 60], .visceralFatLevel: [10, 14],
+            .bodyFatPercentage: [10, 20], .bodyWaterPercentage: [55, 60], .visceralFatLevel: [10, 15],
             .boneMassKg: [3, 4], .bmrKcal: [1500, 1800], .phaseAngleDeg: [5.7, 7],
-            .naKRatio: [1, 2], .bmi: [18.5, 24, 28], .bodyCellMassIndex: [11, 15]
+            .naKRatio: [1, 2], .bmi: [18.5, 24, 28], .bodyCellMassIndex: [11, 15], .proteinFactor: [2.8, 3.8]
         ]
         for metric in BIAMetric.allCases { XCTAssertEqual(metric.reference?.boundaries, expected[metric], metric.title) }
         XCTAssertNil(BIAMetric.muscleMassKg.reference)
@@ -18,20 +18,21 @@ final class BIAReferenceTests: XCTestCase {
         XCTAssertEqual(reference.index(for: 9.99), 0)
         XCTAssertEqual(reference.index(for: 10), 1)
         XCTAssertEqual(reference.index(for: 19.99), 1)
-        XCTAssertEqual(reference.index(for: 20), 2)
+        XCTAssertEqual(reference.index(for: 20), 1)
+        XCTAssertEqual(reference.index(for: 20.01), 2)
         XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 15), "请继续保持")
         XCTAssertEqual(BIAMetric.bodyFatPercentage.advice(for: 15), "请继续保持")
         XCTAssertEqual(reference.status(for: 25), "偏高")
-        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 25).contains("厂家说明"))
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 25).contains("所选参考组"))
         XCTAssertNotEqual(BIAMetric.bodyFatPercentage.advice(for: 25), "请继续保持")
         XCTAssertEqual(BIAMetric.visceralFatLevel.conclusion(for: 4.69), "请继续保持")
-        XCTAssertTrue(BIAMetric.visceralFatLevel.conclusion(for: 10).hasPrefix("偏高"))
-        XCTAssertTrue(BIAMetric.bmi.conclusion(for: 24).hasPrefix("偏高"))
-        XCTAssertTrue(BIAMetric.bmi.conclusion(for: 28).hasPrefix("更高"))
+        XCTAssertTrue(BIAMetric.visceralFatLevel.conclusion(for: 10).contains("高于参数表参考范围"))
+        XCTAssertTrue(BIAMetric.bmi.conclusion(for: 24).contains("高于参数表成人参考区间"))
+        XCTAssertTrue(BIAMetric.bmi.conclusion(for: 28).contains("高于参数表成人参考区间"))
         // Real proto Float boundaries must agree with the two-decimal number in the UI.
         XCTAssertEqual(BIAMetric.phaseAngleDeg.conclusion(for: Double(Float(5.7))), "请继续保持")
         XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 9.996), "请继续保持")
-        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 9.994).hasPrefix("偏低"))
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 9.994).contains("低于"))
     }
     func testNoResultAndInvalidValuesNeverReceiveAClassification() throws {
         let reference = try XCTUnwrap(BIAMetric.bmi.reference)
@@ -56,14 +57,31 @@ final class BIAReferenceTests: XCTestCase {
             XCTAssertEqual(positions, positions.sorted(), metric.title)
         }
     }
-    func testManufacturerExplanationsAreStateSpecificAndDoNotInventMissingEvidence() {
-        XCTAssertTrue(BIAMetric.bodyFatPercentage.advice(for: 30).contains("150分钟"))
-        XCTAssertTrue(BIAMetric.bodyWaterPercentage.advice(for: 51).contains("1500–2000ml"))
-        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 5).contains("未提供"))
-        XCTAssertFalse(BIAMetric.bodyFatPercentage.advice(for: 5).contains("150分钟"))
-        XCTAssertTrue(BIAMetric.naKRatio.conclusion(for: 2.31).contains("不是血液钠钾浓度"))
+    func testReferenceGroupRangesAreAppliedAndEducationStaysNonDiagnostic() {
+        XCTAssertEqual(BIAReference.reference(for: .bodyFatPercentage, sex: .male)?.boundaries, [10, 20])
+        XCTAssertEqual(BIAReference.reference(for: .bodyFatPercentage, sex: .female)?.boundaries, [20, 28])
+        XCTAssertEqual(BIAReference.reference(for: .bodyWaterPercentage, sex: .female)?.boundaries, [50, 55])
+        XCTAssertEqual(BIAReference.reference(for: .boneMassKg, sex: .female)?.boundaries, [2.5, 3.5])
+        XCTAssertEqual(BIAReference.reference(for: .bmrKcal, sex: .female)?.boundaries, [1200, 1500])
+        XCTAssertEqual(BIAReference.reference(for: .bodyCellMassIndex, sex: .female)?.boundaries, [9.5, 13])
+        XCTAssertNil(BIAReference.reference(for: .bodyFatPercentage, sex: .unspecified))
+        XCTAssertTrue(BIAMetric.bodyFatPercentage.conclusion(for: 30).contains("不能判断"))
+        XCTAssertEqual(BIAMetric.bodyFatPercentage.advice(for: 15), "请继续保持")
+        XCTAssertTrue(BIAMetric.naKRatio.conclusion(for: 2.31).contains("不是血液钠钾检测"))
         XCTAssertFalse(BIAMetric.muscleMassKg.advice(for: 40.24).contains("无健康风险"))
         XCTAssertFalse(BIAMetric.fatFreeMassKg.advice(for: 41.84).contains("1.2"))
-        XCTAssertTrue(BIAMetric.bmi.rangeExplanation.contains("非诊断"))
+        XCTAssertTrue(BIAMetric.bmi.rangeExplanation.contains("科普参考"))
+    }
+    func testParameterSheetIncludesUpperLimitsAndLeavesUnknownReferenceGroupUnclassified() throws {
+        for sex in [HealthReferenceSex.male, .female] {
+            for metric in BIAMetric.allCases {
+                guard let reference = BIAReference.reference(for: metric, sex: sex), reference.includesUpperBoundary else { continue }
+                let upper = try XCTUnwrap(reference.boundaries.last)
+                XCTAssertEqual(metric.conclusion(for: upper, sex: sex), "请继续保持", metric.title)
+                XCTAssertNotEqual(metric.conclusion(for: upper + 0.01, sex: sex), "请继续保持", metric.title)
+            }
+        }
+        XCTAssertEqual(BIAMetric.proteinFactor.conclusion(for: 3.8), "请继续保持")
+        XCTAssertEqual(BIAMetric.bodyFatPercentage.conclusion(for: 15, sex: .unspecified), "已记录 · 暂无可比范围")
     }
 }
