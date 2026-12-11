@@ -124,7 +124,7 @@ final class SleepClassroomUITests: XCTestCase {
             app.frame.height > app.frame.width
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 8), .completed)
-        app.buttons["完成"].tap()
+        app.buttons["classroomBack"].tap()
         XCTAssertGreaterThan(app.frame.height, app.frame.width)
         app.openGroveSection("掌心安睡仪")
         XCTAssertTrue(app.buttons["productImage-jd-sleep-device"].exists)

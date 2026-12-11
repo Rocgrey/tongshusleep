@@ -23,6 +23,8 @@ struct BIOAutoConnectionLifecycle: ViewModifier {
     }
 
     private func update(busy: Bool? = nil) {
-        scanner.setAutomaticConnectionActive(isVisible && scenePhase == .active && !(busy ?? (ring.isBusy || encryptedBand.isBusy)))
+        // Temporary inactive states (permission prompts, Control Center) must not
+        // tear down a connection that is already in progress.
+        scanner.setAutomaticConnectionActive(isVisible && scenePhase != .background && !(busy ?? (ring.isBusy || encryptedBand.isBusy)))
     }
 }

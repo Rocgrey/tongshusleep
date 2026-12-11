@@ -1,0 +1,28 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+Tsorthan Grove
+Thursday, March 31, 2022 - 05:55
+Art Type:
+Music
+Tags:
+Classical
+harp
+strings
+calm
+flac
+License(s):
+CC0
+Collections:
+Favorites:
+2
+Preview:
+Another relaxing classical themed track using RNG.
+Copyright/Attribution Notice:
+CC0 / Public Domain. No Rights Reserved. Free to use, no attribution required.
+File(s):
+afternoon_nap.flac
+18.1 Mb
+[
+36
+download(s)]

@@ -1,0 +1,39 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+Wolfgang_
+Friday, September 3, 2021 - 22:53
+Art Type:
+Sound Effect
+Tags:
+cricket
+crickets
+night
+outside
+ambience
+Ambient
+License(s):
+CC0
+Collections:
+ambient
+Animal Sounds
+Conduit Retro Game Jam 2026
+Gar28
+pixel art
+Snake
+Sound Effect
+Sound Effects
+Favorites:
+24
+Preview:
+Ambient night cricket sounds
+11 seconds, but loopable.
+Preview loops once.
+Copyright/Attribution Notice:
+(optional) Ted Kerr
+File(s):
+crickets.mp3
+184.4 Kb
+[
+2319
+download(s)]

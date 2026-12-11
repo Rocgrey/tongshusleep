@@ -277,6 +277,24 @@ final class SleepRecord {
 }
 
 /// Inputs are one selected source series; nights and naps share the sleep end-date label.
+struct SleepTrendWindow {
+    let dates: [Date]
+    let start: Date
+    let end: Date
+    init(days: Int, now: Date = .now, calendar: Calendar = .current) {
+        let count = max(1, days)
+        let today = calendar.startOfDay(for: now)
+        dates = (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+        start = dates.first ?? today
+        end = calendar.date(byAdding: .day, value: 1, to: today) ?? today.addingTimeInterval(86400)
+    }
+    var axisDates: [Date] {
+        guard dates.count > 7 else { return dates }
+        return dates.enumerated().compactMap { index, date in index % 6 == 0 || index == dates.count - 1 ? date : nil }
+    }
+    func contains(_ date: Date) -> Bool { date >= start && date < end }
+}
+
 struct SleepTrendDay: Identifiable {
     let date: Date
     let asleepMinutes: Int

@@ -77,7 +77,7 @@ struct StageTimeline: View {
                     Text("记录时区：\(record.displayTimeZone.identifier)").font(.caption)
                 }.navigationTitle("阶段详情").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { selected = nil } } }
-            }.presentationDetents([.medium, .large])
+            }.presentationDetents([.medium]).presentationDragIndicator(.visible)
         }
     }
 }
@@ -116,7 +116,9 @@ struct SleepTrendChart: View {
     let records: [SleepRecord]
     let metric: TrendMetric
     let goal: Double
-    private var days: [SleepTrendDay] { SleepTrendDay.summarize(records) }
+    var dayCount = 7
+    private var window: SleepTrendWindow { SleepTrendWindow(days: dayCount) }
+    private var days: [SleepTrendDay] { SleepTrendDay.summarize(records).filter { window.contains($0.date) } }
     private func value(_ day: SleepTrendDay) -> Double? {
         switch metric {
         case .duration: Double(day.asleepMinutes) / 60
@@ -138,6 +140,7 @@ struct SleepTrendChart: View {
                 }
             }
         }
+        .chartXScale(domain: window.start...window.end)
         .chartYScale(domain: 0...(metric == .duration ? max(10, (days.compactMap(value).max() ?? 0) + 1) : 100))
         .chartYAxis {
             AxisMarks(position: .leading) { value in
@@ -146,11 +149,16 @@ struct SleepTrendChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: records.count <= 7 ? 7 : 5)) { _ in
-                AxisValueLabel(format: .dateTime.day(), centered: true).font(.system(size: 10))
+            AxisMarks(values: window.axisDates) { value in
+                AxisValueLabel(centered: true) {
+                    if let date = value.as(Date.self) {
+                        Text(date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))).font(.system(size: 10))
+                    }
+                }
             }
         }
         .frame(height: 195)
+        .accessibilityIdentifier("sleepTrendChart")
     }
 }
 

@@ -7,10 +7,10 @@ enum SleepSoundNeed: String, CaseIterable, Identifiable {
     var title: String { switch self { case .beforeBed: "入睡前"; case .nightWaking: "夜里醒"; case .earlyWaking: "醒得早"; case .lightSleep: "睡得浅" } }
     var soundIDs: [Int] {
         switch self {
-        case .beforeBed: [0,1,2,4,7,10]
-        case .nightWaking: [18,23,5,9,12,15]
-        case .earlyWaking: [19,17,3,6,8,13]
-        case .lightSleep: [16,21,11,14,20,22]
+        case .beforeBed: [0,1,2,3,4,5]
+        case .nightWaking: [18,23,10,12,13,14]
+        case .earlyWaking: [19,6,7,8,9,11]
+        case .lightSleep: [21,22,15,16,17,20]
         }
     }
     var cover: GroveNoise { GroveNoise.library[soundIDs[0]] }

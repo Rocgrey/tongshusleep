@@ -73,6 +73,18 @@ final class BIOAutoConnectionTests: XCTestCase {
         XCTAssertEqual(policy.failed(id, now: now), 5)
     }
 
+    func testCachedReconnectFailureFallsBackToAdvertisementsUntilSuccess() {
+        var policy = BIOAutoConnectionPolicy()
+        let device = saved()
+        XCTAssertTrue(policy.canRetrieve(device.id))
+        policy.failed(device.id, now: now)
+        XCTAssertFalse(policy.canRetrieve(device.id))
+        XCTAssertTrue(policy.accepts(id: device.id, name: "", remembered: [device], now: now.addingTimeInterval(6)))
+        XCTAssertFalse(policy.accepts(id: UUID(), name: "BIO-7349", remembered: [device], now: now.addingTimeInterval(6)))
+        policy.succeeded(device.id)
+        XCTAssertTrue(policy.canRetrieve(device.id))
+    }
+
     func testForgottenBIOIsExcludedAcrossRelaunchUntilManuallySelected() throws {
         let suite = "BIOAutoConnectionTests-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

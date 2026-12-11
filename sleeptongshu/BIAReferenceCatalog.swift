@@ -23,6 +23,6 @@ enum BIAReferenceCatalog {
         return values
     }()
     static func entry(_ metric: BIAMetric) -> Entry? { entries[metric.rawValue] }
-    static let attribution = "厂家说明 · 科普参考，非诊断"
+    static let attribution = "科普参考，非诊断"
     static let limitations = "以下为参数表原文的一般性描述，不代表对你的疾病判断或个人处方。设备骨量不等于骨密度，钠钾比不等于血液检测；不要据此自行调整饮水、盐钾或营养补充剂。以设备说明和专业意见为准。"
 }

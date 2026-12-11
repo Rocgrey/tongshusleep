@@ -1,0 +1,47 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+Kistol
+Saturday, April 3, 2021 - 10:59
+Art Type:
+Music
+Tags:
+Nostalgic
+neoclassical
+Classical
+piano
+soft
+relaxing
+gentle
+town
+bittersweet
+happy
+calm
+loopable
+looped
+loop
+License(s):
+CC0
+Collections:
+Beyond the Alley
+Cozy music
+Traveling Circus
+Wynona Lake
+Favorites:
+6
+Preview:
+If any errors arise when using the "Looped" version, please let me know!
+Ogg version encoded at q0.8 / 256 kbps vbr.
+Copyright/Attribution Notice:
+Music by Kistol.
+File(s):
+forget_me_not_in_f_major.ogg
+5 Mb
+[
+360
+download(s)]
+forget_me_not_in_f_major_looped.ogg
+3.3 Mb
+[
+442
+download(s)]

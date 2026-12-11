@@ -185,6 +185,7 @@ enum GroveSoundRenderer {
         }
         let source = pcm
         var low = 0.0, mid = 0.0, deep = 0.0
+        var pink = [Double](repeating: 0, count: 7)
         let lowAlpha = 1 - exp(-2 * .pi * 180 / Double(rate))
         let midAlpha = 1 - exp(-2 * .pi * 1800 / Double(rate))
         let deepAlpha = 1 - exp(-2 * .pi * 45 / Double(rate))
@@ -210,7 +211,18 @@ enum GroveSoundRenderer {
                 case 21:
                     let wind = low * (0.5 + 0.3 * sin(phase * 2)) + deep * 0.8
                     pcm[index] = Float(tanh(wind * 4) / 4)
-                case 22: pcm[index] = Float(white * 0.7 + mid * 0.3)
+                case 22:
+                    // Paul Kellet's pink filter: approximately -3dB/octave, followed by
+                    // gentle treble reduction. Reset/settle on the periodic source above.
+                    pink[0] = 0.99886 * pink[0] + white * 0.0555179
+                    pink[1] = 0.99332 * pink[1] + white * 0.0750759
+                    pink[2] = 0.96900 * pink[2] + white * 0.1538520
+                    pink[3] = 0.86650 * pink[3] + white * 0.3104856
+                    pink[4] = 0.55000 * pink[4] + white * 0.5329522
+                    pink[5] = -0.7616 * pink[5] - white * 0.0168980
+                    let colored = pink.reduce(0, +) + white * 0.5362
+                    pink[6] = white * 0.115926
+                    pcm[index] = Float(colored * 0.08 + mid * 0.12)
                 default: pcm[index] = Float(deep * 2)
                 }
             }

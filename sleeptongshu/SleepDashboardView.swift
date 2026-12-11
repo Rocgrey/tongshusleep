@@ -329,7 +329,7 @@ struct SleepDashboardView: View {
             if NightlySleepPolicy.showsExample(source: source, records: trend) {
                 SleepExampleCharts(source: source, trendOnly: true, days: trendDays)
             } else {
-                SleepTrendChart(records: trend, metric: .duration, goal: goal).accessibilityIdentifier("sleepRealTrend")
+                SleepTrendChart(records: trend, metric: .duration, goal: goal, dayCount: trendDays).accessibilityIdentifier("sleepRealTrend")
             }
         }
     }
@@ -416,7 +416,7 @@ struct TrendsView: View {
         Text("不同来源分别统计，示例不会与真实记录混合。手机时长为信号估算，未能估算的记录不计入平均。")
             .font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
         if periodRecords.isEmpty {
-            ContentUnavailableView("暂无这段时间的记录", systemImage: "chart.bar", description: Text("添加睡眠记录后查看趋势。"))
+            SleepTrendChart(records: [], metric: metric, goal: goal, dayCount: days)
         } else {
             VStack(alignment: .leading, spacing: 15) {
                 if let record = periodRecords.last { SourceTag(source: record.source) }
@@ -424,7 +424,7 @@ struct TrendsView: View {
                     .pickerStyle(.segmented).accessibilityIdentifier("trendMetric")
                 if durations.isEmpty {
                     Text("这段时间仅有卧床记录，尚无可统计的真实睡眠时长。").font(.subheadline).foregroundStyle(SleepPalette.muted)
-                } else { SleepTrendChart(records: periodRecords, metric: metric, goal: goal) }
+                } else { SleepTrendChart(records: periodRecords, metric: metric, goal: goal, dayCount: days) }
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("日均睡眠时长").font(.subheadline).foregroundStyle(SleepPalette.muted)

@@ -171,19 +171,29 @@ struct CanopyAppearanceView: View {
             }.listRowBackground(SleepPalette.surface)
             ForEach([false,true], id: \.self) { warm in
             Section(warm ? "暖色心情" : "柔和夜色") {
-                ForEach(CanopyPalette.allCases.filter { $0.isWarm == warm }) { item in
-                    Button { palette = item.rawValue } label: {
-                        HStack {
-                            HStack(spacing: -4) { ForEach(0..<4) { i in Circle().fill(item.pigments[i].color).frame(width: 24, height: 24).overlay(Circle().stroke(SleepPalette.line, lineWidth: 0.5)) } }
-                            Text(item.title).foregroundStyle(SleepPalette.ink)
-                            Spacer()
-                            if palette == item.rawValue { Image(systemName: "checkmark.circle.fill").foregroundStyle(SleepPalette.teal) }
-                        }.frame(minHeight: 44)
-                    }.accessibilityIdentifier("canopyPalette-" + item.id).accessibilityValue(palette == item.id ? "已选择" : "未选择")
-                }
-            }.listRowBackground(SleepPalette.surface)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 12)], spacing: 12) {
+                    ForEach(CanopyPalette.allCases.filter { $0.isWarm == warm }) { item in
+                        Button { palette = item.rawValue } label: {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 0) {
+                                    ForEach(0..<4) { i in Rectangle().fill(item.pigments[i].color) }
+                                }.frame(height: 36).clipShape(RoundedRectangle(cornerRadius: 8))
+                                HStack(spacing: 6) {
+                                    Text(item.title).font(.subheadline.weight(.medium))
+                                    Spacer(minLength: 0)
+                                    Image(systemName: palette == item.rawValue ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(palette == item.rawValue ? SleepPalette.teal : SleepPalette.muted)
+                                }.foregroundStyle(SleepPalette.ink)
+                            }.padding(12).frame(maxWidth: .infinity, minHeight: 92)
+                                .background { CanopyCardSurface() }
+                                .overlay { RoundedRectangle(cornerRadius: SleepPalette.Layout.radius).strokeBorder(palette == item.rawValue ? SleepPalette.teal : .clear, lineWidth: 2) }
+                        }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("canopyPalette-" + item.id)
+                            .accessibilityValue(palette == item.id ? "已选择" : "未选择")
+                    }
+                }.padding(.vertical, 6).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            }.listRowBackground(Color.clear)
             }
-            Section("界面质感") { Picker("质感", selection: $texture) { ForEach(CanopyTexture.allCases) { Text($0.title).tag($0.id) } }.pickerStyle(.inline).labelsHidden() }.listRowBackground(SleepPalette.surface)
+            Section("界面质感") { Picker("质感", selection: $texture) { ForEach(CanopyTexture.allCases) { Text($0.title).tag($0.id) } } }.listRowBackground(SleepPalette.surface)
             Section("开场小故事") {
                 Toggle("开场音乐与音效", isOn: $openingSound).accessibilityIdentifier("openingSoundSetting")
                 Picker("故事", selection: $story) { ForEach(CanopyStory.allCases) { Text($0.title).tag($0.id) } }
@@ -202,6 +212,7 @@ struct CanopyAppearanceView: View {
             }.listRowBackground(SleepPalette.surface)
         }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
             .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
             .onChange(of: yawnVoice) { _, _ in audioPreview.stop() }
             .onChange(of: openingSound) { _, _ in audioPreview.stop() }
             .onChange(of: replay) { _, _ in audioPreview.stop() }

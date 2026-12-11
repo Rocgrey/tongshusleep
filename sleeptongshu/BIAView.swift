@@ -100,7 +100,7 @@ struct BIAView: View {
                 "这份报告来自 BIO 返回的 BIAOutput 体成分结果，不使用 App 自编公式补算。这里只作个人记录和科普参考，不作诊断。",
                 "佩戴手环，手指轻触左右两侧电极，保持安静，双手不要相碰。以设备说明和适用条件为准。",
                 "测量约 35 秒后读取设备历史。实时结果标记不代表完整报告，旧历史也可能被读到。",
-                "当前协议未给出体成分测量日期、设备使用的身高体重资料、算法版本和参考人群。首次读取新报告时附上当前账号填写的资料快照，仅为读取时的背景资料，不代表设备实际使用了这些输入。旧报告不追补资料。",
+                "新版协议包含测量时间；仅在设备时间和时区可校验时展示，旧版未提供则留空。协议未确认设备使用的身高体重、算法版本和参考人群。首次读取附上当前账号资料快照，不代表设备实际使用了这些输入。旧报告不追补资料。",
                 "范围、名词解释、结果和建议取自随附 BIA 参数表原文。" + BIAReferenceCatalog.attribution + "。" + BIAReferenceCatalog.limitations,
                 "参考分组优先沿用报告首次读取时的资料，也可单独切换，仅影响科普对照，不改动设备数值。未满18岁不套用成人档位。肌肉量、去脂体重表中单位为百分比，但协议返回 kg，因此不套用该范围。",
                 "BMI 本地对照只由填写的身高体重计算，不覆盖设备 BMI，不据此计算体脂率。测量资料仅保存于当前账号的本机空间，尚无云端资料同步接口。",
@@ -269,7 +269,7 @@ struct BIAView: View {
                 Text("固件：\(report.firmware ?? "未提供") · 历史类型 15 · 序号 \(report.sequence)")
                 Text("首次读取：\(report.readAt.formatted())")
                 Text("最近读取：\(report.lastReadAt.formatted())")
-                Text("测量时间：设备未提供。历史报告按读取时间排列，不代表每天测量。")
+                Text(report.measuredAt.map { "测量时间：" + $0.formatted() } ?? "测量时间：设备未提供可校验时间。")
                 Text(report.readingProfile.map { "首次读取资料：" + $0.summary } ?? "首次读取资料：未记录，不追补历史资料。")
                 if let profile = report.readingProfile {
                     Text("资料录入于：" + profile.recordedAt.formatted() + "；非设备确认的测量输入。")
@@ -449,7 +449,7 @@ private struct BIAReferenceBar: View {
                         .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                 }
             }.fixedSize(horizontal: false, vertical: true)
-            Text("厂家说明 · 科普参考，非诊断").font(.caption2).foregroundStyle(SleepPalette.muted)
+            Text(BIAReferenceCatalog.attribution).font(.caption2).foregroundStyle(SleepPalette.muted)
         }.accessibilityElement(children: .ignore)
             .accessibilityLabel(metric.title + "，" + (reference.status(for: value) ?? "无结果") + "，科普参考。分界值 " + reference.boundaries.map { $0.formatted() }.joined(separator: "、"))
             .accessibilityIdentifier("biaRange-" + metric.rawValue)

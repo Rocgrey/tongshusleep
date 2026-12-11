@@ -144,9 +144,6 @@ struct GroveRelaxView: View {
                     ForEach(content.items.filter { ["noise", "breathing", "goodnight", "story"].contains($0.kind) }) { item in
                         NavigationLink { ClassroomDetailView(item: item) } label: { ContentTile(item: item) }.buttonStyle(GrovePressStyle())
                     }
-                    NavigationLink { ReminderSettingsView() } label: {
-                        GroveFeatureRow(title: "设置睡前提醒", subtitle: "到点提醒，点击后自主开始监测或放松", icon: "bell.badge", tint: SleepPalette.awake)
-                    }.buttonStyle(GrovePressStyle())
                 }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)
                 .task(id: "\(isSelected)|\(routes.deliveryID)|\(routes.target ?? "")") {
@@ -240,9 +237,11 @@ struct GroveCenterView: View {
                     Button { module = .health } label: {
                         GroveFeatureRow(title: "身体状态", subtitle: "从系统健康读取真实记录", icon: "heart.text.clipboard", tint: GroveColor.coral.tint).groveWash(.coral)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveHealth")
-                    NavigationLink { BIAEntryView(client: scanner.wearable) } label: {
-                        GroveFeatureRow(title: "生物阻抗与体成分", subtitle: "BIO 测量 · 本机报告", icon: "waveform.path.ecg", tint: SleepPalette.rem).groveWash(.lavender)
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("biaEntry")
+                    if scanner.isBIO7349Connected {
+                        NavigationLink { BIAEntryView(client: scanner.wearable) } label: {
+                            GroveFeatureRow(title: "生物阻抗与体成分", subtitle: "BIO-7349 测量 · 本机报告", icon: "waveform.path.ecg", tint: SleepPalette.rem).groveWash(.lavender)
+                        }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("biaEntry")
+                    }
                     Divider()
                     SectionHeading(title: "为自己设定节奏")
                     NavigationLink { ReminderSettingsView() } label: {

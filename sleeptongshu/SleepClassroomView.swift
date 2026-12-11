@@ -335,13 +335,9 @@ struct ClassroomVideoView: View {
         }.navigationTitle("课程播放").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { toggleOrientation() } label: {
-                        Image(systemName: isLandscape ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    }
-                    .accessibilityLabel(isLandscape ? "退出横屏" : "横屏播放")
-                    .help(isLandscape ? "退出横屏" : "横屏播放")
+                    Button { dismiss() } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                        .accessibilityLabel("返回课程").accessibilityIdentifier("classroomBack")
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
             .task(id: currentLesson.id) { active = true; await load() }
             .onDisappear { active = false; stop(); CourseOrientation.restorePortrait() }
@@ -349,6 +345,15 @@ struct ClassroomVideoView: View {
     @ViewBuilder private var playerSurface: some View {
         if let player {
             VideoPlayer(player: player).accessibilityIdentifier("classroomVideoPlayer")
+                .overlay(alignment: .bottomTrailing) {
+                    Button { toggleOrientation() } label: {
+                        Image(systemName: isLandscape ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44)
+                            .foregroundStyle(.white).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain).padding(8)
+                        .accessibilityLabel(isLandscape ? "退出横屏" : "横屏播放")
+                        .accessibilityIdentifier("classroomFullscreen")
+                }
                 .onReceive(player.publisher(for: \.status)) { status in
                     if status == .failed { message = "视频暂时无法播放，请检查网络或稍后重试。" }
                 }

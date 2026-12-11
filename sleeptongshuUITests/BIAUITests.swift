@@ -3,7 +3,7 @@ import XCTest
 final class BIAUITests: XCTestCase {
     private func open(report: Bool = false, light: Bool = false, large: Bool = false, fixedReferenceGroup: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
+        app.launchArguments = ["-ui-testing", "-ui-testing-bio-connected", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
         if fixedReferenceGroup { app.launchArguments += ["-biaReferenceSex", "male"] }
         if report { app.launchArguments += ["-ui-testing-bia-report"] }
         if light { app.launchArguments += ["-ui-testing-light"] }
@@ -33,18 +33,30 @@ final class BIAUITests: XCTestCase {
         shot(app, "v0611-bia-profile-synthetic-input")
         let save = app.buttons["biaProfileContinue"]; app.revealElement(save); save.tap()
     }
-    func testMonitoringEntryAlsoRequiresProfileBeforeMeasurement() {
+    func testMonitoringDoesNotDuplicateBIAEntry() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing", "-ui-testing-reduce-motion", "-ui-testing-reset-theme"]
+        app.launchArguments = ["-ui-testing", "-ui-testing-bio-connected", "-ui-testing-reduce-motion", "-ui-testing-reset-theme"]
         app.launch()
         app.openGroveSection("监测与设备")
         app.segmentedControls["monitorMode"].buttons["设备检测"].tap()
-        let entry = app.buttons["biaEntry"]; app.revealElement(entry); entry.tap()
-        XCTAssertTrue(app.textFields["biaProfileHeight"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["biaProfileContinue"].isEnabled)
-        XCTAssertFalse(app.buttons["startBIA"].exists)
-        shot(app, "v0611-monitoring-bia-empty-profile")
+        XCTAssertFalse(app.buttons["biaEntry"].exists)
+        shot(app, "monitoring-without-duplicate-bia-entry")
+    }
+    func testCenterShowsBIAOnlyForConnectedBIO7349() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let base = ["-ui-testing", "-ui-testing-reduce-motion", "-ui-testing-reset-theme", "-ui-testing-bia-report"]
+        for connection in [nil, "-ui-testing-other-connected", "-ui-testing-bio-connected"] as [String?] {
+            app.launchArguments = base + (connection.map { [$0] } ?? [])
+            app.launch()
+            XCTAssertTrue(app.tabBars.buttons["用户中心"].waitForExistence(timeout: 8))
+            app.tabBars.buttons["用户中心"].tap()
+            app.revealElement(app.buttons["enhancedSettings"])
+            XCTAssertEqual(app.buttons.matching(identifier: "biaEntry").count, connection == "-ui-testing-bio-connected" ? 1 : 0)
+            shot(app, connection == "-ui-testing-bio-connected" ? "center-bia-connected-test-state" : connection == nil ? "center-bia-disconnected-test-state" : "center-bia-other-device-test-state")
+            app.terminate()
+        }
     }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = name
@@ -110,7 +122,7 @@ final class BIAUITests: XCTestCase {
         let fatConclusion = app.buttons["biaConclusion-bodyFatPercentage-help"]
         revealReportElement(app, fatConclusion)
         XCTAssertTrue(fatConclusion.label.contains("偏高"))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "厂家说明 · 科普参考，非诊断")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "科普参考，非诊断")).firstMatch.exists)
         revealReportElement(app, app.staticTexts["biaTitle-bodyFatPercentage"])
         shot(app, "bia-featured-metric")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "biaRange-muscleMassKg").firstMatch.exists)

@@ -173,7 +173,15 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 2720;
-				TargetAttributes = { A10000000000000000000005 = { SystemCapabilities = { com.apple.HealthKit = { enabled = 1; }; }; }; };
+				TargetAttributes = {
+					A10000000000000000000005 = {
+						SystemCapabilities = {
+							com.apple.HealthKit = {
+								enabled = 1;
+							};
+						};
+					};
+				};
 			};
 			buildConfigurationList = A10000000000000000000008 /* Build configuration list for PBXProject "sleeptongshu" */;
 			compatibilityVersion = "Xcode 16.0";
@@ -372,18 +380,21 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = Configuration/HealthKit.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
-				DEVELOPMENT_TEAM = 6HHDS2N87X;
+				CURRENT_PROJECT_VERSION = 48;
+				DEVELOPMENT_TEAM = PJXSPDSXYW;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Configuration/AppInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "桐深睡眠";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "允许 桐深睡眠 发现和连接你选择的穿戴设备。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "读取你允许的睡眠时间与阶段，在本机展示睡眠图表和来源；启用自动同步后，睡眠及步数同步到当前登录账号，不写回系统健康。健康概览还可读取你允许的心率、HRV、血氧、呼吸、步数、距离、能量、身体测量、体能训练、血压、最大摄氧量及年龄参考资料。你可选择允许读取的项目，在个人页关闭自动同步。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "主动开启手机监测后在本机分析声音与疑似鼾声；另行同意后保存候选语音片段，仅保存在本机，可回听、删除和主动导出。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "手机监测使用加速度传感器观察床面体动，辅助估算安静时段。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MARKETING_VERSION = 0.6.11;
+				MARKETING_VERSION = 0.6.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.rocgrey.sleeptongshu;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SLEEP_HEALTHKIT_ENABLED = YES;
@@ -400,18 +411,21 @@
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = Configuration/HealthKit.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
-				DEVELOPMENT_TEAM = 6HHDS2N87X;
+				CURRENT_PROJECT_VERSION = 48;
+				DEVELOPMENT_TEAM = PJXSPDSXYW;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Configuration/AppInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "桐深睡眠";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "允许 桐深睡眠 发现和连接你选择的穿戴设备。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "读取你允许的睡眠时间与阶段，在本机展示睡眠图表和来源；启用自动同步后，睡眠及步数同步到当前登录账号，不写回系统健康。健康概览还可读取你允许的心率、HRV、血氧、呼吸、步数、距离、能量、身体测量、体能训练、血压、最大摄氧量及年龄参考资料。你可选择允许读取的项目，在个人页关闭自动同步。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "主动开启手机监测后在本机分析声音与疑似鼾声；另行同意后保存候选语音片段，仅保存在本机，可回听、删除和主动导出。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "手机监测使用加速度传感器观察床面体动，辅助估算安静时段。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MARKETING_VERSION = 0.6.11;
+				MARKETING_VERSION = 0.6.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.rocgrey.sleeptongshu;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SLEEP_HEALTHKIT_ENABLED = YES;
@@ -498,18 +512,21 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
-				DEVELOPMENT_TEAM = 6HHDS2N87X;
+				CURRENT_PROJECT_VERSION = 48;
+				DEVELOPMENT_TEAM = PJXSPDSXYW;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Configuration/AppInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "桐深睡眠";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "允许 桐深睡眠 发现和连接你选择的穿戴设备。";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "读取你允许的睡眠时间与阶段，在本机展示睡眠图表和来源；启用自动同步后，睡眠及步数同步到当前登录账号，不写回系统健康。健康概览还可读取你允许的心率、HRV、血氧、呼吸、步数、距离、能量、身体测量、体能训练、血压、最大摄氧量及年龄参考资料。你可选择允许读取的项目，在个人页关闭自动同步。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "主动开启手机监测后在本机分析声音与疑似鼾声；另行同意后保存候选语音片段，仅保存在本机，可回听、删除和主动导出。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "手机监测使用加速度传感器观察床面体动，辅助估算安静时段。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				MARKETING_VERSION = 0.6.11;
+				MARKETING_VERSION = 0.6.14;
 				PRODUCT_BUNDLE_IDENTIFIER = com.rocgrey.sleeptongshu;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

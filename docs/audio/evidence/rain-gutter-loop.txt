@@ -1,0 +1,33 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+Ogrebane
+Saturday, October 2, 2010 - 07:50
+Art Type:
+Sound Effect
+Tags:
+rain
+Gutter
+Ambient
+ambience
+background
+Other
+License(s):
+CC0
+Collections:
+Ambient Sounds
+MySFX
+SFX
+Sound Effect
+Sound Effects
+Favorites:
+12
+Preview:
+A .mp3 loop of rain falling on a roof and into a gutter. I have a .wav version, but it's 15+ mb, and my bandwitdth limit won't accommodate that. :(
+Don't know how you'd use it exactly, perhaps as a background element for a rooftop level of some side-scrolling arcade game? But it loops really nicely (surprisingly, since I normally have to work for quite a while to get something to loop satisfactorily).
+File(s):
+rain-gutter-loop_0.mp3
+1.5 Mb
+[
+685
+download(s)]

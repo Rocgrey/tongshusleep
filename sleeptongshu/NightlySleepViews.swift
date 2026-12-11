@@ -128,7 +128,7 @@ struct SleepExampleCharts: View {
         VStack(alignment: .leading, spacing: 18) {
             if trendOnly {
                 exampleLabel
-                SleepTrendChart(records: Array(examples.prefix(days ?? range)), metric: .duration, goal: 8)
+                SleepTrendChart(records: Array(examples.prefix(days ?? range)), metric: .duration, goal: 8, dayCount: days ?? range)
             } else if signalsOnly, let record = examples.first {
                 Label("示例 · 非本人数据", systemImage: "eye").font(.caption).foregroundStyle(SleepPalette.muted)
                 HeartRateChart(samples: record.heartSamples)
@@ -159,7 +159,7 @@ struct SleepExampleCharts: View {
                             .pickerStyle(.segmented).frame(maxWidth: 150).accessibilityIdentifier("exampleTrendRange")
                     }
                     Label("示例 · 非本人数据", systemImage: "eye").font(.caption).foregroundStyle(SleepPalette.muted)
-                    SleepTrendChart(records: Array(examples.prefix(range)), metric: .duration, goal: 8)
+                    SleepTrendChart(records: Array(examples.prefix(range)), metric: .duration, goal: 8, dayCount: range)
                 }
             }
         }.accessibilityElement(children: .contain).accessibilityIdentifier(trendOnly ? "sleepExampleTrendOnly" : signalsOnly ? "sleepExampleSignalsOnly" : "sleepExampleCharts")
@@ -213,26 +213,57 @@ struct NightlyPracticeDestination: View {
 }
 
 struct SleepEveningGuide: View {
-    @State private var help: MetricHelp?
+    @State private var selectedTip: EveningTip?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 ContentCover(name: "kepu-02", ratio: 2)
                 Text("给今晚一个好收尾").font(.title2.bold())
-                tip("调暗一点", "lightbulb.min.fill", "睡前逐渐调暗灯光，让环境更安静舒适。")
+                tip("调暗灯光", "lightbulb.min.fill", "睡前 30–60 分钟，逐渐降低室内灯光亮度。\n\n· 关闭明亮的顶灯\n· 使用柔和的暖色灯光\n· 减少强光刺激")
                 tip("放下屏幕", "iphone.slash", "减少让自己兴奋或不停滑动的内容，给休息留一点过渡时间。")
                 tip("困了再休息", "moon.stars.fill", "不用追赶入睡，也不必反复看时间。如果躺着越来越烦躁，可以先做一件安静的事，感觉困倦后再休息。")
                 NavigationLink { BreathingView() } label: { Label("跟着呼吸放松", systemImage: "wind").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.primary))
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }.navigationTitle("睡前小习惯").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
-            .sheet(item: $help) { MetricHelpSheet(help: $0) }
+            .sheet(item: $selectedTip) { tip in EveningTipSheet(tip: tip) }
     }
     private func tip(_ title: String, _ icon: String, _ body: String) -> some View {
-        Button { help = .init(title: title, body: body + "\n\n通用睡前习惯建议，不是完整的个体化睡眠干预方案。") } label: {
+        Button { selectedTip = EveningTip(title: title, symbol: icon, body: body) } label: {
             HStack(spacing: 18) {
                 Image(systemName: icon).font(.title).foregroundStyle(SleepPalette.deep).frame(width: 50, height: 54)
                 Text(title).font(.headline); Spacer(); Image(systemName: "info.circle")
             }.foregroundStyle(SleepPalette.ink).padding(12).background { CanopyCardSurface() }
         }.buttonStyle(GrovePressStyle())
+    }
+}
+
+private struct EveningTip: Identifiable {
+    let title: String
+    let symbol: String
+    let body: String
+    var id: String { title }
+}
+
+private struct EveningTipSheet: View {
+    let tip: EveningTip
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Image(systemName: tip.symbol).font(.title2).foregroundStyle(SleepPalette.teal)
+                        .frame(width: 44, height: 44).background(SleepPalette.teal.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                    Text(tip.title).font(.title3.bold())
+                    Spacer(minLength: 4)
+                    Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }.accessibilityLabel("关闭说明")
+                }
+                Text(tip.body).font(.body).foregroundStyle(SleepPalette.ink).lineSpacing(6)
+                Text("通用睡前习惯 · 科普参考，非诊断").font(.caption).foregroundStyle(SleepPalette.muted)
+            }.padding(24)
+        }.background { CanopyBackdrop() }
+            .safeAreaInset(edge: .bottom) {
+                Button("知道了") { dismiss() }.buttonStyle(GroveButtonStyle(.primary)).frame(maxWidth: .infinity).padding(20)
+            }
+            .presentationDetents([.medium]).presentationDragIndicator(.visible)
     }
 }

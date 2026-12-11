@@ -1,0 +1,43 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+Thimras
+Monday, July 25, 2022 - 04:11
+Art Type:
+Sound Effect
+Tags:
+ambience
+field recording
+nature
+License(s):
+CC0
+Collections:
+Gar28
+Gumbot 3D
+The Raccoonteur (Pacifist Jam) Assets
+Favorites:
+6
+Preview:
+3 recordings of ambience in different parts of a public park.
+One is close to a copse of trees, featuring birds chattering before the rain.
+The second is a recording of a small river with water falling over a low step, with some bird calls and frogs and other wildlife.
+The third is recorded in an open field with more intense wind.
+All recordings were made in a public park in Adelaide, South Australia, in winter.
+All files are recorded at 48kHz.
+To keep the filesize under 100mb, the two largest recordings have a bit depth of 16 bit. The park_ambience_wind file has a bit depth of 24 bit.
+File(s):
+park_ambience_birds.wav
+86.2 Mb
+[
+910
+download(s)]
+park_ambience_river.wav
+99.1 Mb
+[
+677
+download(s)]
+park_ambience_wind.wav
+74 Mb
+[
+826
+download(s)]

@@ -55,7 +55,7 @@ struct NoiseArtwork: View {
                 }
             }
             stars(id < 18 ? 12 : 5)
-            switch id {
+            switch id >= 12 && id <= 17 ? id + 16 : id {
             case 0: // Moonlit piano.
                 moon(0.71,0.12); hill(0.79,0.2,accent.color.opacity(0.16)); box(0.12,0.50,0.66,0.30,deep.color); keys(0.17,0.48,9)
             case 1: // Felt piano by a warm window.
@@ -119,6 +119,39 @@ struct NoiseArtwork: View {
                 ellipse(0.22,0.75,0.2,0.10,accent.color); ellipse(0.68,0.59,0.14,0.08,deep.color)
             case 21: // Pine grove.
                 moon(0.68,0.13); hill(0.75,2,accent.color.opacity(0.2)); tree(0.20,0.88,0.9); tree(0.47,0.91,1.2); tree(0.76,0.93,0.75)
+            case 28: // Recorded woodland.
+                moon(0.70,0.12); hill(0.75,1,accent.color.opacity(0.25))
+                tree(0.18,0.93,0.95); tree(0.48,0.95,1.3); tree(0.81,0.93,0.8)
+                for i in 0..<3 { let x = 0.28 + Double(i) * 0.18
+                    line([.init(x: x-0.04,y: 0.28),.init(x: x,y: 0.31),.init(x: x+0.04,y: 0.27)],paper.opacity(0.75),2)
+                }
+            case 29: // River bend.
+                hill(0.47,2,deep.color); hill(0.64,0.5,accent.color.opacity(0.5))
+                var river = Path(); river.move(to: .init(x: w*0.54,y: h*0.4))
+                river.addCurve(to: .init(x: w*0.40,y: h),control1: .init(x: w*0.08,y: h*0.64),control2: .init(x: w*0.91,y: h*0.72))
+                c.stroke(river,with: .color(paper.opacity(0.75)),style: .init(lineWidth: w*0.13,lineCap: .round))
+            case 30: // A quiet fireplace.
+                box(0.15,0.16,0.70,0.70,deep.color,0.08); box(0.20,0.22,0.60,0.57,sky.color,0.04)
+                line([.init(x: 0.30,y: 0.73),.init(x: 0.70,y: 0.67)],accent.color,9)
+                line([.init(x: 0.31,y: 0.67),.init(x: 0.69,y: 0.75)],paper.opacity(0.6),7)
+                ellipse(0.36,0.36,0.30,0.36,accent.color); ellipse(0.45,0.46,0.15,0.25,paper)
+            case 31: // Meadow at night.
+                moon(0.70,0.12); hill(0.66,1,accent.color.opacity(0.4)); hill(0.85,2,deep.color)
+                for i in 0..<9 { let x = 0.12 + Double(i)*0.09
+                    line([.init(x: x,y: 0.96),.init(x: x+0.025,y: 0.60+Double(i%3)*0.08)],paper.opacity(0.55),2)
+                    ellipse(x,0.48+Double(i%4)*0.07,0.014,0.019,paper.opacity(0.7))
+                }
+            case 32: // Eaves and falling rain.
+                line([.init(x: 0.12,y: 0.31),.init(x: 0.50,y: 0.14),.init(x: 0.88,y: 0.31)],paper,7)
+                box(0.20,0.35,0.60,0.05,accent.color,0.02)
+                for i in 0..<10 { let x = 0.17+Double(i)*0.07, y = 0.48+Double(i%3)*0.1
+                    line([.init(x: x,y: y),.init(x: x-0.02,y: y+0.13)],paper.opacity(0.7),2)
+                }
+            case 33: // Water drops and ripples.
+                ellipse(0.45,0.23,0.08,0.17,paper)
+                for i in 0..<4 {
+                    c.stroke(Path(ellipseIn: .init(x: (0.16+Double(i)*0.06)*w,y: (0.57+Double(i)*0.02)*h,width: (0.68-Double(i)*0.12)*w,height: (0.25-Double(i)*0.04)*h)),with: .color(paper.opacity(0.6-Double(i)*0.1)),lineWidth: 2)
+                }
             case 22: // White-noise clouds.
                 for i in 0..<4 { let x = 0.06+Double(i)*0.20, y = 0.34+Double(i%2)*0.16; ellipse(x,y,0.35,0.24,paper.opacity(0.45+Double(i)*0.1)); ellipse(x+0.08,y-0.09,0.22,0.24,paper.opacity(0.6)) }
                 hill(0.83,1,accent.color.opacity(0.3))

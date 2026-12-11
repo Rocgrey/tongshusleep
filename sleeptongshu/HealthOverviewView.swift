@@ -41,9 +41,8 @@ struct HealthOverviewView: View {
                 }
                 #endif
                 if let error = health.storageError { Text(error).font(.system(size: 12)).foregroundStyle(.red) }
-                healthConnection
-                SystemSleepImportView(showsReadButton: false)
                 ageOverview
+                healthConnection
                 Divider()
                 metricGrid
                 if FitnessAge.change(health.days(for: .vo2), now: .now) != nil {
@@ -119,15 +118,6 @@ struct HealthOverviewView: View {
                     .font(.system(size: 12)).foregroundStyle(health.messageIsError ? SleepPalette.awake : SleepPalette.teal).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("healthRefreshMessage")
             }
-            if let snapshot = health.snapshot {
-                HStack(spacing: 0) {
-                    readStat("数据项目", value: "\(available)", tint: SleepPalette.teal)
-                    readStat("记录来源", value: "\(snapshot.sources.count)", tint: SleepPalette.deep)
-                    readStat("睡眠记录", value: "\(snapshot.sleepRecords.map { HealthSleepReadSummary($0).sleepRecords.count } ?? health.days(for: .sleep).count)", tint: SleepPalette.rose)
-                }.padding(.vertical, 6)
-                Text("上次读取 \(snapshot.readAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
-            }
             Button { showsAccess = true } label: { Label("没有数据？查看授权与同步步骤", systemImage: "questionmark.circle") }
                 .font(.system(size: 12)).accessibilityIdentifier("healthAccessHelp")
         }.padding(.vertical, 4)
@@ -150,17 +140,11 @@ struct HealthOverviewView: View {
             .accessibilityIdentifier("healthReadProgress")
     }
 
-    private func readStat(_ title: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(tint).monospacedDigit()
-            Text(title).font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var ageOverview: some View {
         VStack(alignment: .leading, spacing: SleepPalette.Layout.section) {
             BodyAgeInsightsView(report: bodyAgeReport, actualAge: age, onHelp: showAgeHelp,
                                 onConfigure: { showsSources = true })
+                .accessibilityIdentifier("bodyAgeOverview")
             if let estimate {
                 Label("独立心肺参考：\(estimate.estimate.display) 岁", systemImage: "figure.run")
                     .font(.subheadline).foregroundStyle(SleepPalette.teal)

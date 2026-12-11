@@ -135,10 +135,10 @@ final class SleepGroveUITests: XCTestCase {
         capture(app, "v060-sounds-controls")
         let categories = app.segmentedControls["soundCategory"]
         for _ in 0..<4 where !categories.isHittable { app.swipeUp() }
-        categories.buttons["自然音景"].tap()
+        categories.buttons["屏蔽噪音"].tap()
         XCTAssertTrue(app.buttons["noise-18"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["noise-0"].exists)
-        categories.buttons["助眠音乐"].tap()
+        categories.buttons["降频放松"].tap()
         XCTAssertTrue(app.buttons["noise-0"].waitForExistence(timeout: 5))
         capture(app, "v060-original-sleep-music")
         categories.buttons["全部 24"].tap()

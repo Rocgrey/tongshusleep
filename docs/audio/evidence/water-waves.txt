@@ -1,0 +1,64 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+transitking
+(Submitted by
+qubodup
+)
+Wednesday, July 4, 2012 - 10:25
+Art Type:
+Sound Effect
+Tags:
+ocean
+water
+wave
+splash
+liquid
+License(s):
+CC0
+Collections:
+AK Game Audio
+Assorted_Audio_Assets_Collection
+CC0 Sounds Library
+DnD Style Fantasy Game Sound Effects
+Elemental Verbs Tower Defense
+Horror game
+Legend of Rathnor Parts
+Library of Game Sounds
+Magic Sounds
+maybe assets for Treasure (+other)
+Music and Sound
+MySFX
+qubodup Audio (CC0)
+RPG Sound Archive - Attack, Movement, Hits
+SFX
+Sound Effect
+sound fx
+Water Sounds
+[USING] GAME ASSETS
+Favorites:
+47
+Preview:
+Extracted from
+http://www.freesound.org/people/transitking/sounds/11505/
+File(s):
+wave_01_cc0-11505__transitking__wavesound.flac
+265.3 Kb
+[
+4656
+download(s)]
+wave_02_cc0-11505__transitking__wavesound.flac
+583.2 Kb
+[
+3409
+download(s)]
+wave_03_cc0-11505__transitking__wavesound.flac
+402 Kb
+[
+3086
+download(s)]
+wave_04_cc0-11505__transitking__wavesound.flac
+339 Kb
+[
+3093
+download(s)]

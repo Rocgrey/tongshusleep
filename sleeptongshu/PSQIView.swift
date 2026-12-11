@@ -90,9 +90,9 @@ private struct PSQIForm: View {
                 Text("请根据近 1 个月的通常情况回答。").font(.caption).foregroundStyle(SleepPalette.muted)
                 switch question.input {
                 case .clock:
-                    DatePicker("通常时间", selection: $clock, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden()
+                    DatePicker("通常时间", selection: $clock, displayedComponents: .hourAndMinute).datePickerStyle(.compact)
+                        .frame(minHeight: 48).accessibilityIdentifier("psqiClock")
                         .onChange(of: clock) { _, date in let c = Calendar.current.dateComponents([.hour, .minute], from: date); answers[question.id] = Double((c.hour ?? 0) * 60 + (c.minute ?? 0)) }
-                    Button("确认这个时间") { storeClock() }.buttonStyle(GroveButtonStyle(.secondary))
                 case .minutes, .hours:
                     HStack {
                         TextField(question.input == .minutes ? "分钟" : "小时，可填小数", text: $number).keyboardType(.decimalPad).textFieldStyle(GroveInputStyle()).focused($editingNumber).accessibilityIdentifier("psqiNumber")
@@ -122,7 +122,10 @@ private struct PSQIForm: View {
         }.safeAreaInset(edge: .bottom) { navigationControls }
             .navigationTitle("近一个月的睡眠").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("稍后再做") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                        .accessibilityLabel("稍后再做")
+                }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成输入") { editingNumber = false } }
             }
             .onAppear { restore() }
@@ -140,7 +143,7 @@ private struct PSQIForm: View {
                     guard value.isFinite, value >= 0, value <= limit else { error = "请输入 0 到 \(Int(limit)) 之间的数字。"; return }
                 }
                 if index < 17 { move(1) } else { do { try save(answers) } catch { self.error = error.localizedDescription } }
-            } label: { Label(index == 17 ? "查看结果" : "下一项", systemImage: index == 17 ? "chart.bar.fill" : "arrow.right") }
+            } label: { Label(index == 17 ? "查看结果" : question.input == .clock ? "确认并继续" : "下一项", systemImage: index == 17 ? "chart.bar.fill" : "arrow.right") }
                 .buttonStyle(GroveButtonStyle(.primary, color: scene.color.tint)).accessibilityIdentifier("psqiNext")
         }.buttonBorderShape(.roundedRectangle(radius: 8)).controlSize(.large)
             .padding(.horizontal, 22).padding(.vertical, 12).background(.regularMaterial)

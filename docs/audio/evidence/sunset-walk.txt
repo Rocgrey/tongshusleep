@@ -1,0 +1,63 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+KiluaBoy
+Friday, August 10, 2018 - 22:32
+(function() {
+    var s = document.createElement('script');
+    var t = document.getElementsByTagName('script')[0];
+
+    s.type = 'text/javascript';
+    s.async = true;
+    s.src = '//api.flattr.com/js/0.6/load.js?mode=auto';
+
+    t.parentNode.insertBefore(s, t);
+ })();
+Flattr this item
+Art Type:
+Music
+Tags:
+loop
+dream
+keys
+background
+short
+bgm
+Fantasy
+RPG
+quiet
+Ambient
+License(s):
+CC0
+Collections:
+lol - music
+Save for later
+Serotonin
+Favorites:
+6
+Preview:
+Today i was inspired so i uploaded another track!
+It's a quiet ambient loop, with a sweet melody.
+Hope it comes useful to you!
+More songs and Loops here:
+https://soundcloud.com/kilua-boy
+All my works are free to use, of course.
+Do whatever you feel with them, but
+remember that credits helps a lot!
+(Sometimes i tweet here:
+https://twitter.com/boykilua
+)
+Thanks, Kilua Boy.
+Copyright/Attribution Notice:
+To Kilua Boy if you want.
+File(s):
+SunsetWalk.ogg
+1.8 Mb
+[
+314
+download(s)]
+SunsetWalk.wav
+13.5 Mb
+[
+198
+download(s)]

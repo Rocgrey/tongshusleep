@@ -131,7 +131,7 @@ final class CanopyUITests: XCTestCase {
         app.launchArguments = ["-ui-testing","-ui-testing-reset-theme","-ui-testing-dark"]
         app.launch(); app.tabBars.buttons["助眠工具"].tap()
         XCTAssertFalse(app.buttons["homeAssessment"].exists)
-        for (need,first) in [("beforeBed",0),("nightWaking",18),("earlyWaking",19),("lightSleep",16)] {
+        for (need,first) in [("beforeBed",0),("nightWaking",18),("earlyWaking",19),("lightSleep",21)] {
             let entry = app.buttons["soundNeed-" + need]
             reveal(app,entry); capture(app,"v062-music-needs"); entry.tap()
             XCTAssertTrue(app.buttons["noisePlayPause"].waitForExistence(timeout: 5))

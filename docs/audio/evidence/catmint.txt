@@ -1,0 +1,45 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+Kistol
+Monday, March 29, 2021 - 16:21
+Art Type:
+Music
+Tags:
+neoclassical
+Classical
+piano
+soft
+relaxing
+gentle
+town
+bittersweet
+sad
+calm
+loopable
+looped
+loop
+License(s):
+CC0
+Collections:
+Beyond the Alley
+Cinematic music
+plagues
+Favorites:
+6
+Preview:
+If any errors arise when using the "Looped" version, please let me know!
+Ogg version encoded at q0.8 / 256 kbps vbr.
+Copyright/Attribution Notice:
+Music by Kistol.
+File(s):
+catmint_in_c_major.ogg
+4.4 Mb
+[
+109
+download(s)]
+catmint_in_c_major_looped.ogg
+4.2 Mb
+[
+164
+download(s)]

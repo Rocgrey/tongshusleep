@@ -1,6 +1,8 @@
 import Foundation
 import Dispatch
 import XCTest
+import AVFoundation
+import CryptoKit
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -15,17 +17,99 @@ final class GroveAudioTests: XCTestCase {
         XCTAssertEqual(Set(library.map(\.title)).count, 24)
         XCTAssertEqual(Set(library.map(\.descriptor)).count, 24)
         XCTAssertEqual(Set(library.map(\.family)), Set(0...2))
-        XCTAssertEqual(library.filter { $0.category == .music }.count, 18)
-        XCTAssertEqual(library.filter { $0.category == .nature }.count, 4)
-        XCTAssertEqual(library.filter { $0.category == .noise }.count, 2)
+        XCTAssertEqual(Set(library.map(\.category)), Set(GroveNoise.Category.allCases))
         for sound in library {
             XCTAssertFalse(sound.symbol.isEmpty)
 #if canImport(UIKit)
             XCTAssertNotNil(UIImage(systemName: sound.symbol), sound.symbol)
 #endif
-            XCTAssertTrue(sound.descriptor.contains("合成"))
-            XCTAssertTrue(sound.synthesisDescription.contains("非实地或乐器录音"))
+            if sound.id < 22 {
+                XCTAssertNotNil(sound.recording)
+                XCTAssertFalse(sound.descriptor.contains("合成"))
+                XCTAssertTrue(sound.synthesisDescription.contains(sound.recording!.artist))
+            } else {
+                XCTAssertTrue(sound.synthesisDescription.contains("原创合成噪声"))
+            }
         }
+    }
+
+    func testLicensedRecordingsAreBundledDistinctAttributedAndAudible() throws {
+        let catalog = SleepAudioRecording.catalog
+        XCTAssertEqual(catalog.count, 22)
+        XCTAssertEqual(Set(catalog.map(\.id)), Set(0..<22))
+        XCTAssertEqual(Set(catalog.map(\.sha256)).count, 22)
+        for recording in catalog {
+            let url = try XCTUnwrap(recording.resourceURL, recording.title)
+            XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined(), recording.sha256)
+            XCTAssertFalse(recording.artist.isEmpty)
+            XCTAssertFalse(recording.originalTitle.isEmpty)
+            XCTAssertEqual(recording.license, "CC0 1.0")
+            XCTAssertEqual(recording.licenseURL.host, "creativecommons.org")
+            XCTAssertEqual(recording.sourceURL.scheme, "https")
+            XCTAssertFalse(recording.changes.isEmpty)
+            let player = try AVAudioPlayer(contentsOf: url)
+            XCTAssertTrue(player.prepareToPlay(), recording.title)
+            XCTAssertEqual(player.duration, recording.duration, accuracy: 0.1)
+            let file = try AVAudioFile(forReading: url)
+            let format = file.processingFormat
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192))
+            var square = 0.0, differenceSquare = 0.0, peak: Float = 0, count = 0
+            var allFinite = true
+            var first: Float?, last: Float?
+            var previous: Float?
+            while file.framePosition < file.length {
+                try file.read(into: buffer)
+                guard buffer.frameLength > 0 else { break }
+                for channel in 0..<Int(format.channelCount) {
+                    for index in 0..<Int(buffer.frameLength) {
+                        let value = buffer.floatChannelData![channel][index]
+                        allFinite = allFinite && value.isFinite
+                        square += Double(value * value); peak = max(peak, abs(value)); count += 1
+                    }
+                }
+                for index in 0..<Int(buffer.frameLength) {
+                    let value = buffer.floatChannelData![0][index]
+                    if let previous { differenceSquare += Double((value-previous)*(value-previous)) }
+                    previous = value
+                }
+                if first == nil { first = buffer.floatChannelData![0][0] }
+                last = buffer.floatChannelData![0][Int(buffer.frameLength) - 1]
+            }
+            let rms = sqrt(square / Double(count))
+            XCTAssertTrue(allFinite, recording.title)
+            XCTAssertGreaterThan(rms, 0.005, recording.title)
+            XCTAssertLessThan(rms, 0.09, recording.title)
+            XCTAssertLessThan(peak, 0.65, recording.title)
+            let join = abs(try XCTUnwrap(first) - XCTUnwrap(last))
+            let typicalDifference = sqrt(differenceSquare / Double(count / Int(format.channelCount)))
+            // Compare the join to decoded local sample changes: a high-frequency
+            // recording naturally has a larger adjacent-sample delta than a slow piano.
+            XCTAssertLessThan(Double(join), max(0.02, typicalDifference * 6), "Discontinuous loop: " + recording.title)
+            XCTAssertLessThan(join, 0.1, "Excessive loop transient: " + recording.title)
+        }
+    }
+
+    @MainActor func testRecordingPlaybackPauseResumeSwitchAndStopKeepTimerOwnership() async {
+        let audio = WhiteNoisePlayer.shared
+        audio.stop()
+        defer { audio.stop() }
+        await audio.start(minutes: 15, sound: GroveNoise.library[0])
+        XCTAssertTrue(audio.playing)
+        XCTAssertNil(audio.message)
+        let deadline = audio.deadline
+        audio.pause()
+        XCTAssertFalse(audio.playing)
+        XCTAssertEqual(audio.deadline, deadline)
+        XCTAssertTrue(audio.resume())
+        XCTAssertEqual(audio.deadline, deadline)
+        await audio.start(minutes: 5, sound: GroveNoise.library[18])
+        XCTAssertTrue(audio.playing)
+        XCTAssertEqual(audio.sound.id, 18)
+        XCTAssertEqual(audio.deadline!.timeIntervalSinceNow, 300, accuracy: 2)
+        audio.stop()
+        XCTAssertFalse(audio.playing)
+        XCTAssertNil(audio.deadline)
+        XCTAssertFalse(audio.resume())
     }
 
     func testDeterministicRenderingAndInvalidDimensions() {

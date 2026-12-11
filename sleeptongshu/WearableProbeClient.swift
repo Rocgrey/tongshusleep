@@ -129,6 +129,8 @@ final class WearableProbeClient: ObservableObject {
     @Published private(set) var biaAcquisition = BIAAcquisition()
     @Published private(set) var biaSecondsRemaining = 35
     @Published private(set) var biaDeviceConnected = false
+    @Published private(set) var biaMeasurementPending = false
+    private var pendingBIAOwner: String?
     var biaScope: (() -> String?)?
     var onBIAReports: (([BIAReport], String) -> Void)?
     private var biaTask: Task<Void, Never>?
@@ -395,6 +397,12 @@ final class WearableProbeClient: ObservableObject {
             }
         }
         checkpoint()
+        if biaMeasurementPending {
+            let owner = pendingBIAOwner
+            biaMeasurementPending = false; pendingBIAOwner = nil
+            if owner != nil, biaScope?() == owner, canMeasureBIA { startBIA() }
+            else { biaStatus = "连接或账号已变化，请重新确认测量。" }
+        }
     }
 
     func didSaveHistory(count: Int?, total: Int, error: String? = nil) {
@@ -539,6 +547,19 @@ final class WearableProbeClient: ObservableObject {
         biaDeviceConnected && isConnected && !isBusy && WearableHistoryDecoder.isBIO(model: report?.observedModel, firmware: report?.observedFirmware)
     }
 
+    var canQueueBIA: Bool {
+        biaDeviceConnected && isConnected && isBusy && task != nil && !biaState.isActive &&
+            WearableHistoryDecoder.isBIO(model: report?.observedModel, firmware: report?.observedFirmware)
+    }
+
+    func requestBIAAfterSync() {
+        guard let owner = biaScope?() else { return }
+        if canMeasureBIA { startBIA(); return }
+        guard canQueueBIA else { biaStatus = "请先连接 BIO 手环。"; return }
+        pendingBIAOwner = owner; biaMeasurementPending = true
+        biaStatus = "同步结束后开始测量，请保持电极接触。可随时取消。"
+    }
+
     func resetBIAStatus() {
         cancelBIA()
         biaState = .idle; biaStatus = "准备好后，主动开始一次测量"
@@ -603,7 +624,7 @@ final class WearableProbeClient: ObservableObject {
                 if !self.biaRows.isEmpty {
                     self.onBIAReports?(self.biaRows, owner)
                     self.biaState = .completed
-                    self.biaStatus = "已读取 \(self.biaRows.count) 份设备结果；重复记录会合并。设备未提供测量时间，请勿将旧结果视作本次新测量。"
+                    self.biaStatus = "已读取 \(self.biaRows.count) 份设备结果；重复记录会合并。请核对测量时间，历史报告不等于本次新结果。"
                 } else {
                     self.biaState = .failed
                     self.biaStatus = self.failedTypes.contains(15) ? "设备未接受体成分历史读取，请核对固件支持。" :
@@ -619,6 +640,9 @@ final class WearableProbeClient: ObservableObject {
     }
 
     func cancelBIA() {
+        if biaMeasurementPending {
+            biaMeasurementPending = false; pendingBIAOwner = nil; biaStatus = "已取消等待测量"
+        }
         guard biaState.isActive else { return }
         biaGeneration = UUID(); biaTask?.cancel(); biaTask = nil
         stopBIACommands()

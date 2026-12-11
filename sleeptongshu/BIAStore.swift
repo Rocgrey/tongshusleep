@@ -101,7 +101,14 @@ private actor BIAFiles {
     func saveProfile(_ profile: BIAProfile, url: URL) throws { try save(profile, url: url) }
     func read(_ url: URL) throws -> [BIAReport] {
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        return BIAReport.merge(try JSONDecoder().decode([BIAReport].self, from: Data(contentsOf: url)), into: [])
+        let original = try JSONDecoder().decode([BIAReport].self, from: Data(contentsOf: url))
+        let corrected = try original.map { try $0.correctingProtocolFields() }
+        if corrected != original {
+            let backup = url.appendingPathExtension("before-protocol-v2")
+            if !FileManager.default.fileExists(atPath: backup.path) { try FileManager.default.copyItem(at: url, to: backup) }
+            try save(corrected, url: url)
+        }
+        return BIAReport.merge(corrected, into: [])
     }
     func merge(_ incoming: [BIAReport], url: URL) throws -> [BIAReport] {
         let result = BIAReport.merge(incoming, into: try read(url)); try save(result, url: url); return result

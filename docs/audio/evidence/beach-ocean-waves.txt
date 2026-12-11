@@ -1,0 +1,61 @@
+Source page public metadata retrieved 2026-12-10.
+field-name-author-submitter field-type-ds field-label-above">
+Author:
+jasinski
+(Submitted by
+qubodup
+)
+Wednesday, July 4, 2012 - 10:25
+Art Type:
+Sound Effect
+Tags:
+ocean
+water
+wave
+splash
+liquid
+beach
+swimming
+License(s):
+CC0
+Collections:
+2D Fantasy Survival Horror
+AK Game Audio
+Assorted_Audio_Assets_Collection
+Bal Ental Ambience/Music
+CC0 Sounds Library
+DnD Style Fantasy Game Sound Effects
+Horror game
+Key Pan Blah Me See By Say He She May Game Co
+MySFX
+Nawia
+qubodup Audio (CC0)
+SFX
+Sound Effect
+Sound effects
+Favorites:
+38
+Preview:
+Extracted from
+http://www.freesound.org/people/jasinski/sounds/18363/
+File(s):
+wave_01_cc0-18363__jasinski__alkaibeach.flac
+626.2 Kb
+[
+4084
+download(s)]
+wave_02_cc0-18363__jasinski__alkaibeach.flac
+404.5 Kb
+[
+2673
+download(s)]
+wave_03_cc0-18363__jasinski__alkaibeach.flac
+367.6 Kb
+[
+2490
+download(s)]
+wave_04_cc0-18363__jasinski__alkaibeach.flac
+591.8 Kb
+[
+2390
+download(s)]

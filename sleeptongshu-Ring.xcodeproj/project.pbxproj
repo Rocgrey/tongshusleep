@@ -82,7 +82,15 @@
 			isa = PBXProject;
 			attributes = {
 				LastUpgradeCheck = 2720;
-				TargetAttributes = { C10000000000000000000005 = { SystemCapabilities = { com.apple.HealthKit = { enabled = 1; }; }; }; };
+				TargetAttributes = {
+					C10000000000000000000005 = {
+						SystemCapabilities = {
+							com.apple.HealthKit = {
+								enabled = 1;
+							};
+						};
+					};
+				};
 			};
 			buildConfigurationList = C10000000000000000000002 /* Build configuration list for PBXProject "sleeptongshu-Ring" */;
 			compatibilityVersion = "Xcode 16.0";
@@ -95,7 +103,7 @@
 			);
 			mainGroup = C10000000000000000000003;
 			packageReferences = (
-				D10000000000000000000001 /* XCLocalSwiftPackageReference "swift-protobuf" */,
+				D10000000000000000000001 /* XCLocalSwiftPackageReference "Vendor/SwiftProtobuf" */,
 			);
 			productRefGroup = C10000000000000000000004 /* Products */;
 			projectDirPath = "";
@@ -166,6 +174,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = C10000000000000000000007 /* Configuration/VeepooRing.xcconfig */;
 			buildSettings = {
+				DEVELOPMENT_TEAM = PJXSPDSXYW;
 			};
 			name = Debug;
 		};
@@ -173,6 +182,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = C10000000000000000000007 /* Configuration/VeepooRing.xcconfig */;
 			buildSettings = {
+				DEVELOPMENT_TEAM = PJXSPDSXYW;
 			};
 			name = Release;
 		};
@@ -200,7 +210,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		D10000000000000000000001 /* XCLocalSwiftPackageReference "swift-protobuf" */ = {
+		D10000000000000000000001 /* XCLocalSwiftPackageReference "Vendor/SwiftProtobuf" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Vendor/SwiftProtobuf;
 		};
@@ -209,7 +219,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		D10000000000000000000002 /* SwiftProtobuf */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D10000000000000000000001 /* XCLocalSwiftPackageReference "swift-protobuf" */;
+			package = D10000000000000000000001 /* XCLocalSwiftPackageReference "Vendor/SwiftProtobuf" */;
 			productName = SwiftProtobuf;
 		};
 /* End XCSwiftPackageProductDependency section */

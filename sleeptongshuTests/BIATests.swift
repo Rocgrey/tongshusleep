@@ -3,6 +3,60 @@ import SwiftProtobuf
 @testable import sleeptongshu
 
 final class BIATests: XCTestCase {
+    private func datedOutput() throws -> IW_BIAOutput {
+        var current = BIAWireOutput()
+        var stamp = IW_DateTime(); stamp.dateTime.seconds = 1_700_000_000 + 8 * 3600; stamp.timeZone = 80
+        current.time = stamp
+        current.fields = [2: 21, 3: 14, 4: 42, 5: 55, 6: 35, 7: 5, 8: 2, 9: 10,
+                          10: 1400, 11: 5, 12: 500, 13: 20, 14: 15, 15: 48, 16: 30,
+                          17: 28, 18: 20, 19: 1, 20: 22, 21: 10, 22: 3, 23: 60]
+        return try IW_BIAOutput(serializedBytes: current.serializedData(), partial: true)
+    }
+    func testJuneSDKTimestampShiftsEveryFloatWithoutLosingBodyFat() throws {
+        let legacy = try datedOutput()
+        XCTAssertFalse(legacy.hasBodyFatPercentage) // Same signature as the actual protocol mismatch.
+        let report = try XCTUnwrap(BIAReport.decode(record(legacy), deviceKey: "synthetic", name: "BIO-7349", firmware: "103.0"))
+        XCTAssertEqual(report.availableCount, 22)
+        let expected: [Double] = [21, 14, 42, 55, 35, 5, 2, 10, 1400, 5, 500, 20, 15, 48, 30, 28, 20, 1, 22, 10, 3, 60]
+        for (metric, value) in zip(BIAWireOutput.metrics, expected) { XCTAssertEqual(report[metric], value, metric.title) }
+        XCTAssertEqual(report.measuredAt, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(report.decodingVersion, 2)
+        let roundTrip = try IW_HisData(serializedBytes: XCTUnwrap(Data(base64Encoded: report.payloadBase64)), partial: true)
+        XCTAssertEqual(try roundTrip.thirdPartyDataV2.biaoutputData.serializedData(partial: true), try legacy.serializedData(partial: true))
+    }
+    func testDatedPartialOutputKeepsAbsentAndInvalidValuesMissing() throws {
+        var current = BIAWireOutput(); current.time = IW_DateTime()
+        current.fields = [2: 0, 3: .nan, 4: 40, 5: 101]
+        let decoded = try BIAWireOutput.decode(IW_BIAOutput(serializedBytes: current.serializedData(), partial: true))
+        XCTAssertEqual(decoded.values[BIAMetric.bodyFatPercentage.rawValue], 0)
+        XCTAssertEqual(decoded.values[BIAMetric.muscleMassKg.rawValue], 40)
+        XCTAssertNil(decoded.values[BIAMetric.bodyFatKg.rawValue])
+        XCTAssertNil(decoded.values[BIAMetric.bodyWaterPercentage.rawValue])
+        XCTAssertNil(decoded.values[BIAMetric.bmi.rawValue])
+    }
+    @MainActor func testOldShiftedReportsRepairFromRawPayloadAndKeepOriginalBackup() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let legacy = try datedOutput()
+        var wrong = try decode(legacy)
+        wrong.values = Dictionary(uniqueKeysWithValues: BIAMetric.allCases.compactMap { metric in metric.value(in: legacy).map { (metric.rawValue, $0) } })
+        wrong.decodingVersion = nil; wrong.measuredAt = nil
+        wrong.readingProfile = BIAProfile(heightCM: 170, weightKG: 65, sex: .male, age: 35)
+        let original = try JSONEncoder().encode([wrong])
+        let url = directory.appendingPathComponent(BIAStore.fileName(scope: "test|1"))
+        try original.write(to: url)
+        let store = BIAStore(directory: directory); store.load(scope: "test|1")
+        for _ in 0..<100 where store.isLoadingProfile { try await Task.sleep(for: .milliseconds(10)) }
+        let fixed = try XCTUnwrap(store.reports.first)
+        XCTAssertEqual(fixed.id, wrong.id); XCTAssertEqual(fixed.readAt, wrong.readAt)
+        XCTAssertEqual(fixed.readingProfile, wrong.readingProfile)
+        XCTAssertEqual(fixed[.bodyFatPercentage], 21); XCTAssertEqual(fixed[.bmi], 22)
+        XCTAssertEqual(fixed.availableCount, 22)
+        XCTAssertEqual(try Data(contentsOf: url.appendingPathExtension("before-protocol-v2")), original)
+        XCTAssertEqual(try JSONDecoder().decode([BIAReport].self, from: Data(contentsOf: url)).first, fixed)
+        XCTAssertEqual(try fixed.correctingProtocolFields(), fixed)
+    }
     private func record(_ output: IW_BIAOutput, sequence: UInt32 = 4, at: Date = Date(timeIntervalSince1970: 1_700_000_000)) throws -> WearableProbeRecord {
         var data = IW_HisData(); data.seq = sequence; data.thirdPartyDataV2.biaoutputData = output
         return try WearableProbeProtocol.record(data, type: 15, receivedAt: at)

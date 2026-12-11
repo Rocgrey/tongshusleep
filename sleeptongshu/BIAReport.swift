@@ -115,10 +115,11 @@ struct BIAReport: Codable, Identifiable, Equatable, Sendable {
     var sequence: UInt32
     var values: [String: Double]
     var payloadBase64: String
-    /// The current BIA wire message has no measurement timestamp. Never substitute readAt.
+    /// Only set when a supported wire timestamp is present; never substitute readAt.
     var measuredAt: Date? = nil
     /// User-entered context at first import, NOT inputs verified/sent to the device.
     var readingProfile: BIAProfile? = nil
+    var decodingVersion: Int? = nil
 
     subscript(_ metric: BIAMetric) -> Double? {
         guard let value = values[metric.rawValue], metric.accepts(value) else { return nil }
@@ -134,17 +135,33 @@ struct BIAReport: Codable, Identifiable, Equatable, Sendable {
         } else { wire = try IW_HisData(jsonString: record.protobufJSON) }
         guard wire.hasSeq, wire.seq == record.sequence,
               case .thirdPartyDataV2(let third) = wire.data, case .biaoutputData(let output) = third.data else { return nil }
-        let values = Dictionary(uniqueKeysWithValues: BIAMetric.allCases.compactMap { metric in
-            metric.value(in: output).map { (metric.rawValue, $0) }
-        })
+        let decoded = try BIAWireOutput.decode(output)
+        let values = decoded.values
         guard !values.isEmpty else { return nil }
         let payload = try output.serializedData(partial: true)
         // Same sequence + same content on the same device is the same undated record.
         // Preserve corrections and sequence reuse with different content as separate records.
         let hash = SHA256.hash(data: Data("\(deviceKey)|\(wire.seq)|".utf8) + payload).map { String(format: "%02x", $0) }.joined()
-        return Self(id: hash, readAt: record.receivedAt, lastReadAt: record.receivedAt, deviceKey: deviceKey,
+        var result = Self(id: hash, readAt: record.receivedAt, lastReadAt: record.receivedAt, deviceKey: deviceKey,
                     deviceName: name, firmware: firmware, sequence: wire.seq, values: values,
                     payloadBase64: (try wire.serializedData(partial: true)).base64EncodedString())
+        result.measuredAt = decoded.time.flatMap {
+            WearableHistoryDecoder.date($0, model: "BIO9", firmware: firmware, now: record.receivedAt)
+        }
+        result.decodingVersion = 2
+        return result
+    }
+
+    func correctingProtocolFields() throws -> Self {
+        guard decodingVersion != 2, let bytes = Data(base64Encoded: payloadBase64) else { return self }
+        let wire = try IW_HisData(serializedBytes: bytes, partial: true)
+        let record = try WearableProbeProtocol.record(wire, type: 15, receivedAt: readAt)
+        guard let corrected = try Self.decode(record, deviceKey: deviceKey, name: deviceName, firmware: firmware) else { return self }
+        var result = self
+        result.values = corrected.values
+        result.measuredAt = corrected.measuredAt
+        result.decodingVersion = 2
+        return result
     }
     static func merge(_ incoming: [Self], into existing: [Self]) -> [Self] {
         var result = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

@@ -6,6 +6,9 @@ struct BIOAutoConnectionPolicy {
     private(set) var isPaused = false
     private var failures: [UUID: Int] = [:]
     private var retryDates: [UUID: Date] = [:]
+    private var advertisementRequired: Set<UUID> = []
+
+    func canRetrieve(_ id: UUID) -> Bool { !advertisementRequired.contains(id) }
 
     static func recognizes(_ name: String) -> Bool {
         name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -33,11 +36,13 @@ struct BIOAutoConnectionPolicy {
         isPaused = false
         failures.removeAll()
         retryDates.removeAll()
+        advertisementRequired.removeAll()
     }
 
     mutating func succeeded(_ id: UUID) {
         failures[id] = nil
         retryDates[id] = nil
+        advertisementRequired.remove(id)
     }
 
     @discardableResult
@@ -46,6 +51,7 @@ struct BIOAutoConnectionPolicy {
         let delay: TimeInterval = [5, 15, 60, 300][count - 1]
         failures[id] = count
         retryDates[id] = now.addingTimeInterval(delay)
+        advertisementRequired.insert(id)
         return delay
     }
 }

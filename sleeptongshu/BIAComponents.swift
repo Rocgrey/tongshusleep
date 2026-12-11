@@ -55,16 +55,18 @@ struct BIAMeasurementDock: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if !client.canMeasureBIA && !client.biaState.isActive {
-                Text(client.isBusy ? "请等待设备同步结束" : "连接 BIO 后可测量")
+            if client.biaMeasurementPending {
+                Label("等待同步完成后测量 · 可取消", systemImage: "clock").font(.caption).foregroundStyle(SleepPalette.teal)
+            } else if !client.canMeasureBIA && !client.biaState.isActive {
+                Text(client.isBusy ? "正在同步 · 可预约本次测量" : "连接 BIO 后可测量")
                     .font(.caption).foregroundStyle(SleepPalette.muted)
             }
             Button {
-                if client.biaState.isActive { client.cancelBIA() } else { showsConfirmation = true }
+                if client.biaState.isActive || client.biaMeasurementPending { client.cancelBIA() } else { showsConfirmation = true }
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: client.biaState.isActive ? "stop.fill" : "waveform.path.ecg")
-                    Text(client.biaState.isActive ? "停止" : "测量").font(.headline)
+                    Image(systemName: client.biaState.isActive || client.biaMeasurementPending ? "stop.fill" : "waveform.path.ecg")
+                    Text(client.biaMeasurementPending ? "取消等待" : client.biaState.isActive ? "停止" : "测量").font(.headline)
                     if client.biaState == .measuring {
                         Text("\(client.biaSecondsRemaining)s").font(.subheadline.monospacedDigit())
                     } else if client.biaState == .reading { ProgressView().tint(SleepPalette.onAccent) }
@@ -75,7 +77,7 @@ struct BIAMeasurementDock: View {
             }.buttonStyle(GrovePressStyle())
                 .disabled(!client.biaState.isActive && store.scope == nil)
                 .accessibilityIdentifier("startBIA")
-                .accessibilityLabel(client.biaState.isActive ? "停止体成分测量" : "测量")
+                .accessibilityLabel(client.biaMeasurementPending ? "取消等待测量" : client.biaState.isActive ? "停止体成分测量" : "测量")
         }.padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 12)
             .frame(maxWidth: 680).frame(maxWidth: .infinity)
             .background(SleepPalette.background.opacity(0.97))
@@ -90,17 +92,17 @@ struct BIAMeasurementDock: View {
                         .safeAreaInset(edge: .bottom) {
                             VStack(spacing: 8) {
                                 if !client.canMeasureBIA {
-                                    Text(client.isBusy ? "请等待设备同步结束" : "请先连接 BIO 手环")
+                                    Text(client.canQueueBIA ? "同步结束后自动开始，请保持电极接触；离开本页会取消。" : "请先连接 BIO 手环")
                                         .font(.caption).foregroundStyle(SleepPalette.muted)
                                 }
                                 Button {
-                                    guard client.canMeasureBIA, store.scope != nil else { return }
+                                    guard client.canMeasureBIA || client.canQueueBIA, store.scope != nil else { return }
                                     showsConfirmation = false
-                                    client.startBIA()
+                                    client.requestBIAAfterSync()
                                 } label: {
-                                    Label("开始测量", systemImage: "waveform.path.ecg").frame(maxWidth: .infinity, minHeight: 32)
+                                    Label(client.canQueueBIA ? "同步后测量" : "开始测量", systemImage: "waveform.path.ecg").frame(maxWidth: .infinity, minHeight: 32)
                                 }.buttonStyle(GroveButtonStyle(.primary))
-                                    .disabled(!client.canMeasureBIA || store.scope == nil).accessibilityIdentifier("confirmStartBIA")
+                                    .disabled((!client.canMeasureBIA && !client.canQueueBIA) || store.scope == nil).accessibilityIdentifier("confirmStartBIA")
                             }.padding(20).background(SleepPalette.background)
                         }
                 }.presentationDragIndicator(.visible)

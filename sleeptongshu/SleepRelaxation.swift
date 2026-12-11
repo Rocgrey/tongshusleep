@@ -135,7 +135,7 @@ struct BreathingView: View {
     static let shared = WhiteNoisePlayer()
     @Published private(set) var playing = false
     @Published private(set) var message: String?
-    @Published var volume: Float = 0.35 { didSet { player?.volume = volume } }
+    @Published var volume: Float = 0.35 { didSet { applyVolume() } }
     @Published private(set) var deadline: Date?
     @Published private(set) var loading = false
     @Published private(set) var sound = GroveNoise.library[0]
@@ -158,8 +158,13 @@ struct BreathingView: View {
         guard AudioCoordinator.shared.beginPlayback(owner: owner) else { message = "手机正在监测或音频不可用，请结束监测后再播放。"; return }
         AudioCoordinator.shared.stopPlayback = { [weak self] in self?.stop() }
         do {
-            if player == nil || sound != next {
-                // Original music and soundscapes render off the main actor.
+            if next.id < 22 {
+                guard let url = next.recording?.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+                player = try AVAudioPlayer(contentsOf: url)
+                player?.numberOfLoops = -1
+                sound = next
+            } else if player == nil || sound != next {
+                // Only the original pink/brown noise presets need offline synthesis.
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("sleepgrove-noise-\(request).wav")
                 defer { try? FileManager.default.removeItem(at: url) }
                 let job = Task.detached(priority: .utility) { try Self.render(next, to: url) }
@@ -173,14 +178,14 @@ struct BreathingView: View {
             guard AudioCoordinator.shared.ownsPlayback(owner) else { message = "音频任务已切换，未开始播放。"; return }
             AudioCoordinator.shared.stopPlayback = { [weak self] in self?.stop() }
             deadline = .now.addingTimeInterval(Double(minutes) * 60)
-            resume()
+            guard resume() else { stop(); message = "声音未能开始播放，请重试。"; return }
             task?.cancel()
             task = Task { [weak self] in
                 while !Task.isCancelled {
                     guard let self, let end = self.deadline else { return }
                     let remaining = end.timeIntervalSinceNow
                     if remaining <= 0 { self.stop(); return }
-                    if self.playing { self.player?.volume = self.volume * AudioCountdown.gain(remaining: remaining) }
+                    if self.playing { self.applyVolume() }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
@@ -189,13 +194,17 @@ struct BreathingView: View {
             stop(); message = "暂时无法播放声音，请稍后重试。"
         }
     }
-    func resume() {
-        guard AudioCoordinator.shared.ownsPlayback(owner), let player, deadline.map({ $0 > .now }) ?? false else { return }
+    @discardableResult func resume() -> Bool {
+        guard AudioCoordinator.shared.ownsPlayback(owner), let player, deadline.map({ $0 > .now }) ?? false else { return false }
         do { try AVAudioSession.sharedInstance().setCategory(.playback); try AVAudioSession.sharedInstance().setActive(true) }
-        catch { message = "音频暂不可用，请稍后再试。"; return }
-        player.volume = volume; playing = player.play()
+        catch { message = "音频暂不可用，请稍后再试。"; return false }
+        player.volume = 0; playing = player.play()
+        if playing { player.setVolume(targetVolume, fadeDuration: 1.2) }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "桐深睡眠 · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
+        return playing
     }
+    private var targetVolume: Float { volume * AudioCountdown.gain(remaining: deadline?.timeIntervalSinceNow ?? 0) }
+    private func applyVolume() { player?.setVolume(targetVolume, fadeDuration: 0.25) }
     func pause() { player?.pause(); playing = false; MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0 }
     func stop() { operation = UUID(); loading = false; rendering?.cancel(); rendering = nil; task?.cancel(); task = nil; player?.stop(); playing = false; deadline = nil; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; AudioCoordinator.shared.endPlayback(owner: owner) }
     nonisolated private static func render(_ sound: GroveNoise, to url: URL) throws {
@@ -206,7 +215,8 @@ struct BreathingView: View {
         let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
         buffer.frameLength = AVAudioFrameCount(count)
-        for i in 0..<count { buffer.floatChannelData![0][i] = samples[i] }
+        // Match the quieter mastered recordings instead of doubling loudness on noise selection.
+        for i in 0..<count { buffer.floatChannelData![0][i] = samples[i] * 0.5 }
         let file = try AVAudioFile(forWriting: url, settings: format.settings); try file.write(from: buffer)
     }
 }
@@ -227,7 +237,7 @@ struct WhiteNoiseView: View {
                     Text("选一段，慢慢入夜").font(.title2.bold())
                     Spacer(minLength: 0)
                     Button {
-                        help = MetricHelp(title: "24 段原创声音", body: "18 段不同乐器音色与旋律的助眠音乐、4 段自然意象音景、2 段柔和噪声。均为原创合成音频，不是现场、歌手或真实乐器录音。\n\n点选声音即可播放。默认 30 分钟后渐弱停止，可在开始前调整。每次换曲重新开始定时。开始手机录音会自动停止音乐。音量保持舒适即可，不保证改善睡眠的效果。")
+                        help = MetricHelp(title: "音乐与自然声", body: "轻缓纯音乐、真实自然录音，以及柔和粉噪与棕噪。按个人感受选择即可，不作为疗效推荐。\n\n默认 30 分钟后渐弱停止，每次换曲重新定时。开始手机录音会自动停止音乐。请保持舒适音量。")
                     } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("声音与定时说明")
                 }
                 Picker("声音分类", selection: $category) {

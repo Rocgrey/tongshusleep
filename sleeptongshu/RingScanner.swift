@@ -80,6 +80,12 @@ final class RingScanner: NSObject, ObservableObject {
     private var isAutomaticScan = false
     private var isAutomaticConnection = false
 
+    /// Saved devices and historical reports must not expose a disconnected capability.
+    var isBIO7349Connected: Bool {
+        guard let connectedName else { return false }
+        return BIOAutoConnectionPolicy.recognizes(connectedName)
+    }
+
     override init() {
         super.init()
         rememberedDevices = rememberedStorage.load().filter { $0.verifiedRing == true || $0.verifiedWearable == true || $0.verifiedConnection == true || RingDevicePolicy.recognizes(name: $0.name) }
@@ -91,6 +97,10 @@ final class RingScanner: NSObject, ObservableObject {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-ui-testing"), ProcessInfo.processInfo.arguments.contains("-ui-testing-probe") {
             wearableProbeAvailable = true
+        }
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            if ProcessInfo.processInfo.arguments.contains("-ui-testing-bio-connected") { connectedName = "BIO-7349" }
+            else if ProcessInfo.processInfo.arguments.contains("-ui-testing-other-connected") { connectedName = "BPH6-6886" }
         }
         #endif
     }
@@ -124,6 +134,7 @@ final class RingScanner: NSObject, ObservableObject {
         }
         guard central.state == .poweredOn, !isScanning else { return }
         if let saved = automaticConnection.preferred(in: rememberedDevices),
+           automaticConnection.canRetrieve(saved.id),
            automaticConnection.accepts(id: saved.id, name: saved.name, remembered: rememberedDevices),
            let peripheral = central.retrievePeripherals(withIdentifiers: [saved.id]).first,
            peripheral.state != .disconnecting {
