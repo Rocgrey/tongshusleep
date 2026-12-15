@@ -1,5 +1,5 @@
 // API prefix only; do not include a share link or JWT in this setting.
-SLEEP_API_BASE_URL = https:/$()/tongshusleep-backend.app.workbuddy.host/api/v1
+SLEEP_API_BASE_URL = https:/$()/sleep.tongshugene.net:8443/api/v1
 SLEEP_GATEWAY_SHARE_CODE =
 // SMS/email recovery matches the deployed v1 request/confirm contract.
 SLEEP_EMAIL_RECOVERY_ENABLED = YES

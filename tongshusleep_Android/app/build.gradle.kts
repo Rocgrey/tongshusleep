@@ -19,7 +19,7 @@ android {
 
         // 与 iOS Configuration/Service.xcconfig 同口径：
         // 只放 API 前缀；网关 sharecode 按仓库约定不提交，见 README。
-        buildConfigField("String", "SLEEP_API_BASE_URL", "\"https://tongshusleep-backend.app.workbuddy.host/api/v1\"")
+        buildConfigField("String", "SLEEP_API_BASE_URL", "\"https://sleep.tongshugene.net:8443/api/v1\"")
         buildConfigField("String", "SLEEP_GATEWAY_SHARE_CODE", "\"\"")
         buildConfigField("boolean", "SLEEP_RECOVERY_ENABLED", "true")
     }

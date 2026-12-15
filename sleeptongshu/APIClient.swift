@@ -2,7 +2,7 @@ import Foundation
 
 /// Shared API prefix; gateway access is separate from the user's JWT session.
 struct APIConfiguration {
-    static let defaultBaseURL = "https://tongshusleep-backend.app.workbuddy.host/api/v1"
+    static let defaultBaseURL = "https://sleep.tongshugene.net:8443/api/v1"
     let baseURL: URL?
     let gatewayCode: String
     init(baseURL: String, gatewayCode: String = "") {
@@ -16,7 +16,10 @@ struct APIConfiguration {
     static var app: APIConfiguration {
         let value = Bundle.main.object(forInfoDictionaryKey: "SleepAPIBaseURL") as? String ?? ""
         let address = value.isEmpty || value.hasPrefix("$(") ? defaultBaseURL : value
-        return APIConfiguration(baseURL: address, gatewayCode: Bundle.main.object(forInfoDictionaryKey: "SleepGatewayShareCode") as? String ?? "")
+        // A local WorkBuddy override must not send its gateway code to the migrated service.
+        let usesGateway = URL(string: address)?.host?.lowercased().hasSuffix(".app.workbuddy.host") == true
+        let gateway = usesGateway ? Bundle.main.object(forInfoDictionaryKey: "SleepGatewayShareCode") as? String ?? "" : ""
+        return APIConfiguration(baseURL: address, gatewayCode: gateway)
     }
 }
 

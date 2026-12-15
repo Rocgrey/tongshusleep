@@ -29,7 +29,7 @@
 `app/build.gradle.kts` 中：
 
 ```kotlin
-buildConfigField("String", "SLEEP_API_BASE_URL", "\"https://tongshusleep-backend.app.workbuddy.host/api/v1\"")
+buildConfigField("String", "SLEEP_API_BASE_URL", "\"https://sleep.tongshugene.net:8443/api/v1\"")
 buildConfigField("String", "SLEEP_GATEWAY_SHARE_CODE", "\"\"")
 ```
 

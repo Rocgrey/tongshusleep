@@ -337,6 +337,25 @@ final class AccountTests: XCTestCase {
         catch { XCTAssertTrue((error as? APIError)?.isUnauthorized == true) }
     }
 
+    func testMigratedAppDoesNotSendWorkBuddyGatewayConfiguration() async throws {
+        let configuration = APIConfiguration.app
+        XCTAssertEqual(configuration.baseURL?.host, "sleep.tongshugene.net")
+        XCTAssertEqual(configuration.baseURL?.port, 8443)
+        XCTAssertTrue(configuration.gatewayCode.isEmpty)
+        let migrated = APIClient(configuration: configuration, session: transport)
+        var calls = 0
+        AccountURLProtocol.handler = { [self] request in
+            calls += 1
+            XCTAssertEqual(request.url?.path, "/api/v1/auth/me")
+            XCTAssertNil(request.url?.query)
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-Auth-Token"))
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-only")
+            return (200, userJSON)
+        }
+        _ = try await migrated.request("auth/me", authenticated: true, token: "test-only")
+        XCTAssertEqual(calls, 1)
+    }
+
     func testFormValidationUsesBackendLimits() throws {
         XCTAssertNoThrow(try AccountInput.validate(email: "t@example.com", password: "123456", username: "同书test", confirmation: "123456"))
         XCTAssertThrowsError(try AccountInput.validate(email: "invalid", password: "123456"))
