@@ -11,6 +11,7 @@ struct SleepTongshuApp: App {
     @StateObject private var content = ContentStore()
     @StateObject private var routes = AppRoutes.shared
     @StateObject private var account = AccountStore.appStore()
+    @StateObject private var membership = MembershipStore()
     private let container: ModelContainer?
     private let startupError: String?
 
@@ -37,6 +38,8 @@ struct SleepTongshuApp: App {
         WindowGroup {
             if let container {
                 AppEntryView().environmentObject(account).environmentObject(content).environmentObject(routes)
+                    .environmentObject(membership)
+                    .modifier(MembershipLifecycle(store: membership, account: account))
                     .modelContainer(container).tint(SleepPalette.teal)
                     .buttonStyle(GrovePressStyle())
                     .scrollContentBackground(.hidden)

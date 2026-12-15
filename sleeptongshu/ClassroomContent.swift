@@ -20,6 +20,12 @@ struct ClassroomItem: Codable, Identifiable, Hashable {
     var updated_at: Double
     var external_url: String?
     var mediaURL: URL? { Self.https(media_url) }
+    /// Match the website's paid series; articles, tools and the complete first lesson stay free.
+    var requiresMembership: Bool {
+        guard id != "course-l1", mediaURL?.path != "/video/course-l1.mp4" else { return false }
+        return ["course-l2", "course-l3", "course-l4", "course-l5", "cbti-video", "sleep-harm-video"].contains(id)
+            || (kind == "chapter" && ["insomnia-course", "cbti", "sleep-harm"].contains(parent_id ?? ""))
+    }
     /// Stable series IDs keep these headings consistent with older published catalogs.
     var readerTitle: String {
         switch id {

@@ -217,6 +217,7 @@ struct GroveCenterView: View {
     @EnvironmentObject private var scanner: RingScanner
     var isSelected = true
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var membership: MembershipStore
     @State private var module: GroveModule?
     var body: some View {
         NavigationStack {
@@ -226,6 +227,9 @@ struct GroveCenterView: View {
                     Button { account.open(.profile) } label: {
                         GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill").groveWash(.mint)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveAccount")
+                    NavigationLink { MembershipView() } label: {
+                        GroveFeatureRow(title: membership.status?.title ?? "睡眠会员", subtitle: membership.status?.isActive == true ? "网站与 App 会员权益已同步" : "月卡 · 年卡 · 永久会员", icon: "crown.fill", tint: SleepPalette.awake).groveWash(.honey)
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("membershipEntry")
                     NavigationLink { SleepAssetsView() } label: {
                         GroveFeatureRow(title: "睡眠资产", subtitle: "星光 · 里程碑 · 21 天计划", icon: "sparkles", tint: SleepPalette.teal).groveWash(.honey)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepAssetsEntry")

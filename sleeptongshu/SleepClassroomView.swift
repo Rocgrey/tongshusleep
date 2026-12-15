@@ -282,6 +282,7 @@ struct ClassroomVideoView: View {
     let progressKey: String?
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var content: ContentStore
+    @EnvironmentObject private var membership: MembershipStore
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var observer: Any?
@@ -293,6 +294,8 @@ struct ClassroomVideoView: View {
     @State private var isLandscape = false
     @State private var selectedLesson: ClassroomItem?
     @State private var operation = UUID()
+    @State private var needsMembership = false
+    @State private var showsMembership = false
     private var currentLesson: ClassroomItem { selectedLesson ?? item }
     private var currentProgressKey: String? {
         if currentLesson.id == item.id { return progressKey }
@@ -310,6 +313,10 @@ struct ClassroomVideoView: View {
                         playerSurface.aspectRatio(16 / 9, contentMode: .fit)
                         Text(currentLesson.title).font(.title3.bold())
                         if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+                        if needsMembership {
+                            Button { showsMembership = true } label: { Label("查看会员权益", systemImage: "crown.fill") }
+                                .buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("courseMembershipEntry")
+                        }
                         let chapters = content.playableLessons(for: currentLesson)
                         if chapters.count > 1 {
                             Text("课程选集").font(.headline)
@@ -339,7 +346,13 @@ struct ClassroomVideoView: View {
                         .accessibilityLabel("返回课程").accessibilityIdentifier("classroomBack")
                 }
             }
-            .task(id: currentLesson.id) { active = true; await load() }
+            .task(id: "\(currentLesson.id)|\(account.client.serviceID)|\(account.session?.user.id.description ?? "guest")") {
+                stop(); active = true; await load()
+            }
+            .sheet(isPresented: $showsMembership, onDismiss: { Task { stop(); await load() } }) { NavigationStack { MembershipView() } }
+            .onChange(of: membership.status?.isActive) { _, value in
+                if value != true && currentLesson.requiresMembership { stop(); needsMembership = true; message = "此课程需要有效会员，首讲仍可完整观看。" }
+            }
             .onDisappear { active = false; stop(); CourseOrientation.restorePortrait() }
     }
     @ViewBuilder private var playerSurface: some View {
@@ -365,10 +378,19 @@ struct ClassroomVideoView: View {
     private func load() async {
         let generation = operation
         let lesson = currentLesson
-        message = nil; lastSavedSeconds = -10; loadedDuration = 0
+        message = nil; needsMembership = false; lastSavedSeconds = -10; loadedDuration = 0
         do {
             let fresh = try await content.freshItem(lesson.id, client: account.client)
             guard active, !Task.isCancelled, operation == generation else { return }
+            if fresh.requiresMembership {
+                await membership.refresh(account)
+                guard active, !Task.isCancelled, operation == generation else { return }
+                guard membership.status?.isActive == true, membership.status?.userID == account.session?.user.id else {
+                    needsMembership = true
+                    message = membership.message ?? "此课程需要有效会员，首讲仍可完整观看。"
+                    return
+                }
+            }
             guard let url = fresh.mediaURL else { message = "暂未提供可播放地址"; return }
             guard AudioCoordinator.shared.beginPlayback(owner: audioOwner) else { message = "手机正在监测，请结束监测后播放课程。"; return }
             let p = AVPlayer(url: url); player = p
