@@ -1,10 +1,11 @@
 import SwiftUI
-import StoreKit
 
 struct MembershipView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var membership: MembershipStore
+    @Environment(\.openURL) private var openURL
     @State private var code = ""
+    private let pricingURL = URL(string: "https://sleep.tongshugene.net/#pricing")!
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -24,11 +25,9 @@ struct MembershipView: View {
                         Button { Task { await membership.restore(account) } } label: { Label("恢复购买", systemImage: "arrow.counterclockwise") }
                             .disabled(!status.storeAvailable || membership.isPurchasing)
                     }.font(.subheadline).tint(SleepPalette.teal)
-                    if !status.storeAvailable {
-                        Text("Apple 内购暂未开放；已有网站会员可同步使用。")
-                            .font(.footnote).foregroundStyle(SleepPalette.muted)
-                    }
-                    Text("月卡 30 天，年卡 365 天，永久会员长期有效。Apple 购买以系统确认页显示的价格和条款为准。")
+                    Text("在官网完成付款后，使用相同手机号登录 App；返回此页会同步会员权益。")
+                        .font(.footnote).foregroundStyle(SleepPalette.muted)
+                    Text("月卡和年卡按官网连续订阅规则续费；永久会员长期有效。价格、续费和退款规则以官网说明为准。")
                         .font(.footnote).foregroundStyle(SleepPalette.muted)
                 } else if membership.isLoading {
                     ProgressView("正在同步会员")
@@ -64,30 +63,23 @@ struct MembershipView: View {
         }.padding(18).background { CanopyCardSurface() }
     }
     private func planCard(_ plan: MembershipPlan, status: MembershipStatus) -> some View {
-        let product = membership.products.first { $0.id == plan.productID }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Label(plan.title, systemImage: plan.id == "lifetime" ? "sparkles" : "moon.stars.fill")
                     .font(.system(.title3, design: .rounded, weight: .semibold))
                 Spacer()
-                Text(product?.displayPrice ?? "¥\(plan.price)").font(.system(.title, design: .rounded, weight: .bold))
+                Text("¥\(plan.price)").font(.system(.title, design: .rounded, weight: .bold))
             }
             Label(plan.days.map { "\($0) 天完整课程" } ?? "完整课程，长期有效", systemImage: "play.rectangle.fill")
                 .font(.subheadline).foregroundStyle(SleepPalette.muted)
             if status.isActive && status.plan == "lifetime" {
                 Label("已享永久会员权益", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(SleepPalette.teal)
-            } else {
-                Button {
-                    if let product { Task { await membership.purchase(product, account: account) } }
-                } label: {
-                    HStack {
-                        if membership.isPurchasing { ProgressView() }
-                        Label(product == nil ? "暂未开放购买" : "开通" + plan.title, systemImage: "lock.open.fill")
-                    }.frame(maxWidth: .infinity).frame(minHeight: 44)
-                }.buttonStyle(GroveButtonStyle(plan.id == "year" ? .primary : .secondary))
-                    .disabled(product == nil || !status.storeAvailable || membership.isPurchasing || !status.phoneVerified)
-                    .accessibilityIdentifier("membershipBuy-" + plan.id)
             }
+            Button { openURL(pricingURL) } label: {
+                Label("前往官网开通" + plan.title, systemImage: "safari")
+                    .frame(maxWidth: .infinity).frame(minHeight: 44)
+            }.buttonStyle(GroveButtonStyle(plan.id == "year" ? .primary : .secondary))
+                .accessibilityIdentifier("membershipBuy-" + plan.id)
         }.padding(18).background { CanopyCardSurface() }
     }
     @ViewBuilder private func phoneVerification(_ status: MembershipStatus) -> some View {
