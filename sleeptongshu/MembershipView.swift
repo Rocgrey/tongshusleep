@@ -5,7 +5,6 @@ struct MembershipView: View {
     @EnvironmentObject private var membership: MembershipStore
     @Environment(\.openURL) private var openURL
     @State private var code = ""
-    private let pricingURL = URL(string: "https://sleep.tongshugene.net/#pricing")!
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -75,12 +74,26 @@ struct MembershipView: View {
             if status.isActive && status.plan == "lifetime" {
                 Label("已享永久会员权益", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(SleepPalette.teal)
             }
-            Button { openURL(pricingURL) } label: {
+            Button { openURL(checkoutURL(for: plan)) } label: {
                 Label("前往官网开通" + plan.title, systemImage: "safari")
                     .frame(maxWidth: .infinity).frame(minHeight: 44)
-            }.buttonStyle(GroveButtonStyle(plan.id == "year" ? .primary : .secondary))
+            }.buttonStyle(GroveButtonStyle(.primary, color: planTint(plan.id)))
                 .accessibilityIdentifier("membershipBuy-" + plan.id)
-        }.padding(18).background { CanopyCardSurface() }
+        }.padding(18).background { CanopyCardSurface(tint: planTint(plan.id)) }
+    }
+    private func planTint(_ id: String) -> Color {
+        switch id {
+        case "month": SleepPalette.teal
+        case "year": SleepPalette.awake
+        default: SleepPalette.rose
+        }
+    }
+    private func checkoutURL(for plan: MembershipPlan) -> URL {
+        var components = URLComponents(string: "https://sleep.tongshugene.net/")!
+        components.queryItems = [URLQueryItem(name: "app_checkout", value: "1"),
+                                 URLQueryItem(name: "plan", value: plan.id)]
+        components.fragment = "pricing"
+        return components.url!
     }
     @ViewBuilder private func phoneVerification(_ status: MembershipStatus) -> some View {
         VStack(alignment: .leading, spacing: 12) {

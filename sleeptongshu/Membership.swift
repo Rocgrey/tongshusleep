@@ -25,7 +25,7 @@ struct MembershipStatus: Decodable {
     let syncMessage: String?
     var isActive: Bool { active && (expiresAt.map { $0 > Date.now.timeIntervalSince1970 } ?? (plan == "lifetime")) }
     var title: String {
-        guard isActive else { return "睡眠会员" }
+        guard isActive else { return "普通会员" }
         return plan == "lifetime" ? "永久会员" : plan == "year" ? "年卡会员" : "月卡会员"
     }
     enum CodingKeys: String, CodingKey {
