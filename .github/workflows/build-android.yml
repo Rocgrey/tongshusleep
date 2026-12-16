@@ -36,17 +36,27 @@ jobs:
         working-directory: tongshusleep_Android
         run: ./gradlew assembleRelease --stacktrace --no-daemon
 
-      - name: Locate APK
-        id: apk
+      - name: Sign APK and print fingerprints
+        id: sign
         run: |
-          APK=$(find tongshusleep_Android/app/build/outputs/apk/release -name '*.apk' | head -1)
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          echo "Found APK: $APK"
-          ls -lh "$APK"
+          keytool -genkeypair -v -keystore /tmp/release.jks \
+            -alias tongshusleep -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass Tongshu2026 -keypass Tongshu2026 \
+            -dname "CN=TongshuSleep, OU=Rocgrey, O=Tongshu, L=Guiyang, ST=Guizhou, C=CN" >/dev/null 2>&1
+          UNSIGNED=$(find tongshusleep_Android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          SIGNED="tongshusleep_Android/app/build/outputs/apk/release/app-release-signed.apk"
+          BUILDTOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -type d -name '35.*' | head -1)
+          "$BUILDTOOLS/apksigner" sign --ks /tmp/release.jks --ks-key-alias tongshusleep \
+            --ks-pass pass:Tongshu2026 --key-pass pass:Tongshu2026 --out "$SIGNED" "$UNSIGNED"
+          echo "path=$SIGNED" >> "$GITHUB_OUTPUT"
+          echo "===== 签名证书指纹（备案用）====="
+          keytool -list -v -keystore /tmp/release.jks -alias tongshusleep -storepass Tongshu2026 | grep -E "MD5:|SHA1:|SHA256:|公钥"
+          echo "===== APK 包名（aapt）====="
+          "$BUILDTOOLS/aapt" dump badging "$SIGNED" | head -1
 
-      - name: Upload APK artifact
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: sleeptongshu-android-apk
-          path: ${{ steps.apk.outputs.path }}
+          path: ${{ steps.sign.outputs.path }}
           retention-days: 90
