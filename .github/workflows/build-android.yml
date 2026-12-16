@@ -38,19 +38,28 @@ jobs:
 
       - name: Sign APK and print fingerprints
         id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+          STOREPASS: ${{ secrets.ANDROID_SIGNING_STOREPASS }}
+          ALIAS: ${{ secrets.ANDROID_SIGNING_ALIAS }}
         run: |
-          keytool -genkeypair -v -keystore /tmp/release.jks \
-            -alias tongshusleep -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass Tongshu2026 -keypass Tongshu2026 \
-            -dname "CN=TongshuSleep, OU=Rocgrey, O=Tongshu, L=Guiyang, ST=Guizhou, C=CN" >/dev/null 2>&1
+          # 使用固定的 PKCS12 签名证书（Secret），保证每次构建签名指纹一致，备案不会作废。
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: 签名 keystore Secret 未配置" >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > /tmp/release.p12
           UNSIGNED=$(find tongshusleep_Android/app/build/outputs/apk/release -name '*.apk' | head -1)
           SIGNED="tongshusleep_Android/app/build/outputs/apk/release/app-release-signed.apk"
           BUILDTOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -type d -name '35.*' | head -1)
-          "$BUILDTOOLS/apksigner" sign --ks /tmp/release.jks --ks-key-alias tongshusleep \
-            --ks-pass pass:Tongshu2026 --key-pass pass:Tongshu2026 --out "$SIGNED" "$UNSIGNED"
+          "$BUILDTOOLS/apksigner" sign \
+            --ks /tmp/release.p12 --ks-type PKCS12 \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$STOREPASS" --key-pass "pass:$STOREPASS" \
+            --out "$SIGNED" "$UNSIGNED"
           echo "path=$SIGNED" >> "$GITHUB_OUTPUT"
           echo "===== 签名证书指纹（备案用）====="
-          keytool -list -v -keystore /tmp/release.jks -alias tongshusleep -storepass Tongshu2026 | grep -E "MD5:|SHA1:|SHA256:|公钥"
+          keytool -list -v -keystore /tmp/release.p12 -storetype PKCS12 -alias "$ALIAS" -storepass "$STOREPASS" | grep -E "MD5:|SHA1:|SHA256:|公钥"
           echo "===== APK 包名（aapt）====="
           "$BUILDTOOLS/aapt" dump badging "$SIGNED" | head -1
 
