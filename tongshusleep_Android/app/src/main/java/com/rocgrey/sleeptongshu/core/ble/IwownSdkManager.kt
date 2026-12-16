@@ -233,13 +233,13 @@ object IwownSdkManager : IDataReceiveHandler {
 
     fun measureHeartRate() {
         val ctx = appContext ?: return
-        sendCmd(ProtoBufSendBluetoothCmdImpl.getInstance().measureHeartRate(ctx))
+        ProtoBufSendBluetoothCmdImpl.getInstance().measureHeartRate(ctx)
         setEvent("开始实时心率测量")
     }
 
     fun stopHeartMeasure() {
         val ctx = appContext ?: return
-        sendCmd(ProtoBufSendBluetoothCmdImpl.getInstance().stopMeasurement(ctx))
+        ProtoBufSendBluetoothCmdImpl.getInstance().stopMeasurement(ctx)
         setEvent("停止心率测量")
     }
 

@@ -72,8 +72,8 @@ class IwownHistorySync(
         private const val TYPE_HIS_RRI = 7
 
         private const val SEGMENT_TIMEOUT_MS = 5000L
-        private const val DAY_FILE = DateTimeFormatter.ofPattern("yyyyMMdd")
-        private const val DAY_LABEL = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        private val DAY_FILE = DateTimeFormatter.ofPattern("yyyyMMdd")
+        private val DAY_LABEL = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
         /** sleepMode → SleepStage（3=深睡、4=浅睡、6=清醒、7=REM）。 */
         fun stageName(mode: Int): String? = when (mode) {
@@ -579,13 +579,14 @@ class IwownHistorySync(
         if (!file.exists()) return DoubleArray(0)
         val obj = runCatching { JSONObject.parseObject(file.readText()) }.getOrNull() ?: return DoubleArray(0)
         val values = mutableListOf<Double>()
-        obj.keySet().asSequence()
+        val keys: Set<String> = obj.keys
+        keys.asSequence()
             .mapNotNull { it.toIntOrNull() }
             .sorted()
-            .forEach { seq ->
+            .forEach { seq: Int ->
                 val arr = obj.getJSONArray(seq.toString()) ?: return@forEach
-                for (i in 0 until arr.size()) {
-                    val v = arr.optInt(i, -1)
+                for (i in 0 until arr.size) {
+                    val v = arr.getInteger(i) ?: -1
                     if (v != -1) values.add(v.toDouble())
                 }
             }

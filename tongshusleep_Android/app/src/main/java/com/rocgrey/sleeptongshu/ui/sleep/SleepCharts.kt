@@ -305,9 +305,9 @@ fun SleepStageBalance(
                 } else {
                     var angle = -90f
                     listOf(
-                        Triple(palette.deep, deepMinutes),
-                        Triple(palette.rem, remMinutes),
-                        Triple(palette.mint, lightMinutes),
+                        palette.deep to deepMinutes,
+                        palette.rem to remMinutes,
+                        palette.mint to lightMinutes,
                     ).forEach { (color, minutes) ->
                         if (minutes > 0) {
                             val sweep = 360f * minutes / total

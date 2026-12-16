@@ -156,10 +156,10 @@ fun ClassroomVideoScreen(itemId: String) {
 
     // 每 5 秒保存一次
     LaunchedEffect(activeId) {
-        if (activeId == null) return@LaunchedEffect
+        val currentId = activeId ?: return@LaunchedEffect
         while (isActive) {
             kotlinx.coroutines.delay(5000)
-            saveProgress(activeId, player)
+            saveProgress(currentId, player)
         }
     }
 
@@ -186,7 +186,7 @@ fun ClassroomVideoScreen(itemId: String) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(android.graphics.Color.BLACK),
+                .background(androidx.compose.ui.graphics.Color.Black),
         ) {
             AndroidView(
                 factory = { ctx ->

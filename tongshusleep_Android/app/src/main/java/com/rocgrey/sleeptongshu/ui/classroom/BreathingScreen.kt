@@ -2,6 +2,7 @@ package com.rocgrey.sleeptongshu.ui.classroom
 
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,7 @@ fun BreathingScreen() {
         phaseIndex = i
     }
     val (phaseName, phaseSeconds, phaseColor) = phases[phaseIndex]
-    val phaseRemaining = (phaseSeconds - phaseElapsed).coerceAtLeast(0.0)
+    val phaseRemaining = (phaseSeconds - phaseElapsed).coerceAtLeast(0f)
 
     Column(
         modifier = Modifier

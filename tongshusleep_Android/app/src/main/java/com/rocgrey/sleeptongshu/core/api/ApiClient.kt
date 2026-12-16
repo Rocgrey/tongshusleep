@@ -129,9 +129,6 @@ class ApiClient(
         }
     }
 
-    private fun kotlinx.serialization.JsonElement.jsonObjectOrNull(): kotlinx.serialization.json.JsonObject? =
-        this as? kotlinx.serialization.json.JsonObject
-
     /** 发起请求并返回原始文本；401 触发回调。 */
     suspend fun request(method: String, path: String, bodyJson: String? = null): String {
         prepareGateway()
@@ -161,9 +158,10 @@ class ApiClient(
     suspend inline fun <reified T> put(path: String, body: Any): T =
         json.decodeFromString(request("PUT", path, encodeBody(body)))
 
-    /** 运行时按类查序列化器（@Serializable 数据类无需额外依赖）。 */
+    /** 请求体序列化：调用处均为 @Serializable 数据类，走泛型序列化器。 */
+    @OptIn(kotlinx.serialization.InternalSerializationApi::class)
     fun encodeBody(value: Any): String =
-        json.encodeToString(value::class.serializer(), value)
+        json.encodeToString(value::class.serializer() as kotlinx.serialization.KSerializer<Any>, value)
 
     suspend fun postNoBody(path: String) {
         request("POST", path, "{}")

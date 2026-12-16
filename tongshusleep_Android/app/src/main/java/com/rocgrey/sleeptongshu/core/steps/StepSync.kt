@@ -6,6 +6,7 @@ import com.rocgrey.sleeptongshu.core.api.StepDayRow
 import com.rocgrey.sleeptongshu.core.api.StepRecordsResponse
 import com.rocgrey.sleeptongshu.core.api.StepUploadRequest
 import com.rocgrey.sleeptongshu.core.api.StepUploadResponse
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -25,6 +26,7 @@ enum class StepsSection(val label: String) {
     HEALTH("系统健康"),
 }
 
+@Serializable
 data class StepsSnapshot(
     val days: List<StepDayRow>,
     val totalSteps: Long,

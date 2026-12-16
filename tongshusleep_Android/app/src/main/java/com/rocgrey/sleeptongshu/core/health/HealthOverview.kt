@@ -71,8 +71,8 @@ data class SleepDaySummary(
 ) {
     /** 各分期分钟数（stage 字符串 -> 分钟）。 */
     val stagesMinutes: Map<String, Int>
-        get() = segments.groupingBy { it.stage }
-            .eachSumOf { (((it.end - it.start) / 60000L).coerceAtLeast(0L)).toInt() }
+        get() = segments.groupBy { it.stage }
+            .mapValues { (_, spans) -> spans.sumOf { (((it.end - it.start) / 60000L).coerceAtLeast(0L)).toInt() } }
 
     /** 入睡分钟数（rem/light/deep 之和）。 */
     val asleepMinutes: Int
