@@ -6,6 +6,7 @@ on:
 jobs:
   diagnose:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +21,12 @@ jobs:
 
       - name: Accept SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Install emulator system libs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 libasound2 libx11-xcb1 libgl1-mesa-dx || true
+          echo "KVM check:"; ls -l /dev/kvm || echo "no /dev/kvm"
 
       - name: Build debug APK (代码与 release 一致)
         working-directory: tongshusleep_Android
@@ -36,21 +43,25 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
+          enable-hardware-acceleration: true
+          boot-timeout: 600000
           working-directory: tongshusleep_Android
           script: |
+            set +e
             APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
             echo "APK=$APK"
             adb install -r "$APK"
             adb logcat -c
             adb shell am force-stop com.rocgrey.sleeptongshu || true
             adb shell am start -n com.rocgrey.sleeptongshu/.MainActivity
-            sleep 10
+            sleep 12
             echo "===== 是否仍在运行 ====="
             adb shell pidof com.rocgrey.sleeptongshu || echo "PROCESS_NOT_RUNNING (已闪退)"
             echo "===== 崩溃日志 (AndroidRuntime / FATAL) ====="
-            adb logcat -d | grep -iE "AndroidRuntime|FATAL|Process com.rocgrey|died|Uncaught" | head -120 || true
-            echo "===== 完整 logcat 尾部 ====="
-            adb logcat -d | tail -200 > crash-log.txt
+            adb logcat -d | grep -iE "AndroidRuntime|FATAL|Process com.rocgrey|died|Uncaught|Exception" | head -160 || true
+            echo "===== 完整 logcat 写入文件 ====="
+            adb logcat -d > crash-log.txt
+            echo "crash-log lines: $(wc -l < crash-log.txt)"
 
       - name: Upload crash log
         if: always()
@@ -58,4 +69,5 @@ jobs:
         with:
           name: crash-log
           path: tongshusleep_Android/crash-log.txt
+          if-no-files-found: warn
           retention-days: 30
