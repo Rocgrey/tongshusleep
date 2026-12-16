@@ -79,10 +79,9 @@ dependencies {
     // 视频播放（睡眠课堂课程）
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
-    implementation("androidx.media3:media3-ui-compose:1.5.1")
 
     // 系统健康（对应 iOS HealthKit）
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha.11")
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha11")
 
     // 提醒与后台
     implementation("androidx.work:work-runtime-ktx:2.10.0")
