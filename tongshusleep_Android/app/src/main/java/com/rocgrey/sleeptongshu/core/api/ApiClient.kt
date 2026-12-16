@@ -112,8 +112,7 @@ class ApiClient(
     private fun errorMessage(response: Response, raw: String?): String {
         val text = raw ?: ""
         return try {
-            val element = json.parseToJsonElement(text)
-            val obj = element.jsonObjectOrNull()
+            val obj = json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
             when {
                 obj?.get("detail") != null -> {
                     val d = obj!!["detail"]!!
@@ -121,7 +120,7 @@ class ApiClient(
                         d.toString().replace(Regex("[\\[\\]{}\"\\\\]|msg"), "").ifBlank { response.message }
                     } else d.toString().trim('"')
                 }
-                obj?.get("message") != null -> obj!!["message"].toString().trim('"')
+                obj?.get("message") != null -> obj["message"].toString().trim('"')
                 else -> response.message.ifBlank { "请求失败" }
             }
         } catch (_: Exception) {
