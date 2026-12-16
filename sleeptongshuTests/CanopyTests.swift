@@ -77,38 +77,18 @@ final class CanopyTests: XCTestCase {
         }
     }
     func testOpeningAudioIsFinitePlayableAndQuiet() throws {
-        let normal = CanopyOpeningTone.waveData(yawn: false), yawn = CanopyOpeningTone.waveData(yawn: true)
-        XCTAssertNotEqual(normal,yawn)
+        let normal = CanopyOpeningTone.waveData(story: .breathing)
         XCTAssertEqual(normal.count,44+16000*10*2)
         XCTAssertEqual(String(data: normal.prefix(4),encoding: .ascii),"RIFF")
         let samples = normal.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
         XCTAssertLessThan(samples.map { abs(Int($0)) }.max()!,5000)
         XCTAssertGreaterThan(samples.map { abs(Int($0)) }.max()!,100)
         XCTAssertEqual(samples.first,0)
-        let active = 2 * 16000..<4 * 16000
-        let yawnPeak = yawn.dropFirst(44).withUnsafeBytes { bytes in
-            bytes.bindMemory(to: Int16.self)[active].map { abs(Int($0)) }.max() ?? 0
-        }
-        let musicPeak = normal.dropFirst(44).withUnsafeBytes { bytes in
-            bytes.bindMemory(to: Int16.self)[active].map { abs(Int($0)) }.max() ?? 0
-        }
-        XCTAssertGreaterThan(yawnPeak, musicPeak)
     }
-    func testOnlyYawnStoryHasVoiceAndThreeFormantTimbresAreDistinct() {
-        let music = CanopyOpeningTone.waveData(yawn: false)
-        for story in [CanopyStory.breathing, .cradle, .water] {
-            for voice in CanopyYawnVoice.allCases {
-                XCTAssertEqual(CanopyOpeningTone.waveData(story: story, voice: voice), music)
-            }
-        }
-        let voices = CanopyYawnVoice.allCases.map { CanopyOpeningTone.waveData(story: .yawn, voice: $0) }
-        XCTAssertEqual(Set(voices).count, 3)
-        for data in voices {
-            XCTAssertEqual(data.prefix(44), music.prefix(44))
-            XCTAssertEqual(data.prefix(44 + 16000 * 2), music.prefix(44 + 16000 * 2))
-            let pcm = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
-            XCTAssertLessThan(pcm.map { abs(Int($0)) }.max()!, 10000)
-            XCTAssertEqual(pcm.last, 0)
+    func testAllOpeningStoriesPlayMusicWithoutYawnEffects() {
+        let music = CanopyOpeningTone.waveData(story: .breathing)
+        for story in CanopyStory.allCases {
+            XCTAssertEqual(CanopyOpeningTone.waveData(story: story), music)
         }
     }
 }

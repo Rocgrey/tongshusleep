@@ -159,7 +159,6 @@ struct CanopyAppearanceView: View {
     @AppStorage("canopyTexture") private var texture = "glass"
     @AppStorage("canopyStory") private var story = "breathing"
     @AppStorage("canopyOpeningSoundEnabled") private var openingSound = true
-    @AppStorage("canopyYawnVoice") private var yawnVoice = CanopyYawnVoice.adultFemale.rawValue
     @StateObject private var audioPreview = CanopyOpeningAudio()
     @State private var replay = false
     var body: some View {
@@ -195,25 +194,21 @@ struct CanopyAppearanceView: View {
             }
             Section("界面质感") { Picker("质感", selection: $texture) { ForEach(CanopyTexture.allCases) { Text($0.title).tag($0.id) } } }.listRowBackground(SleepPalette.surface)
             Section("开场小故事") {
-                Toggle("开场音乐与音效", isOn: $openingSound).accessibilityIdentifier("openingSoundSetting")
+                Toggle("开场音乐", isOn: $openingSound).accessibilityIdentifier("openingSoundSetting")
                 Picker("故事", selection: $story) { ForEach(CanopyStory.allCases) { Text($0.title).tag($0.id) } }
-                Picker("哈欠声音", selection: $yawnVoice) {
-                    ForEach(CanopyYawnVoice.allCases) { Text($0.title).tag($0.id) }
-                }.accessibilityIdentifier("canopyYawnVoicePicker")
                 Button {
                     if audioPreview.playing { audioPreview.stop() }
-                    else { audioPreview.play(story: .yawn) }
+                    else { audioPreview.play(story: CanopyStory(rawValue: story) ?? .breathing) }
                 } label: {
-                    Label(audioPreview.playing ? "停止试听" : "试听哈欠声", systemImage: audioPreview.playing ? "stop.fill" : "speaker.wave.2")
-                }.accessibilityIdentifier("previewYawnVoice")
-                Text("合成人声音色，仅在「哈欠传染」故事播放。").font(.caption).foregroundStyle(SleepPalette.muted)
+                    Label(audioPreview.playing ? "停止试听" : "试听开场音乐", systemImage: audioPreview.playing ? "stop.fill" : "speaker.wave.2")
+                }.accessibilityIdentifier("previewOpeningMusic")
                 if let message = audioPreview.message { Text(message).font(.caption) }
                 Button("重播开场与引导") { replay = true }.accessibilityIdentifier("canopyReplay")
             }.listRowBackground(SleepPalette.surface)
         }.scrollContentBackground(.hidden).background { CanopyBackdrop() }
             .navigationTitle("外观").navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
-            .onChange(of: yawnVoice) { _, _ in audioPreview.stop() }
+            .onChange(of: story) { _, _ in audioPreview.stop() }
             .onChange(of: openingSound) { _, _ in audioPreview.stop() }
             .onChange(of: replay) { _, _ in audioPreview.stop() }
             .onDisappear { audioPreview.stop() }
