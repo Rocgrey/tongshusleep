@@ -38,24 +38,36 @@ class TongshuApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
-        // 注入云端能力（登录判定/上传客户端）给 Iwown 通道
-        com.rocgrey.sleeptongshu.core.ble.IwownSdkManager.attach(container)
-        try {
+        // 容器是基础对象构造（Room 仅 build、不打开库；偏好/会话均为 lazy），本身很轻。
+        // 但用 runCatching 兜住，确保任何初始化异常都有日志、不静默崩。
+        container = runCatching { AppContainer(this) }.getOrElse {
+            android.util.Log.e("TongshuApp", "AppContainer init failed", it)
+            throw it
+        }
+
+        // ---- 启动链加固：以下每一项都用 runCatching 隔离 ----
+        // 关键：BLE SDK 加载 native so 失败时抛的是 Error（UnsatisfiedLinkError /
+        // NoClassDefFoundError），catch(Exception) 抓不住，会击穿进程导致"打开即闪退"。
+        // runCatching 捕获 Throwable，含 Error，确保 SDK 初始化失败不影响 App 其他功能。
+        runCatching {
+            com.rocgrey.sleeptongshu.core.ble.IwownSdkManager.attach(container)
             com.rocgrey.sleeptongshu.core.ble.IwownSdkManager.init(this)
-        } catch (e: Exception) {
-            // SDK 初始化失败不影响 App 其他功能
-            android.util.Log.e("TongshuApp", "Iwown SDK init failed", e)
-        }
-        container.accountStore.initialize { token, onUnauthorized ->
-            ApiClient(
-                baseUrl = com.rocgrey.sleeptongshu.BuildConfig.SLEEP_API_BASE_URL,
-                gatewayCode = com.rocgrey.sleeptongshu.BuildConfig.SLEEP_GATEWAY_SHARE_CODE,
-                accessToken = token,
-                onUnauthorized = onUnauthorized,
-            )
-        }
+        }.onFailure { android.util.Log.e("TongshuApp", "Iwown SDK init failed", it) }
+
+        runCatching {
+            container.accountStore.initialize { token, onUnauthorized ->
+                ApiClient(
+                    baseUrl = com.rocgrey.sleeptongshu.BuildConfig.SLEEP_API_BASE_URL,
+                    gatewayCode = com.rocgrey.sleeptongshu.BuildConfig.SLEEP_GATEWAY_SHARE_CODE,
+                    accessToken = token,
+                    onUnauthorized = onUnauthorized,
+                )
+            }
+        }.onFailure { android.util.Log.e("TongshuApp", "accountStore init failed", it) }
+
         // 安装本地提醒（对应 iOS ReminderService.install）
-        com.rocgrey.sleeptongshu.core.reminders.ReminderScheduler.install(this)
+        runCatching {
+            com.rocgrey.sleeptongshu.core.reminders.ReminderScheduler.install(this)
+        }.onFailure { android.util.Log.e("TongshuApp", "reminder install failed", it) }
     }
 }
