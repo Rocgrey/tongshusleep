@@ -25,8 +25,9 @@ jobs:
       - name: Install emulator system libs
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libpulse0 libasound2 libx11-xcb1 libgl1-mesa-dx || true
+          sudo apt-get install -y -qq libpulse0 libasound2
           echo "KVM check:"; ls -l /dev/kvm || echo "no /dev/kvm"
+          echo "libpulse check:"; ldconfig -p | grep libpulse || echo "no libpulse"
 
       - name: Build debug APK (代码与 release 一致)
         working-directory: tongshusleep_Android
@@ -43,8 +44,8 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          enable-hardware-acceleration: true
-          boot-timeout: 600000
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600000
           working-directory: tongshusleep_Android
           script: |
             set +e
