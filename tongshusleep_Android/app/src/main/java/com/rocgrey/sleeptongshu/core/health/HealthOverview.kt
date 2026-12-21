@@ -167,7 +167,7 @@ object HealthOverview {
         days: List<LocalDate>,
         zone: ZoneId,
     ): List<MetricDay> {
-        val grouped = points.groupBy { LocalDate.ofInstant(Instant.ofEpochMilli(it.time), zone) }
+        val grouped = points.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
         return days.mapNotNull { day ->
             val list = grouped[day] ?: return@mapNotNull null
             MetricDay(
@@ -185,7 +185,7 @@ object HealthOverview {
         days: List<LocalDate>,
         zone: ZoneId,
     ): List<MetricDay> {
-        val grouped = points.groupBy { LocalDate.ofInstant(Instant.ofEpochMilli(it.time), zone) }
+        val grouped = points.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
         return days.mapNotNull { day ->
             val list = grouped[day] ?: return@mapNotNull null
             val mid = median(list.map { it.value }) ?: return@mapNotNull null
@@ -237,7 +237,7 @@ object HealthOverview {
 
         val best = LinkedHashMap<LocalDate, Candidate>()
         for (record in records) {
-            val day = LocalDate.ofInstant(record.endTime, zone)
+            val day = record.endTime.atZone(zone).toLocalDate()
             val spans = record.stages.map {
                 SleepStageSpan(
                     stage = mapSleepStage(it.stage),

@@ -629,5 +629,5 @@ private fun formatValue(value: Double): String {
 }
 
 private fun formatDateTime(epochMs: Long): String =
-    LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), ZoneId.systemDefault())
+    Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDateTime()
         .format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
