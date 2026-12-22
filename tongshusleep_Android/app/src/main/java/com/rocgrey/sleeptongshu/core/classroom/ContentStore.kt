@@ -53,7 +53,7 @@ class ContentStore(
             lastRefreshAt = System.currentTimeMillis()
             if (fetched == null) {
                 // 网络失败：保留现有或读缓存
-                if (items.isEmpty()) items = readCache(userScope) ?: bundledCatalog()
+                if (items.isEmpty()) items = readCache(userScope)?.items ?: bundledCatalog()
             } else if (fetched.items.isEmpty() && fetched.catalogInitialized == false) {
                 // 服务器未初始化目录：与 iOS 一致回退内置
                 items = bundledCatalog()

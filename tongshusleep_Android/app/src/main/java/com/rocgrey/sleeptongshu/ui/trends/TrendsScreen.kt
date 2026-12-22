@@ -63,7 +63,7 @@ fun TrendsScreen() {
         .map { list -> list.map(SleepRecordMapper::toDomain) }
         .collectAsStateWithLifecycle(initialValue = emptyList<SleepRecord>())
     val goalHours by container.preferences.sleepGoalHours.collectAsStateWithLifecycle(initialValue = 8f)
-    val deviceSteps by dao.deviceStepDao().observeAll()
+    val deviceSteps by container.database.deviceStepDao().observeAll()
         .collectAsStateWithLifecycle(initialValue = emptyList<DeviceStepEntity>())
 
     var sectionIndex by remember { mutableStateOf(0) }

@@ -12,6 +12,9 @@ import com.rocgrey.sleeptongshu.core.api.RegisterRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+/** 可空字符串归一化为 null（空白视为未提供），对齐 iOS 的可选入参。 */
+private fun String?.blankToNull(): String? = this?.takeIf { it.isNotBlank() }
+
 /** 账号会话状态：与 iOS AccountStore 语义一致。 */
 sealed interface AccountState {
     data object SignedOut : AccountState
@@ -68,7 +71,7 @@ class AccountStore(private val sessionStore: SessionStore) {
     }
 
     suspend fun login(phone: String?, email: String?, password: String): MeUser {
-        val response = client.post<LoginResponse>("auth/login", LoginRequest(phone.ifBlank { null }, email.ifBlank { null }, password))
+        val response = client.post<LoginResponse>("auth/login", LoginRequest(phone.blankToNull(), email.blankToNull(), password))
         val me = client.get<MeResponse>("auth/me")
         val session = SavedSession(
             user = MeUser(me.id, me.username, me.email, me.phone, me.createdAt),
@@ -84,7 +87,7 @@ class AccountStore(private val sessionStore: SessionStore) {
     suspend fun register(username: String, phone: String?, email: String?, password: String): String {
         val response = client.post<MessageResponse>(
             "auth/register",
-            RegisterRequest(username, phone.ifBlank { null }, email.ifBlank { null }, password),
+            RegisterRequest(username, phone.blankToNull(), email.blankToNull(), password),
         )
         return response.message ?: "注册成功"
     }
@@ -106,7 +109,7 @@ class AccountStore(private val sessionStore: SessionStore) {
     }
 
     suspend fun requestRecovery(phone: String?, email: String?): RecoveryRequestResponse =
-        client.post("auth/password-reset/request", RecoveryRequest(phone.ifBlank { null }, email.ifBlank { null }))
+        client.post("auth/password-reset/request", RecoveryRequest(phone.blankToNull(), email.blankToNull()))
 
     suspend fun confirmRecovery(requestId: String, code: String, newPassword: String): String {
         val response = client.post<MessageResponse>(

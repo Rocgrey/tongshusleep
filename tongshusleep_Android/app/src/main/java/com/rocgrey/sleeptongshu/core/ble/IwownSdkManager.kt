@@ -116,17 +116,18 @@ object IwownSdkManager : IDataReceiveHandler {
         )
         try {
             SuperBleSDK.getInstance().init(app)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // native so 加载失败抛的是 Error（如 UnsatisfiedLinkError），必须捕获 Throwable
             setEvent("SDK 初始化失败：${e.message}")
         }
         try {
             SuperBleSDK.addBleListener(app, this)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             setEvent("SDK 监听注册失败：${e.message}")
         }
         try {
             app.bindService(Intent(app, BleService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             setEvent("蓝牙服务绑定失败：${e.message}")
         }
     }
@@ -233,13 +234,13 @@ object IwownSdkManager : IDataReceiveHandler {
 
     fun measureHeartRate() {
         val ctx = appContext ?: return
-        sendCmd(ProtoBufSendBluetoothCmdImpl.getInstance().measureHeartRate(ctx))
+        ProtoBufSendBluetoothCmdImpl.getInstance().measureHeartRate(ctx)
         setEvent("开始实时心率测量")
     }
 
     fun stopHeartMeasure() {
         val ctx = appContext ?: return
-        sendCmd(ProtoBufSendBluetoothCmdImpl.getInstance().stopMeasurement(ctx))
+        ProtoBufSendBluetoothCmdImpl.getInstance().stopMeasurement(ctx)
         setEvent("停止心率测量")
     }
 

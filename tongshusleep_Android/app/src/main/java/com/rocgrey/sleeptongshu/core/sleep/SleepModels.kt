@@ -82,7 +82,7 @@ data class SleepRecord(
     val metadata: SleepMetadata,
 ) {
     /** 按原始时区的结束日标签（iOS sleepDay 语义）。 */
-    val day: LocalDate get() = LocalDate.ofInstant(end, zoneId)
+    val day: LocalDate get() = end.atZone(zoneId).toLocalDate()
 
     /** 入睡点：第一段非清醒/卧床阶段起点。 */
     val sleepOnset: Instant?

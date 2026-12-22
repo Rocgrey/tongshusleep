@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tongshusleep_Android/**'
+      - '.github/workflows/build-android.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Generate Gradle wrapper
+        working-directory: tongshusleep_Android
+        run: gradle wrapper --gradle-version 8.9 --distribution-type bin
+
+      - name: Build release APK
+        working-directory: tongshusleep_Android
+        run: ./gradlew assembleRelease --stacktrace --no-daemon
+
+      - name: Sign APK and print fingerprints
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+          STOREPASS: ${{ secrets.ANDROID_SIGNING_STOREPASS }}
+          ALIAS: ${{ secrets.ANDROID_SIGNING_ALIAS }}
+        run: |
+          # 使用固定的 PKCS12 签名证书（Secret），保证每次构建签名指纹一致，备案不会作废。
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: 签名 keystore Secret 未配置" >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > /tmp/release.p12
+          UNSIGNED=$(find tongshusleep_Android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          SIGNED="tongshusleep_Android/app/build/outputs/apk/release/app-release-signed.apk"
+          BUILDTOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -type d -name '35.*' | head -1)
+          "$BUILDTOOLS/apksigner" sign \
+            --ks /tmp/release.p12 --ks-type PKCS12 \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$STOREPASS" --key-pass "pass:$STOREPASS" \
+            --out "$SIGNED" "$UNSIGNED"
+          echo "path=$SIGNED" >> "$GITHUB_OUTPUT"
+          echo "===== 签名证书指纹（备案用）====="
+          keytool -list -v -keystore /tmp/release.p12 -storetype PKCS12 -alias "$ALIAS" -storepass "$STOREPASS" | grep -E "MD5:|SHA1:|SHA256:|公钥"
+          echo "===== APK 包名（aapt）====="
+          "$BUILDTOOLS/aapt" dump badging "$SIGNED" | head -1
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sleeptongshu-android-apk
+          path: ${{ steps.sign.outputs.path }}
+          retention-days: 90

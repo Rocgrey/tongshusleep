@@ -392,7 +392,7 @@ fun HealthOverviewScreen() {
 }
 
 private fun formatDateTime(epochMs: Long): String =
-    LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMs), ZoneId.systemDefault())
+    Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).toLocalDateTime()
         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
 
 private fun unitSuffix(meta: MetricMeta?): String =

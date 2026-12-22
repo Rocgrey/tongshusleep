@@ -14,8 +14,8 @@ android {
         applicationId = "com.rocgrey.sleeptongshu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.4.2"
+        versionCode = 24
+        versionName = "0.4.3"
 
         // 与 iOS Configuration/Service.xcconfig 同口径：
         // 只放 API 前缀；网关 sharecode 按仓库约定不提交，见 README。
@@ -33,6 +33,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // 低版本系统(API 26+)兼容 java.time 全部 API，防止 NoSuchMethodError 闪退
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions {
         jvmTarget = "17"
@@ -79,10 +81,9 @@ dependencies {
     // 视频播放（睡眠课堂课程）
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
-    implementation("androidx.media3:media3-ui-compose:1.5.1")
 
     // 系统健康（对应 iOS HealthKit）
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha.11")
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha11")
 
     // 提醒与后台
     implementation("androidx.work:work-runtime-ktx:2.10.0")
@@ -95,6 +96,8 @@ dependencies {
     implementation("io.reactivex.rxjava2:rxandroid:2.1.0")
     implementation("com.alibaba:fastjson:1.2.83")
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.0.0")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
