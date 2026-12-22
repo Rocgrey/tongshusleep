@@ -164,7 +164,7 @@ struct CanopyAppearanceView: View {
     var body: some View {
         List {
             Section {
-                GroveSectionBanner(title: "把夜晚调成喜欢的颜色", subtitle: "桐深睡眠", symbol: "moon.fill", color: .mint)
+                GroveSectionBanner(title: "把夜晚调成喜欢的颜色", subtitle: "晚上好", symbol: "moon.fill", color: .mint)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Toggle("夜间模式", isOn: $night).accessibilityIdentifier("canopyNight")
             }.listRowBackground(SleepPalette.surface)

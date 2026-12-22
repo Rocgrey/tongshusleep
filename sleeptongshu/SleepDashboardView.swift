@@ -53,6 +53,7 @@ struct SleepDashboardView: View {
                     }.accessibilityElement(children: .contain).accessibilityIdentifier("sleepCompactControls")
                     if let record = selected {
                         SleepDashboardCard(identifier: "sleepOverviewCard") {
+                            SleepNightRatingView(rating: SleepNightRating(record: record))
                                 HStack {
                                     Text("一晚概览").font(.headline)
                                     Spacer(minLength: 8)
@@ -153,7 +154,7 @@ struct SleepDashboardView: View {
     private var brandHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("桐深睡眠").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(SleepPalette.ink)
+                Text("晚上好").font(.system(size: 25, weight: .bold, design: .rounded)).foregroundStyle(SleepPalette.ink)
             }
             Spacer(minLength: 8)
             Button { showsEditor = true } label: {
@@ -502,8 +503,8 @@ struct RecordDetailView: View {
                     Button { help = SleepMetricGuide.efficiency(record) } label: {
                         LabeledContent("睡眠效率 · 查看说明", value: record.efficiency.map { "\($0)%" } ?? "--")
                     }
-                    if record.source != .healthKit { Button { help = SleepMetricGuide.score(record) } label: {
-                        LabeledContent("参考分 · 查看算法", value: record.score.map(String.init) ?? "--")
+                    if let rating = SleepNightRating(record: record) { Button { help = rating.help } label: {
+                        LabeledContent("一晚参考分 · 查看算法", value: String(rating.value))
                     } }
                 }
                 Section("健康体征") {

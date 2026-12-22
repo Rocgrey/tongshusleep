@@ -105,4 +105,11 @@ import UserNotifications
         }
         for invalid in [-1, 0, 1, 100, Int.max] { XCTAssertNil(SleepReminderContent.snooze(minutes: invalid)) }
     }
+    func testDisconnectedReminderSuggestsConnectionWithoutClaimingLiveStatus() throws {
+        let request = try XCTUnwrap(SleepReminderContent.snooze(minutes: 15, needsBand: true))
+        XCTAssertTrue(request.content.body.contains("连接手环"))
+        XCTAssertTrue(request.content.body.contains("若已经连接"))
+        XCTAssertEqual(request.content.userInfo["route"] as? String, "goodnight")
+        XCTAssertFalse(try XCTUnwrap(SleepReminderContent.snooze(minutes: 15)).content.body.contains("连接手环"))
+    }
 }

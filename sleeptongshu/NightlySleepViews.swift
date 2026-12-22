@@ -135,6 +135,7 @@ struct SleepExampleCharts: View {
                     .accessibilityLabel("心率示例图，非本人数据")
             } else if let record = examples.first {
                 SleepDashboardCard(identifier: "sleepExampleOverview") {
+                    SleepNightRatingView(rating: nil, isExample: true)
                     Text("一晚概览").font(.headline)
                     exampleLabel
                     Text(source.label + " · 等待真实记录").font(.caption).foregroundStyle(SleepPalette.muted)

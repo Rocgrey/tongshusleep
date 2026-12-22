@@ -1,0 +1,61 @@
+import XCTest
+
+final class GoodEveningUITests: XCTestCase {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"] + extra
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["助眠工具"].waitForExistence(timeout: 10))
+        return app
+    }
+    func testExampleAndActualRecordRatingsAreDistinguished() {
+        let app = launch(["-ui-testing-light"])
+        XCTAssertTrue(app.staticTexts["晚上好"].exists)
+        XCTAssertTrue(app.staticTexts["示例 · 非本人数据"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["sleepNightRatingValue"].exists)
+        shot(app, "sleep-example-not-personal")
+        app.terminate()
+        _ = launch(["-ui-testing-device-sleep", "-ui-testing-dark"])
+        XCTAssertTrue(app.staticTexts["个人记录参考 · 非诊断"].waitForExistence(timeout: 5))
+        shot(app, "sleep-device-fixture-not-real")
+    }
+    func testTopReminderCanBeChangedAndCancelledAndBandLinkWorks() {
+        let app = launch(["-ui-testing-light"])
+        app.tabBars.buttons["助眠工具"].tap()
+        app.revealElement(app.buttons["openTonightCard"])
+        app.buttons["openTonightCard"].tap()
+        let snooze = app.buttons["goodnightSnooze"]
+        XCTAssertTrue(snooze.waitForExistence(timeout: 5))
+        XCTAssertTrue(snooze.isHittable)
+        app.buttons["goodnightReminderDuration"].tap()
+        app.buttons["15 分钟"].tap()
+        XCTAssertTrue(snooze.label.contains("15分钟后提醒我"))
+        app.buttons["goodnightCancelReminder"].tap()
+        XCTAssertEqual(app.staticTexts["goodnightReminderNotice"].label, "已取消本次提醒")
+        shot(app, "goodnight-cancelled-test")
+        app.revealElement(app.buttons["goodnightConnectBand"])
+        app.buttons["goodnightConnectBand"].tap()
+        XCTAssertTrue(app.staticTexts["监测与设备"].waitForExistence(timeout: 5))
+    }
+    func testHeadphoneEntryOpensSystemRouteAndPairingGuide() {
+        let app = launch(["-ui-testing-dark"])
+        app.tabBars.buttons["用户中心"].tap()
+        app.revealElement(app.buttons["groveMonitoring"])
+        app.buttons["groveMonitoring"].tap()
+        let entry = app.buttons["headphoneConnectionEntry"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        XCTAssertTrue(app.staticTexts["L6 蓝牙耳机"].waitForExistence(timeout: 5))
+        shot(app, "headphone-simulator-no-device")
+        app.buttons["headphonePairingArt"].tap()
+        XCTAssertTrue(app.navigationBars["L6 配对步骤"].waitForExistence(timeout: 5))
+        shot(app, "headphone-pairing-guide")
+    }
+    private func shot(_ app: XCUIApplication, _ name: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "v0617-" + name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+}

@@ -14,7 +14,7 @@ struct GroveModuleSheet<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("桐深睡眠").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.muted)
+                Text("晚上好").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.muted)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44) }
                     .accessibilityLabel("返回主页").accessibilityIdentifier("closeGroveModule")
@@ -43,7 +43,7 @@ struct GrovePageHeading: View {
     let subtitle: String
     var body: some View {
         VStack(alignment: .leading, spacing: SleepPalette.Layout.compact) {
-            Text("桐深睡眠").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.teal)
+            Text("晚上好").font(.caption.weight(.semibold)).foregroundStyle(SleepPalette.teal)
             Text(title).font(.largeTitle.bold()).foregroundStyle(SleepPalette.ink)
             Text(subtitle).font(.subheadline).foregroundStyle(SleepPalette.muted)
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -237,7 +237,7 @@ struct GroveCenterView: View {
                     SectionHeading(title: "记录与设备")
                     Button { module = .monitoring } label: {
                         GroveFeatureRow(title: "监测与设备", subtitle: "设备连接、手机监测与本地数据", icon: "sensor.fill").groveWash(.mint)
-                    }.buttonStyle(GrovePressStyle())
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveMonitoring")
                     Button { module = .health } label: {
                         GroveFeatureRow(title: "身体状态", subtitle: "从系统健康读取真实记录", icon: "heart.text.clipboard", tint: GroveColor.coral.tint).groveWash(.coral)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveHealth")
@@ -254,7 +254,7 @@ struct GroveCenterView: View {
                     NavigationLink { AppSettingsView() } label: {
                         GroveFeatureRow(title: "设置", subtitle: "外观、候选语音与本机存储", icon: "gearshape", tint: SleepPalette.deep)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("enhancedSettings")
-                    Text("桐深睡眠 · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    Text("晚上好 · \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                         .font(.caption).foregroundStyle(SleepPalette.muted).frame(maxWidth: .infinity).padding(.top, 20)
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }.background { CanopyBackdrop() }.toolbar(.hidden, for: .navigationBar)

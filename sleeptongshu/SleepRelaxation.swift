@@ -200,7 +200,7 @@ struct BreathingView: View {
         catch { message = "音频暂不可用，请稍后再试。"; return false }
         player.volume = 0; playing = player.play()
         if playing { player.setVolume(targetVolume, fadeDuration: 1.2) }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "桐深睡眠 · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "晚上好 · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
         return playing
     }
     private var targetVolume: Float { volume * AudioCountdown.gain(remaining: deadline?.timeIntervalSinceNow ?? 0) }
@@ -311,6 +311,10 @@ struct GoodnightView: View {
     @EnvironmentObject private var content: ContentStore
     @EnvironmentObject private var history: PSQIHistory
     @EnvironmentObject private var routes: AppRoutes
+    @EnvironmentObject private var scanner: RingScanner
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var reminders = ReminderService.shared
     @Query(sort: \SleepRecord.end, order: .reverse) private var records: [SleepRecord]
     @AppStorage("sleepGoalHours") private var goal = 8.0
     @AppStorage("bedtimeMinute") private var bedtime = 1320
@@ -323,6 +327,21 @@ struct GoodnightView: View {
         let advice = NightlySleepPolicy.advice(records: records, assessment: history.entries.first, goal: goal)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                reminderPanel
+                if scanner.connectedName == nil {
+                    HStack(spacing: 14) {
+                        Image(systemName: "applewatch").font(.system(size: 34)).foregroundStyle(SleepPalette.rem)
+                            .frame(width: 60, height: 64)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("睡前，记得连接手环").font(.headline)
+                            Text("连接后同步设备记录").font(.caption).foregroundStyle(SleepPalette.muted)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    NavigationLink { MonitoringView(initialMode: 1) } label: {
+                        Label("连接手环", systemImage: "link").frame(maxWidth: .infinity)
+                    }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightConnectBand")
+                }
                 ContentCover(name: "kepu-02", ratio: 2.5)
                 HStack(alignment: .top) {
                     Text(advice.title).font(.title2.bold())
@@ -349,24 +368,48 @@ struct GoodnightView: View {
                     Label("睡前小习惯", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 32)
                 }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightHabits")
                 Button { routes.receive("monitoring") } label: { Label("开始监测我的睡眠", systemImage: "sensor.fill").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightMonitor")
-                Picker("提醒时间", selection: $reminderMinutes) {
-                    ForEach(SleepReminderContent.snoozeMinutes, id: \.self) { Text("\($0) 分钟").tag($0) }
-                }.pickerStyle(.menu).accessibilityIdentifier("goodnightReminderDuration")
-                Button {
-                    scheduling = true
-                    let minutes = reminderMinutes
-                    Task { reminderNotice = await ReminderService.shared.remind(afterMinutes: minutes); scheduling = false }
-                } label: {
-                    Label(scheduling ? "正在设置…" : "\(reminderMinutes)分钟后提醒我", systemImage: "bell.badge")
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                }.buttonStyle(GroveButtonStyle(.secondary)).disabled(scheduling).accessibilityIdentifier("goodnightSnooze")
-                if let reminderNotice { Text(reminderNotice).font(.caption).foregroundStyle(SleepPalette.muted) }
                 if let item = content.items.first(where: { $0.kind == "goodnight" }) {
                     DisclosureGroup("今晚寄语") { Text(item.body).font(.body).lineSpacing(6) }
                 }
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }.navigationTitle("今晚晚安卡").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { cancelReminder(); dismiss() }.accessibilityIdentifier("goodnightDismiss")
+                }
+            }
             .sheet(item: $help) { MetricHelpSheet(help: $0) }
             .onAppear { if !SleepReminderContent.snoozeMinutes.contains(reminderMinutes) { reminderMinutes = 30 } }
+            .task { await reminders.refreshSnooze() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await reminders.refreshSnooze() } } }
+    }
+    private var reminderPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("准备睡觉提醒", systemImage: "bell.badge.fill").font(.headline)
+            Picker("多久后提醒", selection: $reminderMinutes) {
+                ForEach(SleepReminderContent.snoozeMinutes, id: \.self) { Text("\($0) 分钟").tag($0) }
+            }.pickerStyle(.menu).accessibilityIdentifier("goodnightReminderDuration")
+            Button {
+                scheduling = true
+                let minutes = reminderMinutes, needsBand = scanner.connectedName == nil
+                Task { reminderNotice = await reminders.remind(afterMinutes: minutes, needsBand: needsBand); scheduling = false }
+            } label: {
+                Label(scheduling ? "正在设置…" : "\(reminderMinutes)分钟后提醒我", systemImage: "bell.badge")
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }.buttonStyle(GroveButtonStyle(.secondary)).disabled(scheduling).accessibilityIdentifier("goodnightSnooze")
+            if let date = reminders.snoozeAt {
+                Label(date.formatted(date: .omitted, time: .shortened) + " 提醒", systemImage: "clock")
+                    .font(.caption).foregroundStyle(SleepPalette.muted)
+            }
+            Button(action: cancelReminder) {
+                Label("取消本次提醒", systemImage: "bell.slash").frame(maxWidth: .infinity, minHeight: 32)
+            }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightCancelReminder")
+            if let reminderNotice { Text(reminderNotice).font(.caption).foregroundStyle(SleepPalette.muted).accessibilityIdentifier("goodnightReminderNotice") }
+        }.padding(18).background { CanopyCardSurface(tint: SleepPalette.rem) }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("goodnightReminderPanel")
+    }
+    private func cancelReminder() {
+        reminders.cancelSnooze()
+        reminderNotice = "已取消本次提醒"
     }
 }

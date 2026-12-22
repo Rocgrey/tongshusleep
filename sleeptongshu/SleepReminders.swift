@@ -4,9 +4,11 @@ import Combine
 
 enum SleepReminderContent {
     static let snoozeMinutes = [5, 15, 30, 45, 60, 90]
-    static func snooze(minutes: Int) -> UNNotificationRequest? {
+    static func snooze(minutes: Int, needsBand: Bool = false) -> UNNotificationRequest? {
         guard snoozeMinutes.contains(minutes) else { return nil }
-        return UNNotificationRequest(identifier: "goodnight-snooze", content: bedtime(),
+        let content = bedtime()
+        if needsBand { content.body = "准备睡觉了？睡前记得连接手环。若已经连接，可忽略这条提示。" }
+        return UNNotificationRequest(identifier: "goodnight-snooze", content: content,
             trigger: UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(minutes * 60), repeats: false))
     }
     static func morning() -> UNMutableNotificationContent {
@@ -68,6 +70,9 @@ final class SleepAppDelegate: NSObject, UIApplicationDelegate {
     private weak var activeAccount: AccountStore?
     @Published var remoteStatus = "远程推送待配置"
     @Published var message: String?
+    @Published private(set) var snoozeAt: Date?
+    private var snoozeRevision = UUID()
+    private var schedulingSnooze = false
     static var pushEnabled: Bool { Bundle.main.object(forInfoDictionaryKey: "SleepPushEnabled") as? String == "YES" }
     func install() { UNUserNotificationCenter.current().delegate = self }
     func apply(items: [ClassroomItem]) async {
@@ -115,17 +120,39 @@ final class SleepAppDelegate: NSObject, UIApplicationDelegate {
         } catch { message = "提醒未能保存，请稍后再试。" }
     }
     /// Explicit snooze only: never infer wakefulness from missing wearable data.
-    func remind(afterMinutes minutes: Int) async -> String {
-        guard let request = SleepReminderContent.snooze(minutes: minutes) else { return "请选择可用的提醒时长。" }
+    func remind(afterMinutes minutes: Int, needsBand: Bool = false) async -> String {
+        guard !schedulingSnooze else { return "提醒正在保存，请稍候。" }
+        guard let request = SleepReminderContent.snooze(minutes: minutes, needsBand: needsBand) else { return "请选择可用的提醒时长。" }
+        schedulingSnooze = true
+        defer { schedulingSnooze = false }
+        let revision = UUID()
+        snoozeRevision = revision
         let center = UNUserNotificationCenter.current()
         do {
             guard try await center.requestAuthorization(options: [.alert, .sound, .badge]) else { return "请在系统设置中允许通知，再设置提醒。" }
+            guard revision == snoozeRevision else { return "已取消本次提醒" }
             try await center.add(request)
+            guard revision == snoozeRevision else {
+                center.removePendingNotificationRequests(withIdentifiers: ["goodnight-snooze"])
+                return "已取消本次提醒"
+            }
+            snoozeAt = Date.now.addingTimeInterval(TimeInterval(minutes * 60))
             return "已设置\(minutes)分钟后的本机提醒"
         } catch { return "提醒暂未设置，请稍后重试。" }
     }
     func cancelSnooze() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["goodnight-snooze"])
+        snoozeRevision = UUID()
+        snoozeAt = nil
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["goodnight-snooze"])
+        center.removeDeliveredNotifications(withIdentifiers: ["goodnight-snooze"])
+    }
+    func refreshSnooze() async {
+        let revision = snoozeRevision
+        let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        guard revision == snoozeRevision, !schedulingSnooze else { return }
+        let trigger = requests.first { $0.identifier == "goodnight-snooze" }?.trigger as? UNTimeIntervalNotificationTrigger
+        snoozeAt = trigger?.nextTriggerDate()
     }
     private func registerIfSupported() {
         guard Self.pushEnabled else {

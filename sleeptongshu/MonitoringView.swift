@@ -27,6 +27,10 @@ struct MonitoringView: View {
     @AppStorage("saveCandidateVoice") private var saveVoice = false
     @State private var confirmsVoice = false
 
+    init(initialMode: Int = 0) {
+        _mode = State(initialValue: initialMode == 1 ? 1 : 0)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -40,6 +44,7 @@ struct MonitoringView: View {
                         Image(systemName: "sensor.fill").font(.system(size: 24)).foregroundStyle(SleepPalette.deep)
                             .frame(width: 48, height: 48).background(SleepPalette.deep.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                     }
+                    HeadphoneConnectionEntry()
                     Button { showsLocalData = true } label: {
                         HStack {
                             Label("本地数据与睡眠目标", systemImage: "externaldrive")
