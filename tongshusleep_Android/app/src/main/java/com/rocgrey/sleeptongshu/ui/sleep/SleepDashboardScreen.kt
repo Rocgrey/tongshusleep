@@ -176,11 +176,11 @@ fun SleepDashboardScreen() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 品牌头部
+            // 品牌头部（与 iOS brandHeader 一致）
             Text(
-                "睡眠同书",
+                "晚上好",
                 style = MaterialTheme.typography.titleLarge,
-                color = palette.teal,
+                color = palette.ink,
                 fontWeight = FontWeight.Bold,
             )
 

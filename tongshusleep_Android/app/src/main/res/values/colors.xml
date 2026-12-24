@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#201B49</color>
+    <color name="ic_launcher_background">#22373F</color>
+    <!-- iOS LaunchBackground: srgb(0.161, 0.188, 0.167) ≈ #29302A -->
+    <color name="launch_background">#29302A</color>
 </resources>

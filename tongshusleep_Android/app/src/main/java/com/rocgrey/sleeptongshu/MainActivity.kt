@@ -35,6 +35,7 @@ import com.rocgrey.sleeptongshu.ui.health.HealthOverviewScreen
 import com.rocgrey.sleeptongshu.ui.sleep.SleepDashboardScreen
 import com.rocgrey.sleeptongshu.ui.trends.TrendsScreen
 import com.rocgrey.sleeptongshu.ui.classroom.SleepClassroomScreen
+import kotlinx.coroutines.launch
 
 /** 与 iOS 0.6.23 SleepTab 枚举一致的五个 Tab。 */
 enum class SleepTab(val route: String, val labelRes: Int, val icon: ImageVector) {
@@ -64,9 +65,24 @@ fun RootView() {
     val appearance by container.preferences.appearance.collectAsStateWithLifecycle(
         initialValue = com.rocgrey.sleeptongshu.ui.theme.AppAppearance.FRESH,
     )
+    val onboarded by container.preferences.canopyOnboarded.collectAsStateWithLifecycle(initialValue = false)
+    var openingTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var showOpening by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     com.rocgrey.sleeptongshu.ui.theme.TongshuTheme(appearance = appearance, darkTheme = dark) {
-        RootTabView()
+        if (showOpening) {
+            com.rocgrey.sleeptongshu.ui.opening.CanopyOpeningScreen(
+                needsOnboarding = !onboarded,
+                onFinish = { route ->
+                    openingTarget = route
+                    showOpening = false
+                    scope.launch { container.preferences.setCanopyOnboarded(true) }
+                },
+            )
+        } else {
+            RootTabView(initialTabRoute = openingTarget)
+        }
     }
 }
 
@@ -77,9 +93,17 @@ val LocalRootNav = androidx.compose.runtime.staticCompositionLocalOf<NavHostCont
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RootTabView() {
+fun RootTabView(initialTabRoute: String? = null) {
     val container = LocalAppContainer.current
     val navController = rememberNavController()
+    androidx.compose.runtime.LaunchedEffect(initialTabRoute) {
+        val target = initialTabRoute ?: return@LaunchedEffect
+        if (SleepTab.entries.any { it.route == target }) {
+            navController.navigate(target) {
+                popUpTo(SleepTab.SLEEP.route) { inclusive = true }
+            }
+        }
+    }
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val isMainTab = currentRoute in SleepTab.entries.map { it.route }

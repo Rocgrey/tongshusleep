@@ -31,6 +31,14 @@ class AppPreferences(private val context: Context) {
         val HEALTH_PROFILE = stringPreferencesKey("healthManualProfile")
         val HEALTH_REF_AGE = intPreferencesKey("healthReferenceAge")
         val HEALTH_REF_SEX = stringPreferencesKey("healthReferenceSex")
+        val CANOPY_ONBOARDED = booleanPreferencesKey("canopyOnboardedV061")
+    }
+
+    val canopyOnboarded: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.CANOPY_ONBOARDED] ?: false }
+
+    suspend fun setCanopyOnboarded(value: Boolean) {
+        context.dataStore.edit { it[Keys.CANOPY_ONBOARDED] = value }
     }
 
     val appearance: Flow<AppAppearance> =
