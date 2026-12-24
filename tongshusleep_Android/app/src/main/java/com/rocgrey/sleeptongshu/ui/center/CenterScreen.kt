@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -20,8 +21,8 @@ import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sparkles
-import androidx.compose.material.icons.filled.Crown
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -47,7 +48,7 @@ fun CenterScreen() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("用户中心", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Semibold, color = palette.ink)
+        Text("用户中心", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
 
         CenterRow(
             title = "我的账号",
@@ -70,7 +71,7 @@ fun CenterScreen() {
         CenterRow(
             title = "睡眠会员",
             subtitle = "月卡 · 年卡 · 永久会员，与官网权益同步",
-            icon = Icons.Filled.Crown,
+            icon = Icons.Filled.WorkspacePremium,
             wash = palette.awake.copy(alpha = 0.18f),
             tint = palette.awake,
             palette = palette,
@@ -79,13 +80,13 @@ fun CenterScreen() {
         CenterRow(
             title = "睡眠资产",
             subtitle = "星光 · 里程碑 · 21 天计划",
-            icon = Icons.Filled.Sparkles,
+            icon = Icons.Filled.AutoAwesome,
             wash = palette.awake.copy(alpha = 0.18f),
             tint = palette.awake,
             palette = palette,
         ) { nav.navigate("trends") }
 
-        Text("记录与设备", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Semibold, color = palette.muted, modifier = Modifier.padding(top = 8.dp))
+        Text("记录与设备", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.muted, modifier = Modifier.padding(top = 8.dp))
         CenterRow(
             title = "身体状态",
             subtitle = "从系统健康读取真实记录",
@@ -95,7 +96,7 @@ fun CenterScreen() {
             palette = palette,
         ) { nav.navigate("health") }
 
-        Text("为自己设定节奏", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Semibold, color = palette.muted, modifier = Modifier.padding(top = 8.dp))
+        Text("为自己设定节奏", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.muted, modifier = Modifier.padding(top = 8.dp))
         CenterRow(
             title = "睡眠计划与提醒",
             subtitle = "每日内容、睡前时间与通知设置",
@@ -145,7 +146,7 @@ private fun CenterRow(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) { Icon(icon, contentDescription = null, tint = tint) }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Semibold, color = palette.ink)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.muted)
             }
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = palette.muted)

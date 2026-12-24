@@ -248,7 +248,7 @@ fun PSQIScreen() {
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("认识我的睡眠", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Semibold, color = palette.ink)
+                Text("认识我的睡眠", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 Text("PSQI · 18项", style = MaterialTheme.typography.labelMedium, color = palette.muted)
                 Text("回顾近一个月", style = MaterialTheme.typography.titleMedium, color = palette.ink)
                 Button(
@@ -308,7 +308,7 @@ fun PSQIScreen() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("${step} / ${questions.size} · ${q.title}", style = MaterialTheme.typography.titleSmall, color = palette.teal)
-                Text(q.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Semibold, color = palette.ink)
+                Text(q.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 Text("请根据近 1 个月的通常情况回答。", style = MaterialTheme.typography.labelSmall, color = palette.muted)
 
                 when (q.input) {
@@ -442,7 +442,7 @@ private fun PSQIResultView(
                     .background(palette.surface)
                     .padding(14.dp),
             ) {
-                Text(concernTitles[key] ?: key, fontWeight = FontWeight.Semibold, color = palette.ink)
+                Text(concernTitles[key] ?: key, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 Text(concernSuggestions[key] ?: "", style = MaterialTheme.typography.bodySmall, color = palette.muted)
             }
         }

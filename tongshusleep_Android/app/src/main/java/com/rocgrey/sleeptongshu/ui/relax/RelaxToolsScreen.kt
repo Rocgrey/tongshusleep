@@ -48,7 +48,7 @@ fun RelaxToolsScreen() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("助眠工具", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Semibold, color = palette.ink)
+        Text("助眠工具", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
 
         RelaxCard(
             title = "4-7-8 呼吸",
@@ -122,7 +122,7 @@ private fun RelaxCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) { icon() }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Semibold, color = palette.ink)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.muted)
             }
             trailing()
@@ -142,7 +142,7 @@ private fun RelaxContentTile(
         shape = RoundedCornerShape(14.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Semibold, color = palette.ink)
+            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
             item.summary?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = palette.muted, maxLines = 2)
             }

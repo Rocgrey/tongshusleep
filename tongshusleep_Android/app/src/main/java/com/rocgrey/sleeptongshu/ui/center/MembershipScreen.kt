@@ -172,7 +172,7 @@ fun MembershipScreen() {
             Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.contains("成功") || it.contains("已发送")) palette.mint else palette.rose)
         }
         if (!signedIn) {
-            Text("登录查看会员", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Semibold, color = palette.ink)
+            Text("登录查看会员", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
             Button(onClick = { nav.navigate("account") }, modifier = Modifier.fillMaxWidth()) { Text("登录查看会员") }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -201,7 +201,7 @@ fun MembershipScreen() {
 
             // 手机号验证码同步官网会员
             if (status?.hasPhone != false) {
-                Text("验证手机号，同步已有会员", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Semibold, color = palette.ink)
+                Text("验证手机号，同步已有会员", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it.filter { c -> c.isDigit() }.take(6) },
@@ -222,7 +222,7 @@ fun MembershipScreen() {
             Text("在官网完成付款后，使用相同手机号登录 App；返回此页会同步会员权益。", style = MaterialTheme.typography.bodySmall, color = palette.muted)
             Text("月卡和年卡按官网连续订阅规则续费；永久会员长期有效。价格、续费和退款规则以官网说明为准。", style = MaterialTheme.typography.bodySmall, color = palette.muted)
 
-            Text("会员方案", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Semibold, color = palette.ink)
+            Text("会员方案", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
             plans.forEach { plan ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -235,7 +235,7 @@ fun MembershipScreen() {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(plan.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Semibold, color = palette.ink)
+                            Text(plan.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
                             Text("¥${plan.price}", style = MaterialTheme.typography.titleMedium, color = palette.awake)
                         }
                         Button(onClick = { openCheckout(plan.id) }) { Text("去官网购买") }
