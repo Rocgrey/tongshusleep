@@ -13,4 +13,10 @@ HK90 可选框架（arm64 真机静态库）：将附件中的 `QCBandSDKDemo/QC
 
 同一真机包使用 E910 与 HK90 时，构建 `sleeptongshu-Ring.xcodeproj` 的 `sleeptongshu-Ring` scheme，保留现有 Veepoo 依赖，并把附件的 `iOS_sdk_source/Framework/2.2.XX.15` 放在框架搜索路径的首位。项目沿用原有 Bundle ID；开发签名使用本机配置。
 
-真机目标的链接与转换测试不能代替实际穿戴核对。在 L6、E910、HK90 分别连接实物后，验证音频输出、固件兼容性及主睡眠时间段是否与厂家 App 一致。
+KB09 使用附件 `blesdk_ios-main/Vendor/HwBluetoothSDK/HwBluetoothSDK.framework`（3.2.18，静态库）。将该目录完整复制到 `Vendor/KB09/HwBluetoothSDK.framework`，将 `Configuration/KB09.example.xcconfig` 复制为 `Configuration/KB09Local.xcconfig`。必须显式链接 `-ObjC -framework HwBluetoothSDK` 保留分类方法，不能仅靠 Swift 自动链接。无需嵌入或单独签名；缺少该本地依赖时不会启用 KB09 读取。不要提交厂商二进制、签名资料或设备数据。
+
+首次在「设备监测」搜索并选择 KB09，如提示绑定，点「绑定 KB09 并同步」并在手环确认。仅在绑定时校时，不重置、不删除历史、不下发示例用户资料。按所选外设标识重连，连接后自动同步，可手动重试。参照厂商 Demo，协议版本 >= 100 时走 BigData，旧协议优先按计数拉取，缺少相应记录时尝试 BigData。仅保存近 7 天的有效数据，体温使用体温接口，不拿皮温替代。睡眠、步数和体征复用既有本地存储与用户开启的自动同步。
+
+KB09 两种历史接口对睡眠、心率和活动记录按缺项回退。历史为空时，可在设备监测页选择即时测量。测量与同步互斥，收到首个有效值后停止，离开页面或进入后台也会停止。即时皮温仅在当前页面展示，其他有效读数按接收时间保存为即时测量，不补入昨晚。未开启设备的自动监测开关时，需在设备或官方 App 中按需开启。
+
+真机目标的链接与转换测试不能代替实际穿戴核对。在 L6、E910、HK90、KB09 分别连接实物后，验证音频输出、固件兼容性及主睡眠时间段是否与厂家 App 一致。

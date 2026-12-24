@@ -65,6 +65,21 @@ final class RingScanner: NSObject, ObservableObject {
     var saveQCBandVitals: (([WearableVital]) throws -> Void)?
     private var didStartQCBandOnConnection = false
     private let qcBand = STQCBandBridge()
+    @Published private(set) var kb09NeedsBinding = false
+    @Published private(set) var isReadingKB09 = false
+    @Published private(set) var kb09Summary: String?
+    @Published private(set) var kb09Measurement: KB09Measurement?
+    @Published private(set) var kb09Reading: String?
+    private var kb09Protocol: Int?
+    var saveKB09Steps: (([DeviceStepDay]) throws -> Void)?
+    private var kb09Task: Task<Void, Never>?
+    #if canImport(HwBluetoothSDK)
+    private lazy var kb09 = KB09Client()
+    #endif
+    var kb09Key: String? {
+        guard DevicePresentation.family(connectedName) == .kb09, let connected else { return nil }
+        return WearableVital.deviceKey(connected.identifier.uuidString)
+    }
     @Published private(set) var encryptedBandChannelDetected = false
     private var wearableWriter: CBCharacteristic?
     private var wearableNotify: CBCharacteristic?
@@ -120,6 +135,7 @@ final class RingScanner: NSObject, ObservableObject {
         automaticConnectionActive = active
         if active { resumeAutomaticConnection() }
         else {
+            stopKB09Measurement()
             automaticSearchTask?.cancel()
             if isAutomaticScan { stopScan(userInitiated: false) }
             if isAutomaticConnection, connectingID != nil { disconnect(userInitiated: false) }
@@ -201,6 +217,10 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     var diagnosticReport: String {
+        if kb09Key != nil {
+            let version = kb09Protocol.map(String.init) ?? "未返回"
+            return ["KB09 · 华沃 SDK", "协议版本：\(version)", status, kb09Summary].compactMap { $0 }.joined(separator: "\n")
+        }
         var lines = ["sleeptongshu · 蓝牙读取诊断", "设备：\(connectedName ?? "未连接")",
                      "检查时间：\(inspectedAt?.formatted(date: .numeric, time: .standard) ?? "尚未检查")",
                      "状态：\(status)", "电量：\(batteryState.label)", "型号：\(modelNumber ?? modelState.label)",
@@ -217,6 +237,7 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func inspectDevice() {
+        if kb09Key != nil { syncKB09(); return }
         guard let connected, connected.state == .connected, !isInspecting, !isReadingQCBand else { return }
         inspectionTimeout?.cancel()
         wearable.cancel()
@@ -326,7 +347,7 @@ final class RingScanner: NSObject, ObservableObject {
         scanTimeout?.cancel()
         devices.removeAll()
         isScanning = true
-        status = isAutomaticScan ? "正在自动查找 BIO-7349…" : "正在搜索附近蓝牙设备…"
+        status = isAutomaticScan ? "正在自动查找睡眠设备…" : "正在搜索附近蓝牙设备…"
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: !isAutomaticScan])
         scanTimeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
@@ -344,7 +365,7 @@ final class RingScanner: NSObject, ObservableObject {
         isScanning = false
         isAutomaticScan = false
         if connectedName == nil && connectingID == nil && central?.state == .poweredOn {
-            status = wasAutomatic ? "等待 BIO-7349 靠近，稍后自动重试" : devices.isEmpty ? "未发现蓝牙设备，请靠近手机并确认设备有电" : "发现 \(devices.count) 台蓝牙设备"
+            status = wasAutomatic ? "等待睡眠设备靠近，稍后自动重试" : devices.isEmpty ? "未发现蓝牙设备，请靠近手机并确认设备有电" : "发现 \(devices.count) 台蓝牙设备"
         }
         if !userInitiated { scheduleAutomaticConnection(after: 48) }
     }
@@ -363,6 +384,10 @@ final class RingScanner: NSObject, ObservableObject {
         connected = device.peripheral
         selectedName = device.name
         status = "正在连接 \(device.name)…"
+        if DevicePresentation.family(device.name) == .kb09 {
+            connectKB09(device)
+            return
+        }
         central.connect(device.peripheral)
         connectionTimeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
@@ -375,6 +400,18 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func disconnect(userInitiated: Bool = true) {
+        let usingKB09 = DevicePresentation.family(selectedName) == .kb09
+        kb09Task?.cancel()
+        kb09Task = nil
+        #if canImport(HwBluetoothSDK)
+        if usingKB09 { kb09.disconnected = nil; kb09.disconnect() }
+        #endif
+        kb09NeedsBinding = false
+        kb09Measurement = nil
+        kb09Reading = nil
+        kb09Protocol = nil
+        kb09Summary = nil
+        isReadingKB09 = false
         cancelQCBandRead()
         didStartQCBandOnConnection = false
         qcBandSummary = nil
@@ -389,7 +426,7 @@ final class RingScanner: NSObject, ObservableObject {
         pendingReconnect = nil
         connectionTimeout?.cancel()
         inspectionTimeout?.cancel()
-        if let connected { central?.cancelPeripheralConnection(connected) }
+        if let connected, !usingKB09 { central?.cancelPeripheralConnection(connected) }
         connected = nil
         connectingID = nil
         connectedName = nil
@@ -403,6 +440,132 @@ final class RingScanner: NSObject, ObservableObject {
         discoveredServices = []; discoveredCharacteristics = [:]; readErrors = []; pendingServices = []; inspectedAt = nil
         veepooChannelDetected = false
         status = "已断开连接"
+    }
+
+    private func connectKB09(_ device: NearbyRing) {
+        #if canImport(HwBluetoothSDK)
+        kb09.disconnected = { [weak self] in self?.kb09Failed(device.id, "KB09 已断开连接") }
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await kb09.connect(id: device.id)
+                guard !Task.isCancelled, connectingID == device.id else { return }
+                connectingID = nil
+                isAutomaticConnection = false
+                connectedName = device.name
+                status = "已连接 · KB09"
+                syncKB09()
+            } catch {
+                guard !Task.isCancelled else { return }
+                kb09Failed(device.id, error.localizedDescription)
+            }
+        }
+        #else
+        disconnect()
+        status = "此安装包未包含 KB09 SDK"
+        #endif
+    }
+
+    private func kb09Failed(_ id: UUID, _ message: String) {
+        guard connected?.identifier == id else { return }
+        disconnect(userInitiated: false)
+        status = message
+        let delay = automaticConnection.failed(id)
+        scheduleAutomaticConnection(after: delay)
+    }
+
+    func stopKB09Measurement() {
+        guard kb09Measurement != nil else { return }
+        kb09Task?.cancel()
+        #if canImport(HwBluetoothSDK)
+        kb09.stopMeasurement()
+        #endif
+        kb09Measurement = nil
+        status = "已停止测量"
+    }
+
+    func measureKB09(_ metric: KB09Measurement) {
+        #if canImport(HwBluetoothSDK)
+        guard let key = kb09Key, let name = connectedName, !kb09NeedsBinding, !isReadingKB09,
+              kb09Measurement == nil, let saveQCBandVitals else { return }
+        kb09Measurement = metric
+        kb09Reading = nil
+        status = "正在测量" + metric.title + "，请保持静止"
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { kb09Measurement = nil } }
+            do {
+                let value = try await kb09.measure(metric)
+                guard !Task.isCancelled, kb09Key == key else { return }
+                let number = String(format: metric == .skin ? "%.1f" : "%.0f", value)
+                kb09Reading = metric.title + "  " + number + " " + metric.unit
+                status = "已连接 · KB09"
+                // Skin temperature is not body temperature; do not store it as such.
+                if let kind = metric.kind {
+                    let sample = WearableVital(device: key, deviceLabel: name + " · " + key.prefix(6),
+                        date: .now, kind: kind, value: value, origin: "KB09 · 即时测量")
+                    try saveQCBandVitals([sample])
+                }
+                #if DEBUG
+                print("KB09: measurement completed, kind=\(metric.rawValue)")
+                #endif
+            } catch {
+                if !Task.isCancelled { status = error.localizedDescription }
+            }
+        }
+        #endif
+    }
+
+    func syncKB09(bind: Bool = false) {
+        #if canImport(HwBluetoothSDK)
+        guard kb09Key != nil, !isReadingKB09, kb09Measurement == nil, let id = connected?.identifier, let name = connectedName,
+              let saveQCBandSleep, let saveQCBandVitals, let saveKB09Steps else { return }
+        isReadingKB09 = true
+        kb09Summary = nil
+        status = bind ? "请在手环上确认绑定" : "正在读取 KB09 设备信息"
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { isReadingKB09 = false } }
+            do {
+                let info = try await kb09.prepare(bind: bind) { value in
+                    self.battery = value
+                    self.batteryState = .received
+                }
+                guard !Task.isCancelled else { return }
+                kb09NeedsBinding = info.needsBinding
+                kb09Protocol = info.version > 0 ? info.version : nil
+                #if DEBUG
+                print("KB09: protocol=\(info.version), needsBinding=\(info.needsBinding)")
+                #endif
+                if info.needsBinding { status = "请先绑定 KB09"; return }
+                automaticConnection.succeeded(id)
+                rememberedDevices.removeAll { $0.id == id }
+                rememberedDevices.insert(RememberedDevice(id: id, name: name, lastConnected: .now, verifiedConnection: true), at: 0)
+                rememberedStorage.save(rememberedDevices)
+                let history = try await kb09.read(version: info.version) { self.status = "正在同步 KB09 · " + $0 }
+                let batch = await Task.detached(priority: .utility) { history.decode(deviceID: id, name: name) }.value
+                guard !Task.isCancelled, connected?.identifier == id else { return }
+                status = "已连接 · KB09"
+                var failures: [String] = []
+                if !batch.sleep.isEmpty {
+                    do { try saveQCBandSleep(batch.sleep) } catch { failures.append("睡眠") }
+                }
+                if !batch.vitals.isEmpty {
+                    do { try saveQCBandVitals(batch.vitals) } catch { failures.append("体征") }
+                }
+                if !batch.days.isEmpty {
+                    do { try saveKB09Steps(batch.days) } catch { failures.append("步数") }
+                }
+                kb09Summary = failures.isEmpty ? batch.summary : "未能保存：" + failures.joined(separator: "、")
+                #if DEBUG
+                print("KB09: sync complete, sleep=\(!batch.sleep.isEmpty), vitals=\(!batch.vitals.isEmpty), steps=\(!batch.days.isEmpty), errors=\(failures + batch.issues)")
+                #endif
+            } catch {
+                guard !Task.isCancelled else { return }
+                status = error.localizedDescription
+            }
+        }
+        #endif
     }
 
     var canReadQCBand: Bool {
@@ -535,10 +698,11 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
             peripheral: peripheral.name,
             previous: devices.first(where: { $0.id == peripheral.identifier })?.name,
             id: peripheral.identifier)
-        let device = NearbyRing(peripheral: peripheral, name: name, rssi: RSSI.intValue)
         let automaticallyConnect = canAutomaticallyConnect &&
-            automaticConnection.accepts(id: device.id, name: device.name, remembered: rememberedDevices)
+            automaticConnection.accepts(id: peripheral.identifier, name: name, remembered: rememberedDevices)
         if isAutomaticScan && !automaticallyConnect { return }
+        let saved = automaticallyConnect ? automaticConnection.preferred(in: rememberedDevices) : nil
+        let device = NearbyRing(peripheral: peripheral, name: saved?.name ?? name, rssi: RSSI.intValue)
         if let index = devices.firstIndex(where: { $0.id == device.id }) { devices[index] = device }
         else { devices.append(device) }
         devices.sort { $0.rssi > $1.rssi }

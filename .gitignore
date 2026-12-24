@@ -12,5 +12,7 @@ outputs/
 Vendor/Veepoo/
 Vendor/IwownSleep/
 Vendor/QCBand/
+Vendor/KB09/
 Configuration/ServiceLocal.xcconfig
 Configuration/QCBandLocal.xcconfig
+Configuration/KB09Local.xcconfig

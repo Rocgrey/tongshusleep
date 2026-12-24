@@ -18,7 +18,7 @@ struct BIOAutoConnectionPolicy {
 
     func preferred(in devices: [RememberedDevice]) -> RememberedDevice? {
         devices.filter {
-            !excluded.contains($0.id) && Self.recognizes($0.name) &&
+            !excluded.contains($0.id) && (Self.recognizes($0.name) || DevicePresentation.family($0.name) == .kb09) &&
             ($0.verifiedConnection == true || $0.verifiedWearable == true)
         }.max { $0.lastConnected < $1.lastConnected }
     }

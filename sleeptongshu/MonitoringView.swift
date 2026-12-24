@@ -20,6 +20,7 @@ struct MonitoringView: View {
     @State private var message: String?
     @State private var showsLocalData = false
     @State private var showsVitals = false
+    @State private var kb09Metric = KB09Measurement.heart
     @State private var syncSummary: String?
     @State private var validationEnabled = false
     @State private var showsDiagnostics = false
@@ -66,7 +67,7 @@ struct MonitoringView: View {
             .toolbar(.visible, for: .navigationBar)
             .navigationDestination(isPresented: $showsLocalData) { LocalDataView() }
             .navigationDestination(isPresented: $showsVitals) {
-                WearableVitalsView(preferredDevice: scanner.qcBandDeviceKey ?? (scanner.wearableProbeAvailable ? scanner.wearable.report?.deviceKey : nil))
+                WearableVitalsView(preferredDevice: scanner.kb09Key ?? scanner.qcBandDeviceKey ?? (scanner.wearableProbeAvailable ? scanner.wearable.report?.deviceKey : nil))
             }
             .sheet(isPresented: $showsValidation) { DeviceValidationView(store: ring.validation) }
             .sheet(isPresented: $showsWearableReport) { WearableProbeView(client: scanner.wearable) }
@@ -85,7 +86,12 @@ struct MonitoringView: View {
             .confirmationDialog("舍弃本次采集？", isPresented: $showDiscard, titleVisibility: .visible) {
                 Button("舍弃采集", role: .destructive) { phone.discard() }
             }
-            .onDisappear { if mode == .wearable { scanner.stopScan(userInitiated: false) } }
+            .onDisappear {
+                if mode == .wearable {
+                    scanner.stopKB09Measurement()
+                    scanner.stopScan(userInitiated: false)
+                }
+            }
             .confirmationDialog("同意本机保存候选语音？", isPresented: $confirmsVoice, titleVisibility: .visible) {
                 Button("同意保存") { saveVoice = true }
             } message: { Text("仅在主动开始手机监测后分段录音。候选语音可能来自他人或环境，不保证是梦话；默认保留7天、上限200MB，不自动上传。可随时结束监测并删除音频。") }
@@ -215,7 +221,43 @@ struct MonitoringView: View {
             }
             if scanner.veepooChannelDetected || ring.isBusy || (scanner.connectedName == nil && !ring.events.isEmpty) { ringPanel }
             if scanner.wearableProbeAvailable { WearableProbePanel(client: scanner.wearable, connected: scanner.connectedName != nil) }
-            if scanner.canReadQCBand {
+            if scanner.kb09Key != nil {
+                if scanner.isReadingKB09 {
+                    HStack {
+                        ProgressView()
+                        Button("取消并断开") { scanner.disconnect() }
+                    }
+                } else if scanner.kb09NeedsBinding {
+                    Button { scanner.syncKB09(bind: true) } label: {
+                        Label("绑定 KB09 并同步", systemImage: "link").frame(maxWidth: .infinity)
+                    }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("bindKB09")
+                    Text("请在手环上确认绑定，同时校准设备时间。").font(.caption).foregroundStyle(SleepPalette.muted)
+                } else if let metric = scanner.kb09Measurement {
+                    HStack {
+                        ProgressView(metric.title)
+                        Spacer()
+                        Button("停止测量") { scanner.stopKB09Measurement() }
+                    }
+                } else {
+                    Button { scanner.syncKB09() } label: {
+                        Label("同步 KB09 数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                    }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("syncKB09")
+                    HStack {
+                        Picker("测量项目", selection: $kb09Metric) {
+                            ForEach(KB09Measurement.allCases) { metric in Text(metric.title).tag(metric) }
+                        }.labelsHidden().pickerStyle(.menu)
+                        Spacer()
+                        Button { scanner.measureKB09(kb09Metric) } label: {
+                            Label("立即测量", systemImage: "waveform.path.ecg")
+                        }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("measureKB09")
+                    }
+                    if let reading = scanner.kb09Reading {
+                        Text(reading).font(.title3.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(SleepPalette.teal)
+                    }
+                }
+                if let summary = scanner.kb09Summary { Text(summary).font(.caption).foregroundStyle(SleepPalette.muted) }
+            } else if scanner.canReadQCBand {
                 if scanner.isReadingQCBand {
                     ProgressView("正在同步 HK90 睡眠与体征")
                     Button("取消读取") { scanner.cancelQCBandRead() }
@@ -241,7 +283,7 @@ struct MonitoringView: View {
             } else if encryptedBand.isBusy || scanner.isHandingOff {
                 ProgressView("正在读取设备，请保持 App 打开")
             } else if scanner.connectedName != nil {
-                Button("断开设备", role: .destructive) { scanner.disconnect() }
+                if !scanner.isReadingKB09 { Button("断开设备", role: .destructive) { scanner.disconnect() } }
             } else if scanner.connectingID != nil {
                 ProgressView("连接中…")
                 Button("取消连接") { scanner.disconnect() }
@@ -329,10 +371,15 @@ struct MonitoringView: View {
                     }
                 }
                 if scanner.connectedName != nil {
-                    deviceReadout
-                    Button { scanner.inspectDevice() } label: { Label("重新检查设备", systemImage: "arrow.clockwise") }
-                        .disabled(scanner.isReadingQCBand)
-                        .disabled(scanner.isInspecting || ring.isBusy || scanner.wearable.isBusy).accessibilityIdentifier("refreshDeviceData")
+                    if scanner.kb09Key != nil {
+                        Text(scanner.diagnosticReport).font(.caption).textSelection(.enabled)
+                        ShareLink(item: scanner.diagnosticReport) { Label("分享设备诊断", systemImage: "square.and.arrow.up") }
+                    } else {
+                        deviceReadout
+                        Button { scanner.inspectDevice() } label: { Label("重新检查设备", systemImage: "arrow.clockwise") }
+                            .disabled(scanner.isReadingQCBand)
+                            .disabled(scanner.isInspecting || ring.isBusy || scanner.wearable.isBusy).accessibilityIdentifier("refreshDeviceData")
+                    }
                 }
             }.padding(.top, 12)
         } label: {

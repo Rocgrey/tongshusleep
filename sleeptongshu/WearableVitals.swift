@@ -58,7 +58,7 @@ struct WearableVital: Identifiable, Codable, Equatable {
     var value: Double
     var origin: String
     var displayUnit: String {
-        kind == .hrv && (origin == "设备历史 · SDNN（毫秒）" || origin == QCBandSleep.vitalOrigin) ? "毫秒" : kind.unit
+        kind == .hrv && (origin == "设备历史 · SDNN（毫秒）" || origin == QCBandSleep.vitalOrigin || origin == "KB09 · 即时测量") ? "毫秒" : kind.unit
     }
     var id: String { "\(device)|\(kind.rawValue)|\(date.timeIntervalSince1970)|\(origin)" }
 

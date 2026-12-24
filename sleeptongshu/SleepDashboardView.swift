@@ -77,13 +77,14 @@ struct SleepDashboardView: View {
                             }.foregroundStyle(SleepPalette.ink).frame(minHeight: 44)
                         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepInterpretation")
                         SleepDashboardCard(identifier: "sleepSignalsCard") {
-                            let hk90 = QCBandSleep.nightSignals(record: record, samples: deviceVitals.samples)
-                            let signals = hk90 ?? record.nightPresentation
-                            vitals(record, signals: signals, isHK90: hk90 != nil)
-                            if hk90 != nil || !signals.available.isEmpty {
+                            let history = QCBandSleep.nightSignals(record: record, samples: deviceVitals.samples)
+                            let signals = history ?? record.nightPresentation
+                            let expectsHK90 = record.metadata?.externalID?.hasPrefix("qcband:") == true
+                            vitals(record, signals: signals, hasDeviceHistory: history != nil)
+                            if expectsHK90 || !signals.available.isEmpty {
                                 DisclosureGroup("更多体征") {
                                     BIONightMetricGrid(record: record, presentation: signals,
-                                                       expected: hk90 == nil ? [] : [.heart, .hrv])
+                                                       expected: expectsHK90 ? [.heart, .hrv] : [])
                                         .id(record.id).padding(.top, 12)
                                 }
                                     .font(.subheadline).accessibilityIdentifier("sleepMoreVitals")
@@ -301,7 +302,7 @@ struct SleepDashboardView: View {
 
     private func stageValue(_ stage: SleepStage, record: SleepRecord) -> String {
         let reportsObservedStagesOnly = record.source == .healthKit || record.metadata?.bioNight != nil ||
-            record.metadata?.externalID?.hasPrefix("qcband:") == true
+            record.metadata?.externalID?.hasPrefix("qcband:") == true || record.metadata?.externalID?.hasPrefix("kb09:") == true
         let unavailable = stage == .awake && record.awakeMinutes == nil ||
             reportsObservedStagesOnly && !record.segments.contains { $0.stage == stage }
         return unavailable ? "—" : "\(record.minutes(stage)) 分"
@@ -313,7 +314,7 @@ struct SleepDashboardView: View {
             .accessibilityIdentifier("sleepMissingChart")
     }
 
-    private func vitals(_ record: SleepRecord, signals: BIONightPresentation, isHK90: Bool) -> some View {
+    private func vitals(_ record: SleepRecord, signals: BIONightPresentation, hasDeviceHistory: Bool) -> some View {
         let heart = signals.series[.heart]?.samples.map { HeartSample(date: $0.date, bpm: $0.value) } ?? record.heartSamples
         return VStack(alignment: .leading, spacing: 16) {
             Text("身体信号").font(.headline)
@@ -327,7 +328,7 @@ struct SleepDashboardView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 240 : 80), alignment: .leading)], alignment: .leading, spacing: 14) {
                 metric("平均心率", value: (signals.series[.heart]?.mean ?? record.averageHeartRate).map { String(format: "%.0f", $0) } ?? "—", unit: "次/分", icon: "heart.fill", color: SleepPalette.rose,
                     explanation: "来自本晚实际采样。已确认分期时仅统计睡着区间；只有夜间观测时为观测区间采样均值，不代表持续睡眠监测。未记录的时段不补值。")
-                if !isHK90 || signals.series[.oxygen] != nil {
+                if !hasDeviceHistory || signals.series[.oxygen] != nil {
                     metric("平均血氧", value: (signals.series[.oxygen]?.mean ?? record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: VitalKind.oxygen.nightTint,
                         explanation: "来自本晚实际采样，只有夜间观测时不是睡眠期间均值。佩戴、动作和传感器贴合会影响结果，均值不代表所有瞬时波动。")
                 }

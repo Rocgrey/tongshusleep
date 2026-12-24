@@ -1,0 +1,82 @@
+import XCTest
+@testable import sleeptongshu
+
+final class KB09Tests: XCTestCase {
+    let device = UUID()
+    let deviceName = "KB09_0410"
+    let t = 1_800_000_000.0
+    var now: Date { Date(timeIntervalSince1970: t + 3600) }
+
+    func testInstantReadingsRespectSDKLimitsAndSeparateSkinFromBodyTemperature() {
+        for metric in KB09Measurement.allCases {
+            XCTAssertFalse(metric.accepts(.nan))
+            XCTAssertFalse(metric.accepts(0))
+            XCTAssertFalse(metric.accepts(255))
+        }
+        XCTAssertTrue(KB09Measurement.heart.accepts(65))
+        XCTAssertTrue(KB09Measurement.oxygen.accepts(98))
+        XCTAssertFalse(KB09Measurement.oxygen.accepts(101))
+        XCTAssertTrue(KB09Measurement.skin.accepts(32.5))
+        XCTAssertNil(KB09Measurement.skin.kind)
+        XCTAssertEqual(KB09Measurement.respiration.kind, .respiration)
+    }
+
+    func testRecognizesVariantsButOnlyReconnectsToTheChosenDevice() {
+        for value in ["KB09", "kb-09", "KB09_0410", " KB09 Pro"] {
+            XCTAssertEqual(DevicePresentation.family(value), .kb09)
+        }
+        XCTAssertEqual(DevicePresentation.family("KB090"), .other)
+        var policy = BIOAutoConnectionPolicy()
+        XCTAssertFalse(policy.accepts(id: device, name: deviceName, remembered: []))
+        let saved = RememberedDevice(id: device, name: deviceName, lastConnected: now, verifiedConnection: true)
+        XCTAssertTrue(policy.accepts(id: device, name: "", remembered: [saved]))
+        XCTAssertFalse(policy.accepts(id: UUID(), name: deviceName, remembered: [saved]))
+        policy.excluded.insert(device)
+        XCTAssertFalse(policy.accepts(id: device, name: deviceName, remembered: [saved]))
+    }
+
+    func testNightTracksOnlyMatchingAsleepReadingsAndUsesStableUploadKey() throws {
+        let night = KB09History.Night(start: t, end: t+3600,
+            points: [(t,16), (t+60,0), (t+900,1), (t+1200,2), (t+1500,5), (t+1800,99), (t+3600,17)])
+        var history = KB09History(nights: [night, night])
+        history.readings = [(t+40,.heart,100), (t+80,.heart,60), (t+1300,.heart,150),
+                            (t+1600,.heart,70), (t+2000,.heart,125), (t+1600,.respiration,15)]
+        history.addLegacy(milliseconds: Int(t+90)*1000, stress: 0, oxygen: 98)
+        history.addLegacy(milliseconds: Int(t+1300)*1000, stress: 30, oxygen: 0)
+        let batch = history.decode(deviceID: device, name: deviceName, now: now)
+        XCTAssertEqual(batch.sleep.count, 1)
+        let payload = try XCTUnwrap(batch.sleep.first)
+        XCTAssertEqual(payload.segments.map(\.stage), [.unobserved,.deep,.light,.awake,.rem,.unobserved])
+        XCTAssertNoThrow(try payload.validate())
+        let other = history.decode(deviceID: UUID(), name: deviceName, now: now)
+        let record = SleepRecord(payload)
+        let signals = try XCTUnwrap(QCBandSleep.nightSignals(record: record, samples: batch.vitals + other.vitals))
+        XCTAssertEqual(signals.series[.heart]?.count, 2)
+        XCTAssertEqual(signals.series[.heart]?.mean, 65)
+        XCTAssertEqual(signals.series[.oxygen]?.mean, 98)
+        XCTAssertEqual(signals.series[.respiration]?.mean, 15)
+        XCTAssertNil(signals.series[.stress])
+        XCTAssertEqual(batch.vitals.filter { $0.kind == .stress }.count, 1)
+        let key = WearableVital.deviceKey(device.uuidString)
+        XCTAssertEqual(try DeviceSyncRequest.sleep(record).device_id, key)
+        XCTAssertEqual(DeviceSyncRequest.vitalDays(batch.vitals).first?.device_id, key)
+        XCTAssertEqual(history.decode(deviceID: device, name: deviceName, now: now).sleep.first?.id, payload.id)
+    }
+
+    func testRejectsInvalidHistoryAndKeepsIndependentVitalsAndDailySteps() throws {
+        var raw = KB09History()
+        raw.nights = [.init(start: t, end: t+60, points: [(t,1),(t,2)]),
+                      .init(start: t, end: t+4000, points: [(t,1)]),
+                      .init(start: t, end: t+3600, points: [(t,16),(t+90,3)])]
+        raw.readings = [(t,.temperature,0), (t,.oxygen,101), (t,.hrv,44), (t,.hrv,44),
+                        (t,.stress,50), (t,.stress,40), (t+4000,.heart,60), (t-86400*8,.heart,60)]
+        raw.activities = [(t,30),(t,30),(t+60,50),(t+4000,12)]
+        let result = raw.decode(deviceID: device, name: deviceName, now: now)
+        XCTAssertTrue(result.sleep.isEmpty)
+        XCTAssertEqual(result.vitals.map(\.kind), [.hrv])
+        let day = try XCTUnwrap(result.days.first)
+        XCTAssertEqual(day.steps, 80)
+        XCTAssertEqual(DeviceSyncRequest.step(day).device_id, result.vitals.first?.device)
+        XCTAssertEqual(DeviceStepDay.merge(result.days, into: result.days).count, 1)
+    }
+}

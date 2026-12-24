@@ -85,7 +85,7 @@ struct DeviceSyncRequest: Codable {
     }
     private static func vendorDeviceKey(_ externalID: String?) -> String? {
         guard let parts = externalID?.split(separator: ":"), parts.count == 3,
-              ["veepoo", "qcband"].contains(parts[0]), parts[1].utf8.count == 64,
+              ["veepoo", "qcband", "kb09"].contains(parts[0]), parts[1].utf8.count == 64,
               parts[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
         return String(parts[1])
     }

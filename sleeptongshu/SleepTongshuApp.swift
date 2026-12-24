@@ -247,6 +247,11 @@ struct RootTabView: View {
                 guard let vitals else { throw CancellationError() }
                 try vitals.merge($0)
             }
+            scanner.saveKB09Steps = { [weak deviceSteps] days in
+                guard let deviceSteps else { throw CancellationError() }
+                deviceSteps.merge(days)
+                if deviceSteps.saveError != nil { throw SleepDataError.invalidRecord }
+            }
             scanner.syncQCBandIfNeeded()
             scanner.wearable.biaScope = { [weak bia] in bia?.scope }
             scanner.wearable.onBIAReports = { [weak bia] rows, scope in
