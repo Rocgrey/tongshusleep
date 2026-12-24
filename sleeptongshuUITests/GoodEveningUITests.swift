@@ -52,12 +52,34 @@ final class GoodEveningUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["L6 蓝牙耳机"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["systemConnectedL6"].label.contains("未选为输出"))
         XCTAssertEqual(app.staticTexts["headphoneCurrentOutput"].label, "iPhone")
+        XCTAssertEqual(app.buttons["headphoneRescan"].label, "扫描设备")
+        XCTAssertFalse(app.staticTexts["headphoneScanStatus"].exists)
         shot(app, "headphone-simulated-input-only")
         app.revealElement(app.buttons["headphonePairingArt"])
         app.buttons["headphonePairingArt"].tap()
         XCTAssertTrue(app.navigationBars["L6 配对步骤"].waitForExistence(timeout: 5))
         shot(app, "headphone-pairing-guide")
     }
+    func testRememberedL6DoesNotScanOrClaimAudioOutput() {
+        let app = launch(["-ui-testing-light", "-lastL6AudioName", "L6"])
+        app.tabBars.buttons["助眠工具"].tap()
+        app.revealElement(app.buttons["openTonightCard"])
+        app.buttons["openTonightCard"].tap()
+        let entry = app.buttons["headphoneConnectionEntry"]
+        app.revealElement(entry)
+        entry.tap()
+        let history = app.staticTexts["rememberedL6Audio"]
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertTrue(history.label.contains("L6 · 曾连接"))
+        XCTAssertFalse(app.staticTexts["systemConnectedL6"].exists)
+        XCTAssertFalse(app.staticTexts["headphoneScanStatus"].exists)
+        let scan = app.buttons["headphoneRescan"]
+        XCTAssertTrue(scan.isEnabled)
+        scan.tap()
+        XCTAssertTrue(app.staticTexts["headphoneScanStatus"].waitForExistence(timeout: 5))
+        XCTAssertTrue(history.exists)
+    }
+
     func testPhoneMonitoringAndGoodnightHeadphonesReturnToTheirOwnPage() {
         let app = launch(["-ui-testing-light"])
         app.tabBars.buttons["用户中心"].tap()

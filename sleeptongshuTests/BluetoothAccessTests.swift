@@ -2,6 +2,38 @@ import XCTest
 @testable import sleeptongshu
 
 final class BluetoothAccessTests: XCTestCase {
+    func testHeadphoneScanIncludesOtherDevicesAndBroadcastsWithoutDuplicatingRows() {
+        var devices: [NearbyHeadphone] = []
+        let first = UUID(), second = UUID()
+        NearbyHeadphone.update(&devices, id: first, advertised: "卧室音箱", peripheral: nil,
+                               rssi: -40, connectable: false)
+        NearbyHeadphone.update(&devices, id: second, advertised: nil, peripheral: nil,
+                               rssi: 127, connectable: true)
+        XCTAssertEqual(devices.count, 2)
+        XCTAssertTrue(devices[1].name.hasPrefix("未命名蓝牙设备"))
+        XCTAssertNil(devices[1].rssi)
+        NearbyHeadphone.update(&devices, id: second, advertised: " ", peripheral: "L6 (LE)",
+                               rssi: -55, connectable: true)
+        NearbyHeadphone.update(&devices, id: first, advertised: nil, peripheral: nil,
+                               rssi: -48, connectable: nil)
+        XCTAssertEqual(devices.map(\.name), ["卧室音箱", "L6 (LE)"])
+        XCTAssertFalse(devices[0].canConnect)
+        XCTAssertEqual(devices[0].rssi, -48)
+        XCTAssertTrue(devices[1].canConnect)
+        NearbyHeadphone.update(&devices, id: UUID(), advertised: "卧室音箱", peripheral: nil,
+                               rssi: -60, connectable: true)
+        XCTAssertEqual(devices.count, 3)
+    }
+
+    func testL6MatchingAcceptsAudioAndDataNamesButNotOtherModels() {
+        for name in ["L6", "l6_A", "L6-LE", "L6 (LE)", "耳机 L6", "BLE_L6"] {
+            XCTAssertTrue(HeadphoneBLEScanner.recognizes(name), name)
+        }
+        for name in ["L60", "L600", "XL6", "L6S", "HK90"] {
+            XCTAssertFalse(HeadphoneBLEScanner.recognizes(name), name)
+        }
+    }
+
     func testBluetoothNamesUseBroadcastNameWithoutRelabelingOtherDevicesAsRings() {
         let id = UUID(uuidString: "12345678-1234-1234-1234-123456789ABC")!
         XCTAssertEqual(DevicePresentation.bluetoothName(advertised: "  卧室音箱  ", peripheral: "系统缓存名称", id: id), "卧室音箱")

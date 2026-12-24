@@ -4,11 +4,29 @@ import AVFoundation
 import CoreBluetooth
 import Combine
 
-struct NearbyHeadphone: Identifiable {
-    let peripheral: CBPeripheral
-    var name: String
-    var rssi: Int
-    var id: UUID { peripheral.identifier }
+struct NearbyHeadphone: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let rssi: Int?
+    let canConnect: Bool
+
+    static func update(_ devices: inout [Self], id: UUID, advertised: String?, peripheral: String?,
+                       rssi: Int, connectable: Bool?) {
+        let index = devices.firstIndex { $0.id == id }
+        let previous = index.map { devices[$0] }
+        let name = DevicePresentation.bluetoothName(advertised: advertised, peripheral: peripheral,
+                                                    previous: previous?.name, id: id)
+        let item = Self(id: id, name: name, rssi: rssi == 127 ? nil : rssi,
+                        canConnect: connectable ?? previous?.canConnect ?? true)
+        if let index {
+            // Keep rows stable while the user is tapping, even with repeated advertisements.
+            if item != previous { devices[index] = item }
+        } else if HeadphoneBLEScanner.recognizes(name) {
+            devices.insert(item, at: 0)
+        } else {
+            devices.append(item)
+        }
+    }
 }
 
 @MainActor
@@ -17,19 +35,32 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
     @Published private(set) var isScanning = false
     @Published private(set) var connectingID: UUID?
     @Published private(set) var connectedName: String?
-    @Published private(set) var status = "正在准备蓝牙扫描…"
+    @Published private(set) var status = ""
+    @Published private(set) var rememberedBLE: RememberedDevice?
+    private let defaults: UserDefaults
+    private let historyKey = "lastL6BLEConnection"
     private var central: CBCentralManager?
+    private var peripherals: [UUID: CBPeripheral] = [:]
+    private var pendingReconnect = false
     private var selected: NearbyHeadphone?
     private var timeout: Task<Void, Never>?
     private var wantsScan = false
 
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init()
+        if let data = defaults.data(forKey: historyKey) {
+            rememberedBLE = try? JSONDecoder().decode(RememberedDevice.self, from: data)
+        }
+    }
+
     nonisolated static func recognizes(_ name: String) -> Bool {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return value == "L6" || value.hasPrefix("L6-") || value.hasPrefix("L6_") || value.hasPrefix("L6 ")
+        return value.range(of: #"(?<![A-Z0-9])L6(?![A-Z0-9])"#, options: .regularExpression) != nil
     }
 
     func startScan() {
-        guard selected == nil, !isScanning else { return }
+        guard selected == nil, !isScanning, !pendingReconnect else { return }
         wantsScan = true
         if central == nil { central = CBCentralManager(delegate: self, queue: nil) }
         guard let central else { return }
@@ -38,9 +69,10 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
             return
         }
         devices.removeAll()
-        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        peripherals.removeAll()
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         isScanning = true
-        status = "正在扫描附近的 L6…"
+        status = "正在搜索附近蓝牙设备…"
         timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
             self?.stopScan()
@@ -49,19 +81,44 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
 
     func stopScan() {
         wantsScan = false
+        guard isScanning else { return }
         timeout?.cancel()
         central?.stopScan()
-        if isScanning { status = devices.isEmpty ? "未发现广播 BLE 的 L6" : "请选择耳机" }
+        status = devices.isEmpty ? "未发现附近的 BLE 广播" : "发现 \(devices.count) 台 BLE 设备"
         isScanning = false
     }
 
+    func reconnect() {
+        guard let rememberedBLE, selected == nil else { return }
+        stopScan()
+        pendingReconnect = true
+        connectingID = rememberedBLE.id
+        if central == nil { central = CBCentralManager(delegate: self, queue: nil) }
+        guard let central else { return }
+        if central.state == .unknown || central.state == .resetting {
+            status = "正在准备蓝牙连接…"
+            return
+        }
+        pendingReconnect = false
+        connectingID = nil
+        guard central.state == .poweredOn else { updateUnavailable(central.state); return }
+        let id = rememberedBLE.id
+        guard let peripheral = central.retrievePeripherals(withIdentifiers: [id]).first else {
+            status = "未找到上次的 BLE 设备，请重新扫描"
+            return
+        }
+        peripherals[id] = peripheral
+        connect(NearbyHeadphone(id: id, name: rememberedBLE.name, rssi: nil, canConnect: true))
+    }
+
     func connect(_ device: NearbyHeadphone) {
-        guard selected == nil, let central, central.state == .poweredOn else { return }
+        guard device.canConnect, selected == nil, let peripheral = peripherals[device.id],
+              let central, central.state == .poweredOn else { return }
         stopScan()
         selected = device
         connectingID = device.id
         status = "正在连接 \(device.name)…"
-        central.connect(device.peripheral, options: nil)
+        central.connect(peripheral, options: nil)
         timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(12)) } catch { return }
             self?.disconnect(message: "连接超时，请重试")
@@ -70,7 +127,8 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
 
     func disconnect(message: String = "已断开蓝牙数据通道") {
         timeout?.cancel()
-        if let selected { central?.cancelPeripheralConnection(selected.peripheral) }
+        pendingReconnect = false
+        if let selected, let peripheral = peripherals[selected.id] { central?.cancelPeripheralConnection(peripheral) }
         selected = nil
         connectingID = nil
         connectedName = nil
@@ -90,24 +148,27 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
 extension HeadphoneBLEScanner: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn {
-            if wantsScan { startScan() }
+            if pendingReconnect { reconnect() }
+            else if wantsScan { startScan() }
         } else {
             if isScanning { stopScan() }
-            if selected != nil { disconnect() }
+            if selected != nil || (pendingReconnect && central.state != .resetting && central.state != .unknown) { disconnect() }
+            devices.removeAll()
+            peripherals.removeAll()
             updateUnavailable(central.state)
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? peripheral.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? "未命名设备 · \(peripheral.identifier.uuidString.prefix(4))"
-        guard isScanning, Self.recognizes(name), advertisementData[CBAdvertisementDataIsConnectable] as? Bool != false else { return }
-        let item = NearbyHeadphone(peripheral: peripheral, name: name, rssi: RSSI.intValue)
-        if let index = devices.firstIndex(where: { $0.id == item.id }) { devices[index] = item }
-        else { devices.append(item) }
-        devices.sort { $0.rssi > $1.rssi }
+        guard isScanning else { return }
+        peripherals[peripheral.identifier] = peripheral
+        var updated = devices
+        NearbyHeadphone.update(&updated, id: peripheral.identifier,
+                               advertised: advertisementData[CBAdvertisementDataLocalNameKey] as? String,
+                               peripheral: peripheral.name, rssi: RSSI.intValue,
+                               connectable: advertisementData[CBAdvertisementDataIsConnectable] as? Bool)
+        if updated != devices { devices = updated }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -115,6 +176,11 @@ extension HeadphoneBLEScanner: @preconcurrency CBCentralManagerDelegate {
         timeout?.cancel()
         connectingID = nil
         connectedName = selected.name
+        if Self.recognizes(selected.name) {
+            let device = RememberedDevice(id: selected.id, name: selected.name, lastConnected: Date())
+            rememberedBLE = device
+            defaults.set(try? JSONEncoder().encode(device), forKey: historyKey)
+        }
         status = "已连接 BLE 数据通道，尚未确认音频输出"
     }
 
@@ -161,6 +227,7 @@ struct HeadphoneConnectionView: View {
     @State private var outputName = "iPhone"
     @State private var bluetoothOutput = false
     @State private var systemL6: String?
+    @AppStorage("lastL6AudioName") private var lastL6AudioName = ""
     @State private var showsPairing = false
     @StateObject private var scanner = HeadphoneBLEScanner()
     var body: some View {
@@ -176,13 +243,6 @@ struct HeadphoneConnectionView: View {
                         SystemAudioRoutePicker().frame(width: 60, height: 60)
                             .accessibilityIdentifier("headphoneRoutePicker")
                     }
-                    if let systemL6 {
-                        Label(systemL6, systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(SleepPalette.teal)
-                            .accessibilityIdentifier("systemConnectedL6")
-                    } else {
-                        Text("已配对的 L6 可在系统输出列表中选择。").font(.caption).foregroundStyle(SleepPalette.muted)
-                    }
                 }.padding(20).background { CanopyCardSurface(tint: SleepPalette.rem) }
                 scanPanel
                 Button { showsPairing = true } label: {
@@ -194,60 +254,97 @@ struct HeadphoneConnectionView: View {
             }.padding(20).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }.navigationTitle("连接蓝牙耳机").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .onAppear { refreshOutput(); scanner.startScan() }
+            .onAppear { refreshAndScanIfNeeded() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshOutput(); scanner.startScan() } else { scanner.stopScan() }
+                if phase == .active { refreshAndScanIfNeeded() } else { scanner.stopScan() }
             }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in refreshOutput() }
-            .onDisappear { scanner.stopScan(); scanner.disconnect() }
+            .onDisappear {
+                scanner.stopScan()
+                if busy { scanner.disconnect() }
+            }
             .sheet(isPresented: $showsPairing) { HeadphonePairingGuide() }
     }
 
+    private var busy: Bool { scanner.connectingID != nil || scanner.connectedName != nil }
+
+    private func refreshAndScanIfNeeded() {
+        refreshOutput()
+        if systemL6 == nil, lastL6AudioName.isEmpty, scanner.rememberedBLE == nil {
+            scanner.startScan()
+        }
+    }
+
     private var scanPanel: some View {
-                VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("附近蓝牙设备", systemImage: "dot.radiowaves.left.and.right").font(.headline)
+                Spacer()
+                Button(scanner.isScanning ? "停止" : "扫描设备") {
+                    scanner.isScanning ? scanner.stopScan() : scanner.startScan()
+                }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                    .disabled(busy).accessibilityIdentifier("headphoneRescan")
+            }
+            if let systemL6 {
+                Label(systemL6, systemImage: "headphones")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(SleepPalette.teal)
+                    .accessibilityIdentifier("systemConnectedL6")
+            } else if !lastL6AudioName.isEmpty {
+                Label("\(lastL6AudioName) · 曾连接，当前未检测到音频", systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline.weight(.medium))
+                    .accessibilityIdentifier("rememberedL6Audio")
+            }
+            if let saved = scanner.rememberedBLE,
+               !scanner.devices.contains(where: { $0.id == saved.id }), !busy {
+                Button { scanner.reconnect() } label: {
                     HStack {
-                        Label("附近 BLE 数据设备", systemImage: "dot.radiowaves.left.and.right").font(.headline)
+                        Label(saved.name, systemImage: "headphones")
                         Spacer()
-                        Button(scanner.isScanning ? "停止" : "重新扫描") { scanner.isScanning ? scanner.stopScan() : scanner.startScan() }
-                            .font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                            .disabled(scanner.connectingID != nil || scanner.connectedName != nil).accessibilityIdentifier("headphoneRescan")
-                    }
-                    Text(systemL6 != nil && !scanner.isScanning && scanner.devices.isEmpty
-                         ? "系统已识别 L6，不需要 BLE 扫描即可使用音频。" : scanner.status)
+                        Text("重连 BLE").font(.subheadline)
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("reconnectL6BLE")
+            }
+            if !scanner.status.isEmpty {
+                HStack {
+                    if scanner.isScanning || scanner.connectingID != nil { ProgressView().controlSize(.small) }
+                    Text(scanner.status).font(.caption).foregroundStyle(SleepPalette.muted)
+                        .accessibilityIdentifier("headphoneScanStatus")
+                }
+            }
+            if let connected = scanner.connectedName {
+                Label("\(connected) · BLE 已连接", systemImage: "checkmark.circle.fill").foregroundStyle(SleepPalette.teal)
+            }
+            if busy {
+                Button(scanner.connectedName == nil ? "取消连接" : "断开数据连接") { scanner.disconnect() }.frame(minHeight: 44)
+            }
+            Text("BLE 仅用于数据连接，耳机声音由 iPhone 选择输出。")
+                .font(.caption).foregroundStyle(SleepPalette.muted)
+            LazyVStack(spacing: 0) {
+                ForEach(scanner.devices) { device in
+                    Divider()
+                    deviceRow(device)
+                }
+            }
+        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background { CanopyCardSurface(tint: SleepPalette.teal) }
+    }
+
+    private func deviceRow(_ device: NearbyHeadphone) -> some View {
+        Button { scanner.connect(device) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: HeadphoneBLEScanner.recognizes(device.name) ? "headphones" : "dot.radiowaves.left.and.right")
+                    .foregroundStyle(SleepPalette.rem).frame(width: 32)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(device.name).font(.subheadline.weight(.semibold))
+                    let signal = device.rssi.map { "\($0) dBm · " } ?? ""
+                    Text(signal + (device.canConnect ? "BLE" : "仅广播"))
                         .font(.caption).foregroundStyle(SleepPalette.muted)
-                    if scanner.devices.isEmpty, scanner.isScanning {
-                        ProgressView().frame(maxWidth: .infinity, minHeight: 60)
-                    }
-                    if !scanner.devices.isEmpty {
-                        ForEach(scanner.devices) { device in
-                            Button { scanner.connect(device) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: device.name.localizedCaseInsensitiveContains("L6") ? "headphones" : "dot.radiowaves.left.and.right")
-                                        .foregroundStyle(SleepPalette.rem).frame(width: 32)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(device.name).font(.subheadline.weight(.semibold))
-                                        Text("\(device.rssi) dBm · BLE").font(.caption).foregroundStyle(SleepPalette.muted)
-                                    }
-                                    Spacer()
-                                    if scanner.connectingID == device.id { ProgressView() }
-                                    else { Image(systemName: "chevron.right").font(.caption) }
-                                }.padding(.vertical, 10).contentShape(Rectangle())
-                            }.buttonStyle(GrovePressStyle()).disabled(scanner.connectingID != nil || scanner.connectedName != nil)
-                            Divider()
-                        }
-                    }
-                    if scanner.devices.isEmpty, systemL6 == nil {
-                        Text("这里只显示正在广播的 BLE 外设。普通蓝牙耳机请在 iPhone 设置中配对。")
-                            .font(.caption).foregroundStyle(SleepPalette.muted)
-                    }
-                    if let connected = scanner.connectedName {
-                        Label("\(connected) · BLE 已连接", systemImage: "checkmark.circle.fill").foregroundStyle(SleepPalette.teal)
-                    }
-                    if scanner.connectedName != nil || scanner.connectingID != nil {
-                        Button(scanner.connectedName == nil ? "取消连接" : "断开数据连接") { scanner.disconnect() }.frame(minHeight: 44)
-                    }
-                }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                    .background { CanopyCardSurface(tint: SleepPalette.teal) }
+                }
+                Spacer()
+                if scanner.connectingID == device.id { ProgressView() }
+                else if device.canConnect { Image(systemName: "chevron.right").font(.caption) }
+            }.padding(.vertical, 10).contentShape(Rectangle())
+        }.buttonStyle(GrovePressStyle()).disabled(!device.canConnect || busy)
     }
     private func refreshOutput() {
         #if DEBUG
@@ -268,8 +365,10 @@ struct HeadphoneConnectionView: View {
             bluetoothTypes.contains(port.portType) && HeadphoneBLEScanner.recognizes(port.portName)
         }
         if let output = outputs.first(where: isL6) {
+            lastL6AudioName = output.portName
             systemL6 = "\(output.portName) · 正在输出音频"
         } else if let input = (session.currentRoute.inputs + (session.availableInputs ?? [])).first(where: isL6) {
+            lastL6AudioName = input.portName
             systemL6 = "\(input.portName) · 系统音频输入可用，未选为输出"
         } else {
             systemL6 = nil
