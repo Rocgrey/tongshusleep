@@ -1,5 +1,6 @@
 import Foundation
 import CoreFoundation
+import SwiftData
 
 enum QCBandSleep {
     static let vitalOrigin = "HK90 · 设备历史"
@@ -13,7 +14,7 @@ enum QCBandSleep {
         var conflicts: Set<String> = []
         for row in rows {
             guard let raw = row["kind"] as? String, let kind = VitalKind(rawValue: raw),
-                  [.heart, .oxygen, .hrv, .stress].contains(kind),
+                  metricKinds.contains(kind),
                   let date = row["date"] as? Date, date >= earliest, date <= now,
                   let number = row["value"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { continue }
             let value = number.doubleValue
@@ -23,6 +24,45 @@ enum QCBandSleep {
             samples[sample.id] = sample
         }
         return samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    }
+
+    static let metricKinds: [VitalKind] = [.heart, .oxygen, .hrv, .stress, .temperature]
+
+    static func nightSignals(record: SleepRecord, samples: [WearableVital]) -> BIONightPresentation? {
+        guard record.source == .band, let key = deviceKey(record.metadata?.externalID) else { return nil }
+        let matching = samples.filter {
+            $0.device == key && $0.date >= record.start && $0.date < record.end && $0.kind.accepts($0.value)
+        }
+        return BIONightPresentation(samples: matching, segments: record.segments)
+    }
+
+    private static func deviceKey(_ externalID: String?) -> String? {
+        guard let parts = externalID?.split(separator: ":"), parts.count == 3,
+              parts[0] == "qcband", parts[1].utf8.count == 64,
+              parts[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        return String(parts[1])
+    }
+
+    @MainActor static func save(_ records: [SleepPayload], in context: ModelContext) throws {
+        do {
+            for incoming in records {
+                let id = incoming.id
+                var query = FetchDescriptor<SleepRecord>(predicate: #Predicate { $0.id == id })
+                query.fetchLimit = 1
+                if let existing = try context.fetch(query).first {
+                    guard existing.source == .band, existing.metadata?.externalID == incoming.metadata?.externalID else { continue }
+                    var updated = incoming
+                    updated.note = existing.note
+                    existing.replace(with: updated)
+                } else {
+                    context.insert(SleepRecord(incoming))
+                }
+            }
+            if context.hasChanges { try context.save() }
+        } catch {
+            context.rollback()
+            throw error
+        }
     }
 
     enum ReadError: LocalizedError {

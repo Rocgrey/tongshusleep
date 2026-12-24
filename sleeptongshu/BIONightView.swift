@@ -94,13 +94,16 @@ struct BIONightView: View {
 /// One cached night projection supplies every tile; thumbnails never scan the global store.
 struct BIONightMetricGrid: View {
     let record: SleepRecord
+    var presentation: BIONightPresentation? = nil
+    var expected: [VitalKind] = []
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selected: VitalKind?
 
     var body: some View {
-        let summary = record.nightPresentation
+        let summary = presentation ?? record.nightPresentation
+        let kinds = VitalKind.allCases.filter { summary.series[$0] != nil || expected.contains($0) }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 132))], spacing: 12) {
-            ForEach(summary.available) { kind in
+            ForEach(kinds) { kind in
                 if let series = summary.series[kind], let latest = series.samples.last {
                     Button { selected = kind } label: {
                         VStack(alignment: .leading, spacing: 8) {
@@ -119,6 +122,15 @@ struct BIONightMetricGrid: View {
                             .background { CanopyCardSurface(tint: kind.nightTint) }
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("nightMetric-" + kind.rawValue)
                         .accessibilityLabel(kind.title + "，最近值 " + VitalInsights.number(latest.value) + latest.displayUnit + "，查看本晚记录")
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(kind.title, systemImage: kind.nightSymbol).font(.caption.weight(.semibold))
+                        Text("—").font(.system(size: 24, weight: .semibold, design: .rounded))
+                            .frame(height: 42, alignment: .topLeading)
+                    }.foregroundStyle(kind.nightTint).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        .background { CanopyCardSurface(tint: kind.nightTint) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(kind.title + "，无记录")
                 }
             }
         }.sheet(item: $selected) { kind in

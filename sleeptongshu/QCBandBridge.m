@@ -11,6 +11,8 @@
 #import <QCBandSDK/QCHRVSampleModel.h>
 #import <QCBandSDK/QCPressureDayModel.h>
 #import <QCBandSDK/QCPressureSampleModel.h>
+#import <QCBandSDK/QCTemperatureModel.h>
+#import <QCBandSDK/QCDFU_Utils.h>
 #endif
 
 @interface STQCBandBridge ()
@@ -241,6 +243,28 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                         NSMutableArray *points = [NSMutableArray array];
                         if (minutes > 0 && minutes <= 1440)
                             STAddVitalGrid(points, @"oxygen", day, end, minutes * 60, values);
+                        next(points);
+                    }];
+                }];
+            }
+            __block BOOL supportsTemperature = NO;
+            [labels addObject:@"设备功能"];
+            [steps addObject:^(void (^next)(NSArray *)) {
+                [QCSDKCmdCreator getDeviceFeatureConfigSuccess:^(NSDictionary *features) {
+                    supportsTemperature = [features[QCBandFeatureTemperature] boolValue];
+                    next(@[]);
+                } fail:^{ next(nil); }];
+            }];
+            for (NSInteger offset = 0; offset <= 6; offset++) {
+                [labels addObject:@"体温"];
+                [steps addObject:^(void (^next)(NSArray *)) {
+                    if (!supportsTemperature) { next(@[]); return; }
+                    [QCSDKCmdCreator getSchedualTemperatureDataByDayIndex:offset finished:^(NSArray *values, NSError *error) {
+                        if (error) { next(nil); return; }
+                        NSMutableArray *points = [NSMutableArray array];
+                        for (QCTemperatureModel *sample in values)
+                            if ([sample isKindOfClass:QCTemperatureModel.class])
+                                STAddVital(points, @"temperature", sample.time, @(sample.temperature));
                         next(points);
                     }];
                 }];

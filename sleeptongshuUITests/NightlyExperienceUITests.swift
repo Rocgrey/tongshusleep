@@ -1,27 +1,26 @@
 import XCTest
 
 final class NightlyExperienceUITests: XCTestCase {
-    func testAllThreeSourcesShowLabeledExamplesWithoutRealRecords() {
+    func testAllThreeSourcesShowMissingValuesWithoutRealRecords() {
         continueAfterFailure = false
         let app = launch(["-ui-testing-empty-sleep", "-ui-testing-light"])
         let source = app.buttons["sleepDashboardSource"]
         XCTAssertTrue(source.value as? String == "设备记录")
-        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
-        capture(app, "device-examples-not-personal")
+        let missing = app.staticTexts.matching(identifier: "sleepMissingChart").firstMatch
+        XCTAssertTrue(missing.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.otherElements["sleepStageTimeline"].exists)
+        capture(app, "device-missing-data")
         app.selectSleepSource("系统健康")
-        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["sleepExampleSource"].label, "系统健康 · 等待真实记录")
+        XCTAssertTrue(missing.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["readHealthOverview"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "readHealthOverview").count, 1)
-        capture(app, "system-health-examples-not-personal")
+        capture(app, "system-health-missing-data")
         app.selectSleepSource("全部记录")
-        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["sleepExampleSource"].label, "全部记录 · 等待真实记录")
+        XCTAssertTrue(missing.waitForExistence(timeout: 5))
         let trends = app.buttons["grove-trends"]; app.revealElement(trends)
         XCTAssertTrue(trends.isHittable)
     }
-    func testIncomingDeviceFixtureReplacesExamples() {
+    func testIncomingDeviceFixtureReplacesMissingSleep() {
         continueAfterFailure = false
         let app = launch(["-ui-testing-empty-sleep", "-ui-testing-device-sleep", "-ui-testing-dark"])
         XCTAssertTrue(app.otherElements["sleepStageHero"].waitForExistence(timeout: 5))
@@ -30,7 +29,7 @@ final class NightlyExperienceUITests: XCTestCase {
         capture(app, "device-record-fixture-not-real")
         let source = app.buttons["sleepDashboardSource"]
         app.selectSleepSource("系统健康")
-        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(identifier: "sleepMissingChart").firstMatch.waitForExistence(timeout: 5))
         app.selectSleepSource("全部记录")
         XCTAssertTrue(app.otherElements["sleepStageHero"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["示例图 · 非本人数据"].exists)

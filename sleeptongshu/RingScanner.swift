@@ -60,6 +60,10 @@ final class RingScanner: NSObject, ObservableObject {
     let wearable = WearableProbeClient()
     let encryptedBand = EncryptedBandStore()
     @Published private(set) var isReadingQCBand = false
+    @Published private(set) var qcBandSummary: String?
+    var saveQCBandSleep: (([SleepPayload]) throws -> Void)?
+    var saveQCBandVitals: (([WearableVital]) throws -> Void)?
+    private var didStartQCBandOnConnection = false
     private let qcBand = STQCBandBridge()
     @Published private(set) var encryptedBandChannelDetected = false
     private var wearableWriter: CBCharacteristic?
@@ -262,7 +266,7 @@ final class RingScanner: NSObject, ObservableObject {
         if modelState == .checking { modelState = .unavailable }
         if heartRateState == .checking { heartRateState = .unavailable }
         status = encryptedBandChannelDetected ? "已连接 · 加密设备需验证已有绑定凭证" : wearableChannelDetected ? "已连接 · 自动读取数据，进度见下方" : veepooChannelDetected ? "已连接 · 即将自动同步" : "已连接 · 未发现可用的睡眠同步通道"
-        if canReadQCBand { status = "已连接 · 可读取 QRing 睡眠" }
+        if canReadQCBand { status = "已连接 · HK90" }
         else if veepooChannelDetected, !VeepooRingClient.enabled { status = "已连接 · 读取需使用 Veepoo SDK 真机版" }
         else if DevicePresentation.family(connectedName) == .hk90, !STQCBandBridge.isAvailable() {
             status = "已连接 · 此安装包未包含 HK90 SDK"
@@ -273,6 +277,7 @@ final class RingScanner: NSObject, ObservableObject {
                                                        verifiedRing: veepooChannelDetected, verifiedWearable: wearableChannelDetected, verifiedConnection: true), at: 0)
             rememberedStorage.save(rememberedDevices)
         }
+        syncQCBandIfNeeded()
         if encryptedBandChannelDetected, let connected, encryptedBand.hasCredential(connected.identifier) {
             startEncryptedBandSync()
             return
@@ -371,6 +376,8 @@ final class RingScanner: NSObject, ObservableObject {
 
     func disconnect(userInitiated: Bool = true) {
         cancelQCBandRead()
+        didStartQCBandOnConnection = false
+        qcBandSummary = nil
         if userInitiated { automaticConnection.pause() }
         automaticSearchTask?.cancel()
         stopScan(userInitiated: false)
@@ -399,44 +406,71 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     var canReadQCBand: Bool {
-        connectedName != nil && !isInspecting && !wearableChannelDetected && !veepooChannelDetected &&
+        connected?.state == .connected && connectedName != nil && !isInspecting && !wearableChannelDetected && !veepooChannelDetected &&
             !encryptedBandChannelDetected && STQCBandBridge.matches(services: discoveredServices)
     }
 
-    func readQCBand(_ completed: @escaping (Result<[SleepPayload], QCBandSleep.ReadError>) -> Void) {
-        guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName else { return }
+    func syncQCBandIfNeeded() {
+        if !didStartQCBandOnConnection { syncQCBand() }
+    }
+
+    func syncQCBand() {
+        guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName,
+              let saveQCBandSleep, let saveQCBandVitals else { return }
+        didStartQCBandOnConnection = true
         isReadingQCBand = true
-        let zone = TimeZone.current
+        qcBandSummary = nil
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
         qcBand.read(peripheral: peripheral) { [weak self] rows, error in
             guard let self, self.connected === peripheral else { return }
-            self.isReadingQCBand = false
-            guard let rows else {
-                completed(.failure(.transfer(error ?? "HK90 睡眠读取失败，请重试。")))
-                return
+            let sleep = rows.map {
+                QCBandSleep.importResult($0, deviceID: peripheral.identifier, name: name, timeZone: calendar.timeZone)
+            } ?? .failure(.transfer(error ?? "HK90 睡眠读取失败，请重试。"))
+            switch sleep {
+            case .success(let records):
+                do {
+                    try saveQCBandSleep(records)
+                    self.qcBandSummary = "已同步 \(records.count) 段睡眠"
+                } catch {
+                    self.qcBandSummary = "睡眠记录未能保存"
+                }
+            case .failure(let error):
+                self.qcBandSummary = error.localizedDescription
             }
-            completed(QCBandSleep.importResult(rows, deviceID: peripheral.identifier, name: name, timeZone: zone))
+            self.qcBand.readVitals(peripheral: peripheral) { [weak self] rows, issues in
+                guard let self, self.connected === peripheral else { return }
+                self.isReadingQCBand = false
+                let samples = QCBandSleep.decodeVitals(rows, deviceID: peripheral.identifier, name: name, calendar: calendar)
+                let detail = issues.isEmpty ? "" : " · 未完成：\(issues.joined(separator: "、"))"
+                var summary = issues.isEmpty ? "暂无体征采样" : "本次未保存体征"
+                if !samples.isEmpty {
+                    do {
+                        try saveQCBandVitals(samples)
+                        let counts = Dictionary(grouping: samples, by: \.kind)
+                        summary = VitalKind.allCases.compactMap { kind in
+                            counts[kind].map { "\(kind.title) \($0.count) 条" }
+                        }.joined(separator: " · ")
+                    } catch {
+                        summary = "体征记录未能保存"
+                    }
+                }
+                self.qcBandSummary = [self.qcBandSummary, summary + detail].compactMap { $0 }.joined(separator: "\n")
+            }
         }
     }
 
     func cancelQCBandRead() {
-        if isReadingQCBand { qcBand.cancel(); isReadingQCBand = false }
+        if isReadingQCBand {
+            qcBand.cancel()
+            isReadingQCBand = false
+            qcBandSummary = [qcBandSummary, "已取消剩余读取"].compactMap { $0 }.joined(separator: "\n")
+        }
     }
 
     var qcBandDeviceKey: String? {
         guard canReadQCBand, let connected else { return nil }
         return WearableVital.deviceKey(connected.identifier.uuidString)
-    }
-
-    func readQCBandVitals(_ completed: @escaping ([WearableVital], [String]) -> Void) {
-        guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName else { return }
-        isReadingQCBand = true
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        qcBand.readVitals(peripheral: peripheral) { [weak self] rows, issues in
-            guard let self, self.connected === peripheral else { return }
-            self.isReadingQCBand = false
-            completed(QCBandSleep.decodeVitals(rows, deviceID: peripheral.identifier, name: name, calendar: calendar), issues)
-        }
     }
 
     var encryptedBandTarget: (id: UUID, name: String)? {

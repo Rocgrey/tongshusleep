@@ -6,26 +6,25 @@ final class SleepHomeCardsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"] + args
         app.launch()
-        XCTAssertTrue(app.staticTexts["桐深睡眠"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["晚上好"].waitForExistence(timeout: 8))
         return app
     }
 
-    func testEmptySourcesUseExamplesAndKeepLocalStoreEmpty() {
+    func testEmptySourcesShowDashesAndKeepLocalStoreEmpty() {
         let app = launch(["-ui-testing-light"])
-        shot(app, "home-light-example")
+        shot(app, "home-light-empty")
         for title in ["设备记录", "系统健康", "全部记录"] {
             app.selectSleepSource(title)
-            let marker = app.staticTexts["sleepExampleSource"]
+            let marker = app.staticTexts.matching(identifier: "sleepMissingChart").firstMatch
             app.revealSleepHomeElement(marker)
-            XCTAssertEqual(marker.label, title + " · 等待真实记录")
-            XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
+            XCTAssertFalse(app.otherElements["sleepStageTimeline"].exists)
             XCTAssertFalse(app.staticTexts["暂无系统睡眠"].exists)
             XCTAssertFalse(app.staticTexts["从第一晚开始"].exists)
-            shot(app, "example-" + title)
+            shot(app, "empty-" + title)
         }
-        let trend = app.otherElements["sleepExampleTrend"]
+        let trend = app.otherElements["sleepTrendCard"]
         app.revealSleepHomeElement(trend)
-        shot(app, "example-trend")
+        shot(app, "empty-trend")
         let monitoring = app.buttons["grove-monitoring"]
         app.revealSleepHomeElement(monitoring); monitoring.tap()
         let local = app.buttons["localData"]

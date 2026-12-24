@@ -21,8 +21,6 @@ struct MonitoringView: View {
     @State private var showsLocalData = false
     @State private var showsVitals = false
     @State private var syncSummary: String?
-    @State private var qcVitalsSummary: String?
-    @State private var readsQCVitals = false
     @State private var validationEnabled = false
     @State private var showsDiagnostics = false
     @State private var showsValidation = false
@@ -87,7 +85,7 @@ struct MonitoringView: View {
             .confirmationDialog("舍弃本次采集？", isPresented: $showDiscard, titleVisibility: .visible) {
                 Button("舍弃采集", role: .destructive) { phone.discard() }
             }
-            .onDisappear { if mode == .wearable { scanner.stopScan(userInitiated: false); scanner.cancelQCBandRead() } }
+            .onDisappear { if mode == .wearable { scanner.stopScan(userInitiated: false) } }
             .confirmationDialog("同意本机保存候选语音？", isPresented: $confirmsVoice, titleVisibility: .visible) {
                 Button("同意保存") { saveVoice = true }
             } message: { Text("仅在主动开始手机监测后分段录音。候选语音可能来自他人或环境，不保证是梦话；默认保留7天、上限200MB，不自动上传。可随时结束监测并删除音频。") }
@@ -219,18 +217,14 @@ struct MonitoringView: View {
             if scanner.wearableProbeAvailable { WearableProbePanel(client: scanner.wearable, connected: scanner.connectedName != nil) }
             if scanner.canReadQCBand {
                 if scanner.isReadingQCBand {
-                    ProgressView(readsQCVitals ? "正在读取 HK90 体征" : "正在读取 HK90 睡眠")
+                    ProgressView("正在同步 HK90 睡眠与体征")
                     Button("取消读取") { scanner.cancelQCBandRead() }
                 } else {
-                    Button { syncQCBand() } label: {
-                        Label("同步 HK90 睡眠", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
-                    }.buttonStyle(GroveButtonStyle(.primary))
-                    Button { syncQCBandVitals() } label: {
-                        Label("同步 HK90 体征", systemImage: "heart.text.clipboard").frame(maxWidth: .infinity)
-                    }.buttonStyle(GroveButtonStyle(.secondary))
+                    Button { scanner.syncQCBand() } label: {
+                        Label("同步 HK90 数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                    }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("syncHK90")
                 }
-                if let syncSummary { Text(syncSummary).font(.caption).foregroundStyle(SleepPalette.muted) }
-                if let qcVitalsSummary { Text(qcVitalsSummary).font(.caption).foregroundStyle(SleepPalette.muted) }
+                if let summary = scanner.qcBandSummary { Text(summary).font(.caption).foregroundStyle(SleepPalette.muted) }
             }
             EncryptedBandPanel()
             Button { showsVitals = true } label: {
@@ -307,54 +301,6 @@ struct MonitoringView: View {
             Text("设备兼容性以实际返回的数据为准。")
                 .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
             deviceDiagnostics
-        }
-    }
-
-    private func syncQCBand() {
-        readsQCVitals = false
-        syncSummary = nil
-        scanner.readQCBand { result in
-            let payloads: [SleepPayload]
-            switch result {
-            case .failure(let error): syncSummary = error.localizedDescription; return
-            case .success(let records): payloads = records
-            }
-            do {
-                for payload in payloads {
-                    if let existing = records.first(where: { $0.id == payload.id }) {
-                        guard existing.source == .band, existing.metadata?.externalID == payload.metadata?.externalID else { continue }
-                        var updated = payload
-                        updated.note = existing.note
-                        existing.replace(with: updated)
-                    } else { context.insert(SleepRecord(payload)) }
-                }
-                try context.save()
-                syncSummary = "已同步 \(payloads.count) 段睡眠"
-            } catch {
-                context.rollback()
-                syncSummary = "无法保存睡眠记录，请重试"
-            }
-        }
-    }
-
-    private func syncQCBandVitals() {
-        readsQCVitals = true
-        qcVitalsSummary = nil
-        scanner.readQCBandVitals { samples, issues in
-            let detail = issues.isEmpty ? "" : " · 未完成：\(issues.joined(separator: "、"))"
-            guard !samples.isEmpty else {
-                qcVitalsSummary = (issues.isEmpty ? "最近 7 天没有可用的体征采样" : "本次未保存体征") + detail
-                return
-            }
-            do {
-                _ = try vitals.merge(samples)
-                let counts = Dictionary(grouping: samples, by: \.kind)
-                qcVitalsSummary = VitalKind.allCases.compactMap { kind in
-                    counts[kind].map { "\(kind.title) \($0.count) 条" }
-                }.joined(separator: " · ") + detail
-            } catch {
-                qcVitalsSummary = "无法保存体征记录，请重试"
-            }
         }
     }
 

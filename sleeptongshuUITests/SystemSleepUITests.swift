@@ -42,18 +42,17 @@ final class SystemSleepUITests: XCTestCase {
         capture("system-sleep-thirty-days-test-data")
     }
 
-    func testEmptyReadKeepsActualStatusAndClearlyLabeledChartPreview() {
+    func testEmptyReadKeepsActualStatusWithoutInventingAChart() {
         app.launchArguments += ["-system-sleep-empty"]
         app.launch()
         readSleep()
-        XCTAssertTrue(displayed.staticTexts["示例图 · 非本人数据"].waitForExistence(timeout: 5))
+        XCTAssertTrue(displayed.staticTexts.matching(identifier: "sleepMissingChart").firstMatch.waitForExistence(timeout: 5))
         app.revealSleepHomeElement(app.buttons["同步状态"])
         app.buttons["同步状态"].tap()
         reveal(displayed.staticTexts["systemSleepMessage"])
         XCTAssertTrue(displayed.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "未读取到睡眠记录，请检查系统健康中的数据和访问设置")).firstMatch.exists)
         app.selectSleepSource("系统健康")
-        app.revealSleepHomeElement(app.otherElements["sleepStageTimeline"])
-        XCTAssertTrue(app.otherElements["sleepStageTimeline"].exists)
+        XCTAssertFalse(app.otherElements["sleepStageTimeline"].exists)
         capture("system-sleep-empty-test-state")
     }
 

@@ -242,6 +242,12 @@ struct RootTabView: View {
         }
         .environmentObject(scanner.encryptedBand)
         .onAppear {
+            scanner.saveQCBandSleep = { [context] in try QCBandSleep.save($0, in: context) }
+            scanner.saveQCBandVitals = { [weak vitals] in
+                guard let vitals else { throw CancellationError() }
+                try vitals.merge($0)
+            }
+            scanner.syncQCBandIfNeeded()
             scanner.wearable.biaScope = { [weak bia] in bia?.scope }
             scanner.wearable.onBIAReports = { [weak bia] rows, scope in
                 Task { await bia?.merge(rows, scope: scope) }

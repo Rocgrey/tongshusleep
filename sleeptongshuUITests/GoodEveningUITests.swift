@@ -9,12 +9,12 @@ final class GoodEveningUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["助眠工具"].waitForExistence(timeout: 10))
         return app
     }
-    func testExampleAndActualRecordRatingsAreDistinguished() {
+    func testMissingAndActualRecordRatingsAreDistinguished() {
         let app = launch(["-ui-testing-light"])
         XCTAssertTrue(app.staticTexts["晚上好"].exists)
-        XCTAssertTrue(app.staticTexts["示例 · 非本人数据"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(identifier: "sleepMissingChart").firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.otherElements["sleepNightRatingValue"].exists)
-        shot(app, "sleep-example-not-personal")
+        shot(app, "sleep-missing-record")
         app.terminate()
         _ = launch(["-ui-testing-device-sleep", "-ui-testing-dark"])
         XCTAssertTrue(app.staticTexts["个人记录参考 · 非诊断"].waitForExistence(timeout: 5))

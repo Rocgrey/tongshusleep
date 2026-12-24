@@ -18,8 +18,9 @@ final class DeviceDashboardUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["sleepDashboardSource"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["sleepDashboardSource"].value as? String == "设备记录")
-        app.revealSleepHomeElement(app.staticTexts["示例图 · 非本人数据"])
-        XCTAssertTrue(app.staticTexts["示例图 · 非本人数据"].exists)
+        let missing = app.staticTexts.matching(identifier: "sleepMissingChart").firstMatch
+        app.revealSleepHomeElement(missing)
+        XCTAssertTrue(missing.exists)
         XCTAssertFalse(app.staticTexts["systemSleepReadAt"].exists)
         app.revealSleepHomeElement(app.buttons["活动"])
         app.buttons["活动"].tap()

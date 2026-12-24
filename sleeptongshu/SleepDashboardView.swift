@@ -77,15 +77,36 @@ struct SleepDashboardView: View {
                             }.foregroundStyle(SleepPalette.ink).frame(minHeight: 44)
                         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepInterpretation")
                         SleepDashboardCard(identifier: "sleepSignalsCard") {
-                            vitals(record)
-                            if !record.nightPresentation.available.isEmpty {
-                                DisclosureGroup("更多体征") { BIONightMetricGrid(record: record).id(record.id).padding(.top, 12) }
+                            let hk90 = QCBandSleep.nightSignals(record: record, samples: deviceVitals.samples)
+                            let signals = hk90 ?? record.nightPresentation
+                            vitals(record, signals: signals)
+                            if hk90 != nil || !signals.available.isEmpty {
+                                DisclosureGroup("更多体征") {
+                                    BIONightMetricGrid(record: record, presentation: signals,
+                                                       expected: hk90 == nil ? [] : QCBandSleep.metricKinds)
+                                        .id(record.id).padding(.top, 12)
+                                }
                                     .font(.subheadline).accessibilityIdentifier("sleepMoreVitals")
                             }
                         }
                         trendCard(record, records: records)
                     } else if NightlySleepPolicy.showsExample(source: source, records: storedRecords) {
-                        SleepExampleCharts(source: source)
+                        SleepDashboardCard(identifier: "sleepOverviewCard") {
+                            SleepNightRatingView(rating: nil)
+                            Text("一晚概览").font(.headline)
+                            missingChart
+                            if source == .health { SystemHealthReadButton() }
+                            else {
+                                Button { routes.receive("monitoring") } label: {
+                                    Label("连接设备", systemImage: "sensor.fill").font(.caption).frame(minHeight: 44)
+                                }.accessibilityIdentifier("exampleConnectDevice")
+                            }
+                        }
+                        SleepDashboardCard(identifier: "sleepSignalsCard") {
+                            Text("身体信号").font(.headline)
+                            missingChart
+                        }
+                        trendCard(nil, records: [])
                         Button { showsEditor = true } label: { Label("添加记录", systemImage: "plus").font(.subheadline).frame(minHeight: 44) }
                             .buttonStyle(GrovePressStyle()).accessibilityIdentifier("addSleepBelowExample")
                     }
@@ -279,27 +300,36 @@ struct SleepDashboardView: View {
     }
 
     private func stageValue(_ stage: SleepStage, record: SleepRecord) -> String {
+        let reportsObservedStagesOnly = record.source == .healthKit || record.metadata?.bioNight != nil ||
+            record.metadata?.externalID?.hasPrefix("qcband:") == true
         let unavailable = stage == .awake && record.awakeMinutes == nil ||
-            (record.source == .healthKit || record.metadata?.bioNight != nil) && stage != .awake && !record.segments.contains { $0.stage == stage }
+            reportsObservedStagesOnly && !record.segments.contains { $0.stage == stage }
         return unavailable ? "—" : "\(record.minutes(stage)) 分"
     }
 
-    private func vitals(_ record: SleepRecord) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private var missingChart: some View {
+        Text("—").font(.title3).foregroundStyle(SleepPalette.muted)
+            .frame(maxWidth: .infinity, minHeight: 48).accessibilityLabel("无记录")
+            .accessibilityIdentifier("sleepMissingChart")
+    }
+
+    private func vitals(_ record: SleepRecord, signals: BIONightPresentation) -> some View {
+        let heart = signals.series[.heart]?.samples.map { HeartSample(date: $0.date, bpm: $0.value) } ?? record.heartSamples
+        return VStack(alignment: .leading, spacing: 16) {
             Text("身体信号").font(.headline)
             if let night = record.metadata?.bioNight, !record.nightPresentation.available.isEmpty {
                 BIONightView(record: record, night: night, compact: true).id(record.id)
-            } else if !record.heartSamples.isEmpty {
-                HeartRateChart(samples: record.heartSamples).id(record.id)
+            } else if !heart.isEmpty {
+                HeartRateChart(samples: heart).id(record.id)
             } else {
-                SleepExampleCharts(source: source, signalsOnly: true, showsActions: false)
+                missingChart
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 240 : 80), alignment: .leading)], alignment: .leading, spacing: 14) {
-                metric("平均心率", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.heart]?.mean : record.averageHeartRate).map { String(format: "%.0f", $0) } ?? "—", unit: "次/分", icon: "heart.fill", color: SleepPalette.rose,
+                metric("平均心率", value: (signals.series[.heart]?.mean ?? record.averageHeartRate).map { String(format: "%.0f", $0) } ?? "—", unit: "次/分", icon: "heart.fill", color: SleepPalette.rose,
                     explanation: "来自本晚实际采样。已确认分期时仅统计睡着区间；只有夜间观测时为观测区间采样均值，不代表持续睡眠监测。未记录的时段不补值。")
-                metric("平均血氧", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.oxygen]?.mean : record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: VitalKind.oxygen.nightTint,
+                metric("平均血氧", value: (signals.series[.oxygen]?.mean ?? record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: VitalKind.oxygen.nightTint,
                     explanation: "来自本晚实际采样，只有夜间观测时不是睡眠期间均值。佩戴、动作和传感器贴合会影响结果，均值不代表所有瞬时波动。")
-                metric("呼吸率", value: (record.metadata?.bioNight != nil ? record.nightPresentation.series[.respiration]?.mean : record.averageRespiratoryRate).map { String(format: "%.1f", $0) } ?? "—", unit: "次/分", icon: "lungs.fill", color: VitalKind.respiration.nightTint,
+                metric("呼吸率", value: (signals.series[.respiration]?.mean ?? record.averageRespiratoryRate).map { String(format: "%.1f", $0) } ?? "—", unit: "次/分", icon: "lungs.fill", color: VitalKind.respiration.nightTint,
                     explanation: "来自本晚实际呼吸率记录。已确认分期时按睡着区间统计；仅有夜间观测时为观测区间均值。缺失数据不补值，不从心率推算呼吸率。")
             }
         }
@@ -314,21 +344,23 @@ struct SleepDashboardView: View {
         }.buttonStyle(GrovePressStyle()).accessibilityLabel("\(title)，\(value)\(unit)，查看说明")
     }
 
-    private func trendCard(_ record: SleepRecord, records: [SleepRecord]) -> some View {
+    private func trendCard(_ record: SleepRecord?, records: [SleepRecord]) -> some View {
         let cutoff = Calendar.current.date(byAdding: .day, value: 1 - trendDays, to: Calendar.current.startOfDay(for: .now)) ?? .now
-        let trend = records.filter { $0.seriesKey == record.seriesKey && $0.isVisible && $0.day >= cutoff && $0.end <= .now && $0.hasSleepDuration }
+        let trend = record.map { selected in
+            records.filter { $0.seriesKey == selected.seriesKey && $0.isVisible && $0.day >= cutoff && $0.end <= .now && $0.hasSleepDuration }
+        } ?? []
         return SleepDashboardCard(identifier: "sleepTrendCard") {
             HStack {
                 Text("睡眠趋势").font(.headline)
                 Spacer()
                 Button {
-                    help = MetricHelp(title: "睡眠趋势说明", body: "只统计当前所选记录的同一来源，日期按睡眠结束日整理；同一天的午睡保留并合计时长，不把不同来源重叠的睡眠相加。缺少时长的记录不参与统计。所选周期没有可用时长时，只展示明确标记的示例趋势，不代表你的健康数据。")
+                    help = MetricHelp(title: "睡眠趋势说明", body: "只统计当前所选记录的同一来源，日期按睡眠结束日整理；同一天的午睡保留并合计时长，不把不同来源重叠的睡眠相加。缺少时长的记录不参与统计。")
                 } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("首页趋势说明")
             }
             Picker("首页趋势范围", selection: $trendDays) { Text("近 7 天").tag(7); Text("近 30 天").tag(30) }
                 .pickerStyle(.segmented).accessibilityIdentifier("homeTrendRange")
-            if NightlySleepPolicy.showsExample(source: source, records: trend) {
-                SleepExampleCharts(source: source, trendOnly: true, days: trendDays)
+            if trend.isEmpty {
+                missingChart
             } else {
                 SleepTrendChart(records: trend, metric: .duration, goal: goal, dayCount: trendDays).accessibilityIdentifier("sleepRealTrend")
             }

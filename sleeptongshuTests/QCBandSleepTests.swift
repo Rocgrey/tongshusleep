@@ -37,6 +37,31 @@ final class QCBandSleepTests: XCTestCase {
         }
     }
 
+    func testNightSignalsExcludeOtherDevicesAwakeAndUnrecordedIntervals() throws {
+        let device = UUID()
+        let zone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let rows: [[String: Any]] = [
+            ["start": "2026-12-22 23:00:00", "end": "2026-12-22 23:30:00", "type": 3],
+            ["start": "2026-12-23 00:00:00", "end": "2026-12-23 00:30:00", "type": 1],
+            ["start": "2026-12-23 00:30:00", "end": "2026-12-23 01:00:00", "type": 2]
+        ]
+        let payload = try XCTUnwrap(QCBandSleep.decode([rows], deviceID: device, name: "HK90", timeZone: zone,
+                                                       now: Date(timeIntervalSince1970: 1_800_000_000)).first)
+        let key = WearableVital.deviceKey(device.uuidString)
+        func sample(_ kind: VitalKind, _ minute: Double, _ value: Double, device: String = key) -> WearableVital {
+            WearableVital(device: device, deviceLabel: "test", date: payload.start.addingTimeInterval(minute * 60),
+                          kind: kind, value: value, origin: QCBandSleep.vitalOrigin)
+        }
+        let records = [sample(.heart, 5, 60), sample(.heart, 95, 70), sample(.heart, 40, 180),
+                       sample(.heart, 70, 180), sample(.heart, 5, 180, device: "other"),
+                       sample(.oxygen, 120, 99), sample(.temperature, 100, 36.2)]
+        let signals = try XCTUnwrap(QCBandSleep.nightSignals(record: SleepRecord(payload), samples: records))
+        XCTAssertEqual(signals.series[.heart]?.mean, 65)
+        XCTAssertEqual(signals.series[.temperature]?.mean, 36.2)
+        XCTAssertNil(signals.series[.oxygen])
+        XCTAssertEqual(try DeviceSyncRequest.sleep(SleepRecord(payload)).device_id, key)
+    }
+
     func testPreservesStageTimingAndDoesNotInferSleepInGaps() throws {
         let rows: [[String: Any]] = [
             ["start": "2026-12-22 23:00:00", "end": "2026-12-23 01:00:00", "type": 3],
