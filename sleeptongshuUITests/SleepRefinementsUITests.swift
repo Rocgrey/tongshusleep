@@ -93,6 +93,35 @@ final class SleepRefinementsUITests: XCTestCase {
         }
     }
 
+    func testHK90OptionalMetricsOnlyAppearWithNightSamples() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-device-sleep",
+                               "-ui-testing-hk90", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
+        let oxygenSummary = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "平均血氧")).firstMatch
+        let more = app.buttons["sleepMoreVitals"]
+        app.launch()
+        app.revealSleepHomeElement(more)
+        XCTAssertFalse(oxygenSummary.exists)
+        more.tap()
+        app.revealSleepHomeElement(app.buttons["nightMetric-heart"])
+        for title in ["血氧", "压力", "体温"] {
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title + "，无记录")).firstMatch.exists)
+        }
+        for kind in ["oxygen", "stress", "temperature"] {
+            XCTAssertFalse(app.buttons["nightMetric-" + kind].exists)
+        }
+        app.terminate()
+        app.launchArguments += ["-ui-testing-hk90-optional-vitals"]
+        app.launch()
+        app.revealSleepHomeElement(more)
+        XCTAssertTrue(oxygenSummary.exists)
+        more.tap()
+        for kind in ["oxygen", "stress", "temperature"] {
+            app.revealSleepHomeElement(app.buttons["nightMetric-" + kind])
+        }
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "v069-" + name

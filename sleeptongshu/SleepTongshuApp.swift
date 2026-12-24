@@ -347,6 +347,23 @@ struct RootTabView: View {
                let sample = SampleSleepRecords.makeMonth().first {
                 if ProcessInfo.processInfo.arguments.contains("-ui-testing-dense-bio") {
                     BIONightPerformanceFixture.make().forEach { context.insert(SleepRecord($0)) }
+                } else if ProcessInfo.processInfo.arguments.contains("-ui-testing-hk90") {
+                    var payload = sample.payload
+                    let device = WearableVital.deviceKey("ui-testing-hk90")
+                    let label = "HK90 · 界面测试 · 非本人数据"
+                    payload.source = .band
+                    payload.metadata = SleepMetadata(externalSource: label, externalID: "qcband:\(device):\(Int(payload.start.timeIntervalSince1970))")
+                    context.insert(SleepRecord(payload))
+                    if let asleep = payload.segments.first(where: { $0.stage.isAsleep }) {
+                        var readings: [(VitalKind, Double)] = [(.heart, 63)]
+                        if ProcessInfo.processInfo.arguments.contains("-ui-testing-hk90-optional-vitals") {
+                            readings += [(.oxygen, 98), (.stress, 32), (.temperature, 36.2)]
+                        }
+                        try? vitals.merge(readings.map { kind, value in
+                            WearableVital(device: device, deviceLabel: label, date: asleep.start, kind: kind,
+                                          value: value, origin: QCBandSleep.vitalOrigin)
+                        })
+                    }
                 } else {
                 var payload = sample.payload
                 payload.source = .band; payload.metadata = SleepMetadata(externalSource: "设备界面测试示例 · 非真实数据")
