@@ -30,8 +30,8 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material.icons.filled.SpeakerOff
-import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -323,7 +323,7 @@ fun CanopyOpeningScreen(
             ) {
                 IconButton(onClick = { soundOn = !soundOn }) {
                     Icon(
-                        imageVector = if (soundOn) Icons.Filled.Speaker else Icons.Filled.SpeakerOff,
+                        imageVector = if (soundOn) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
                         contentDescription = if (soundOn) "关闭开场音" else "轻听开场音",
                         tint = palette.muted,
                     )
@@ -418,7 +418,7 @@ private fun DrawScope.drawStory(story: CanopyStory, p: Double) {
                         path.lineTo(eyeX + (s * w * 0.12).toFloat(), (-4 + 4 * openness).toFloat() * factor)
                     } else {
                         path.moveTo(eyeX - w * 0.12f, -4f * factor)
-                        path.quadraticTo(Offset(eyeX, -1f * factor), Offset(eyeX + w * 0.12f, -4f * factor))
+                        path.quadraticTo(eyeX, -1f * factor, eyeX + w * 0.12f, -4f * factor)
                     }
                     drawPath(path, color = INK_LINE, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
                 }
@@ -431,7 +431,7 @@ private fun DrawScope.drawStory(story: CanopyStory, p: Double) {
                 } else {
                     val mouth = Path().apply {
                         moveTo(-4f * factor, 4f * factor)
-                        quadraticTo(Offset(0f, 7f * factor), Offset(4f * factor, 4f * factor))
+                        quadraticTo(0f, 7f * factor, 4f * factor, 4f * factor)
                     }
                     drawPath(mouth, color = INK_LINE, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f * factor))
                 }
@@ -473,7 +473,7 @@ private fun DrawScope.drawStory(story: CanopyStory, p: Double) {
             val h = 188 * factor * sy.toFloat()
             val left = cx - w / 2
             val bottom = cy + 105 * factor + y.toFloat() * factor
-            val slosh = sin(p * 18) * exp(-p * 4) * 18 * factor
+            val slosh = (sin(p * 18) * exp(-p * 4) * 18 * factor).toFloat()
             val water = Path().apply {
                 moveTo(left, bottom)
                 lineTo(left, bottom - h * 0.45f)
