@@ -15,11 +15,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -33,13 +36,13 @@ import com.rocgrey.sleeptongshu.ui.sleep.SleepDashboardScreen
 import com.rocgrey.sleeptongshu.ui.trends.TrendsScreen
 import com.rocgrey.sleeptongshu.ui.classroom.SleepClassroomScreen
 
-/** 与 iOS SleepTab 枚举一致的五个 Tab。 */
+/** 与 iOS 0.6.23 SleepTab 枚举一致的五个 Tab。 */
 enum class SleepTab(val route: String, val labelRes: Int, val icon: ImageVector) {
     SLEEP("sleep", R.string.tab_sleep, Icons.Filled.Bedtime),
-    MONITORING("monitoring", R.string.tab_monitoring, Icons.Filled.GraphicEq),
-    TRENDS("trends", R.string.tab_trends, Icons.Filled.Insights),
-    HEALTH("health", R.string.tab_health, Icons.Filled.Favorite),
     CLASSROOM("classroom", R.string.tab_classroom, Icons.Filled.School),
+    ASSESSMENT("assessment", R.string.tab_assessment, Icons.Filled.Quiz),
+    RELAX("relax", R.string.tab_relax, Icons.Filled.SelfImprovement),
+    CENTER("center", R.string.tab_center, Icons.Filled.Person),
 }
 
 class MainActivity : ComponentActivity() {
@@ -72,12 +75,14 @@ val LocalRootNav = androidx.compose.runtime.staticCompositionLocalOf<NavHostCont
     error("NavHostController 未提供")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RootTabView() {
     val container = LocalAppContainer.current
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    val isMainTab = currentRoute in SleepTab.entries.map { it.route }
 
     // 启动时恢复会话校验（与 iOS /auth/me 校验一致）
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -86,8 +91,20 @@ fun RootTabView() {
     }
 
     Scaffold(
+        topBar = {
+            if (!isMainTab && currentRoute != null) {
+                TopAppBar(
+                    title = { Text(subPageTitle(currentRoute)) },
+                    navigationIcon = {
+                        androidx.compose.material3.IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                )
+            }
+        },
         bottomBar = {
-            if (currentRoute in SleepTab.entries.map { it.route }) {
+            if (isMainTab) {
                 NavigationBar {
                     SleepTab.entries.forEach { tab ->
                         NavigationBarItem(
@@ -113,16 +130,22 @@ fun RootTabView() {
             startDestination = SleepTab.SLEEP.route,
             modifier = Modifier.padding(padding),
         ) {
+            // 与 iOS 0.6.23 一致的五个主 Tab
             composable(SleepTab.SLEEP.route) { SleepDashboardScreen() }
-            composable(SleepTab.MONITORING.route) { MonitoringScreen() }
-            composable(SleepTab.TRENDS.route) { TrendsScreen() }
-            composable(SleepTab.HEALTH.route) { HealthOverviewScreen() }
             composable(SleepTab.CLASSROOM.route) { SleepClassroomScreen() }
-            // 次级页面（各模块自行 navigate）
+            composable(SleepTab.ASSESSMENT.route) { com.rocgrey.sleeptongshu.ui.psqi.PSQIScreen() }
+            composable(SleepTab.RELAX.route) { com.rocgrey.sleeptongshu.ui.relax.RelaxToolsScreen() }
+            composable(SleepTab.CENTER.route) { com.rocgrey.sleeptongshu.ui.center.CenterScreen() }
+            // 次级页面（用户中心与各模块自行 navigate）
             composable("account") { com.rocgrey.sleeptongshu.ui.account.AccountScreen() }
+            composable("membership") { com.rocgrey.sleeptongshu.ui.center.MembershipScreen() }
+            composable("monitoring") { MonitoringScreen() }
+            composable("trends") { TrendsScreen() }
+            composable("health") { HealthOverviewScreen() }
             composable("breathing") { com.rocgrey.sleeptongshu.ui.classroom.BreathingScreen() }
             composable("noise") { com.rocgrey.sleeptongshu.ui.classroom.WhiteNoiseScreen() }
             composable("goodnight") { com.rocgrey.sleeptongshu.ui.classroom.GoodnightScreen() }
+            composable("products") { com.rocgrey.sleeptongshu.ui.relax.ProductsScreen() }
             composable("classroom/article/{itemId}") { entry ->
                 com.rocgrey.sleeptongshu.ui.classroom.ClassroomDetailScreen(
                     itemId = entry.arguments?.getString("itemId") ?: "",
@@ -141,4 +164,20 @@ fun RootTabView() {
         }
         }
     }
+}
+
+private fun subPageTitle(route: String): String = when {
+    route == "account" -> "我的账号"
+    route == "membership" -> "睡眠会员"
+    route == "monitoring" -> "监测与设备"
+    route == "trends" -> "趋势"
+    route == "health" -> "身体状态"
+    route == "breathing" -> "4-7-8 呼吸"
+    route == "noise" -> "音乐与白噪音"
+    route == "goodnight" -> "晚安"
+    route == "products" -> "掌心安睡仪"
+    route.startsWith("classroom/article") -> "睡眠学堂"
+    route.startsWith("classroom/video") -> "课程播放"
+    route.startsWith("health/metric") -> "指标详情"
+    else -> "晚上好"
 }

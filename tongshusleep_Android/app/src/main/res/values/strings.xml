@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">晚上好</string>
+    <!-- 与 iOS SleepTab 0.6.23 五个 Tab 对齐 -->
     <string name="tab_sleep">睡眠</string>
+    <string name="tab_classroom">睡眠学堂</string>
+    <string name="tab_assessment">测睡眠</string>
+    <string name="tab_relax">助眠工具</string>
+    <string name="tab_center">用户中心</string>
+    <!-- 次级页面复用 -->
     <string name="tab_monitoring">监测与设备</string>
     <string name="tab_trends">趋势</string>
-    <string name="tab_health">健康</string>
-    <string name="tab_classroom">睡眠课堂</string>
+    <string name="tab_health">身体状态</string>
 </resources>
