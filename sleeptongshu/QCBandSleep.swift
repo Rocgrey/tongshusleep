@@ -1,6 +1,30 @@
 import Foundation
+import CoreFoundation
 
 enum QCBandSleep {
+    static let vitalOrigin = "HK90 · 设备历史"
+
+    static func decodeVitals(_ rows: [[String: Any]], deviceID: UUID, name: String,
+                             calendar: Calendar = .current, now: Date = .now) -> [WearableVital] {
+        let key = WearableVital.deviceKey(deviceID.uuidString)
+        let label = name + " · " + key.prefix(6)
+        let earliest = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+        var samples: [String: WearableVital] = [:]
+        var conflicts: Set<String> = []
+        for row in rows {
+            guard let raw = row["kind"] as? String, let kind = VitalKind(rawValue: raw),
+                  [.heart, .oxygen, .hrv, .stress].contains(kind),
+                  let date = row["date"] as? Date, date >= earliest, date <= now,
+                  let number = row["value"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { continue }
+            let value = number.doubleValue
+            guard kind.accepts(value) else { continue }
+            let sample = WearableVital(device: key, deviceLabel: label, date: date, kind: kind, value: value, origin: vitalOrigin)
+            if let prior = samples[sample.id], prior.value != value { conflicts.insert(sample.id) }
+            samples[sample.id] = sample
+        }
+        return samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    }
+
     enum ReadError: LocalizedError {
         case transfer(String), emptyHistory, invalidHistory
 

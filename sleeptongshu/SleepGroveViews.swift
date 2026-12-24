@@ -227,6 +227,9 @@ struct GroveCenterView: View {
                     Button { account.open(.profile) } label: {
                         GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill").groveWash(.mint)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveAccount")
+                    NavigationLink { MonitoringView() } label: {
+                        GroveFeatureRow(title: "监测与设备", subtitle: "设备连接、手机监测与本地数据", icon: "sensor.fill").groveWash(.mint)
+                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveMonitoring")
                     NavigationLink { MembershipView() } label: {
                         GroveFeatureRow(title: membership.status?.title ?? "睡眠会员", subtitle: membership.status?.isActive == true ? "网站与 App 会员权益已同步" : "月卡 · 年卡 · 永久会员", icon: "crown.fill", tint: SleepPalette.awake).groveWash(.honey)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("membershipEntry")
@@ -235,9 +238,6 @@ struct GroveCenterView: View {
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepAssetsEntry")
                     Divider()
                     SectionHeading(title: "记录与设备")
-                    NavigationLink { MonitoringView() } label: {
-                        GroveFeatureRow(title: "监测与设备", subtitle: "设备连接、手机监测与本地数据", icon: "sensor.fill").groveWash(.mint)
-                    }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveMonitoring")
                     Button { module = .health } label: {
                         GroveFeatureRow(title: "身体状态", subtitle: "从系统健康读取真实记录", icon: "heart.text.clipboard", tint: GroveColor.coral.tint).groveWash(.coral)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveHealth")

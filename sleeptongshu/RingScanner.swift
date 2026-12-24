@@ -422,6 +422,23 @@ final class RingScanner: NSObject, ObservableObject {
         if isReadingQCBand { qcBand.cancel(); isReadingQCBand = false }
     }
 
+    var qcBandDeviceKey: String? {
+        guard canReadQCBand, let connected else { return nil }
+        return WearableVital.deviceKey(connected.identifier.uuidString)
+    }
+
+    func readQCBandVitals(_ completed: @escaping ([WearableVital], [String]) -> Void) {
+        guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName else { return }
+        isReadingQCBand = true
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        qcBand.readVitals(peripheral: peripheral) { [weak self] rows, issues in
+            guard let self, self.connected === peripheral else { return }
+            self.isReadingQCBand = false
+            completed(QCBandSleep.decodeVitals(rows, deviceID: peripheral.identifier, name: name, calendar: calendar), issues)
+        }
+    }
+
     var encryptedBandTarget: (id: UUID, name: String)? {
         guard encryptedBandChannelDetected, let connected, let connectedName else { return nil }
         return (connected.identifier, connectedName)

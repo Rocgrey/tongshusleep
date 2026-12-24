@@ -9,8 +9,8 @@ struct WearableVitalsView: View {
     @State private var days = 7
     @State private var selectedDate: Date?
     @State private var appliedPreferredDevice = false
-    private var usesSDNN: Bool { kind == .hrv && !selected.isEmpty && selected.allSatisfy { $0.displayUnit == "毫秒" } }
-    private var unit: String { usesSDNN ? "毫秒" : kind.unit }
+    private var usesMilliseconds: Bool { kind == .hrv && !selected.isEmpty && selected.allSatisfy { $0.displayUnit == "毫秒" } }
+    private var unit: String { usesMilliseconds ? "毫秒" : kind.unit }
 
     private var devices: [String] { Set(store.visibleSamples.map(\.device)).sorted() }
     private var deviceSamples: [WearableVital] {
@@ -141,7 +141,7 @@ struct WearableVitalsView: View {
     private var reference: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(kind.referenceText, systemImage: "info.circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(SleepPalette.teal)
-            Text(usesSDNN ? "这里显示设备给出的 SDNN，单位为毫秒，按厂家示例换算。请与自己同一设备的多天记录比较；不同算法的 HRV 不宜直接比较。" : kind.referenceNote)
+            Text(usesMilliseconds ? "这里显示设备记录的 HRV，单位为毫秒。不同设备或算法的 HRV 不宜直接比较。" : kind.referenceNote)
                 .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
             Text(kind.referenceSource).font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
         }.padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
