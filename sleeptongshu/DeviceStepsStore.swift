@@ -98,4 +98,12 @@ enum SleepDashboardSource: String, CaseIterable {
     func includes(_ record: SleepRecord) -> Bool {
         record.isVisible && (self == .all || record.source == (self == .device ? .band : .healthKit))
     }
+
+    func records(_ records: [SleepRecord], connectedKB09: String?) -> [SleepRecord] {
+        records.filter { record in
+            guard includes(record), record.source != .sample else { return false }
+            guard self == .device, let connectedKB09 else { return true }
+            return record.metadata?.externalID?.hasPrefix("kb09:\(connectedKB09):") == true
+        }
+    }
 }

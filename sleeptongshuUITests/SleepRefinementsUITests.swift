@@ -93,6 +93,30 @@ final class SleepRefinementsUITests: XCTestCase {
         }
     }
 
+    func testEmptyKB09DoesNotDisplaySavedHK90OrInstantMeasurement() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-device-sleep", "-ui-testing-hk90",
+                               "-ui-testing-kb09-connected", "-ui-testing-reset-theme", "-ui-testing-reduce-motion"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["kb09SleepSource"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["sleepInterpretation"].exists)
+        XCTAssertFalse(app.buttons["exampleConnectDevice"].exists)
+        shot(app, "kb09-empty-with-other-history")
+        app.selectSleepSource("全部记录")
+        XCTAssertTrue(app.buttons["sleepInterpretation"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["用户中心"].tap()
+        app.revealElement(app.buttons["groveMonitoring"])
+        app.buttons["groveMonitoring"].tap()
+        app.buttons["monitorModeDevice"].tap()
+        XCTAssertTrue(app.buttons["syncKB09"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["measureKB09"].exists)
+        XCTAssertTrue(app.buttons["wearableVitals"].label.contains("0 条"))
+        shot(app, "kb09-sync-only")
+        app.buttons["wearableVitals"].tap()
+        XCTAssertTrue(app.staticTexts["这几天没有记录"].waitForExistence(timeout: 5))
+    }
+
     func testHK90OptionalMetricsOnlyAppearWithNightSamples() {
         continueAfterFailure = false
         let app = XCUIApplication()

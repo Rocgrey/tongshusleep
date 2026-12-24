@@ -4,13 +4,14 @@ import Charts
 struct AccountStepsSection: View {
     let days: Int
     var initialSource: StepDisplaySource? = nil
+    var initialDevice: String? = nil
     @EnvironmentObject private var health: HealthOverviewStore
     @EnvironmentObject private var deviceSteps: DeviceStepsStore
     @State private var sourceOverride: StepDisplaySource?
     @State private var selectedDevice: String?
     private var source: StepDisplaySource { sourceOverride ?? initialSource ?? (deviceSteps.rows.isEmpty ? .health : .device) }
     private var deviceMode: Bool { source == .device }
-    private var deviceDays: [DeviceStepDay] { deviceSteps.days(for: selectedDevice).filter { period.contains($0.day) } }
+    private var deviceDays: [DeviceStepDay] { deviceSteps.days(for: selectedDevice ?? initialDevice).filter { period.contains($0.day) } }
     @State private var showRules = false
     private var period: StepRange { StepRange(days: days) }
     private var local: [LocalStepDay] { LocalStepDay.read(health.snapshot).filter { period.contains($0.date) } }
@@ -50,7 +51,10 @@ struct AccountStepsSection: View {
                 }
                 #endif
                 if !deviceSteps.devices.isEmpty {
-                    Picker("设备", selection: Binding(get: { selectedDevice ?? deviceSteps.latest?.device ?? "" }, set: { selectedDevice = $0 })) {
+                    Picker("设备", selection: Binding(get: { selectedDevice ?? initialDevice ?? deviceSteps.latest?.device ?? "" }, set: { selectedDevice = $0 })) {
+                        if let initialDevice, !deviceSteps.devices.contains(where: { $0.device == initialDevice }) {
+                            Text("KB09 · 暂无记录").tag(initialDevice)
+                        }
                         ForEach(deviceSteps.devices) { Text("\($0.deviceName) · \($0.device.suffix(4))").tag($0.device) }
                     }.pickerStyle(.menu).accessibilityIdentifier("stepsDevicePicker")
                 }

@@ -12,6 +12,9 @@ struct KB09History {
     var readings: [(time: Double, kind: VitalKind, value: Double)] = []
     var activities: [(time: Double, count: UInt)] = []
     var issues: [String] = []
+    var receivedSleepPoints = false
+    var clockMismatch = false
+    var disabled: [String] = []
 
     mutating func addLegacy(milliseconds: Int, stress: Int, oxygen: Int) {
         let time = Double(milliseconds) / 1000
@@ -24,7 +27,8 @@ struct KB09History {
         let sleep: [SleepPayload]
         let vitals: [WearableVital]
         let days: [DeviceStepDay]
-        var issues: [String]
+        let issues: [String]
+        let notes: [String]
 
         var summary: String {
             var parts: [String] = []
@@ -34,9 +38,10 @@ struct KB09History {
             for kind in VitalKind.allCases {
                 if let rows = counts[kind] { parts.append("\(kind.title) \(rows.count) 条") }
             }
-            var text = parts.isEmpty ? "KB09 暂未返回可用记录" : "已同步 " + parts.joined(separator: " · ")
-            if !issues.isEmpty { text += "\n未完成：" + issues.joined(separator: "、") }
-            return text
+            var lines = parts.isEmpty ? [] : ["已同步 " + parts.joined(separator: " · ")]
+            lines += notes
+            if !issues.isEmpty { lines.append("未完成：" + issues.joined(separator: "、")) }
+            return lines.joined(separator: "\n")
         }
     }
 
@@ -78,7 +83,22 @@ struct KB09History {
             guard !invalidDays.contains(day), steps <= 200_000 else { return nil }
             return DeviceStepDay(device: key, deviceName: label, day: day, steps: steps, readAt: now, dayBasis: "北京时间（UTC+8）")
         }.sorted { $0.day < $1.day }
-        return Batch(sleep: records.values.sorted { $0.start < $1.start }, vitals: vitals, days: days, issues: issues)
+        var notes: [String] = []
+        if records.isEmpty {
+            if receivedSleepPoints || !nights.isEmpty {
+                notes.append("收到睡眠数据，但近 7 天没有时间和分期完整的记录")
+            } else if !issues.contains(where: { $0.hasPrefix("睡眠") }) {
+                notes.append(vitals.isEmpty && days.isEmpty && readings.isEmpty && activities.isEmpty && issues.isEmpty
+                    ? "已连接 KB09，手环未返回历史记录"
+                    : "手环未返回睡眠记录")
+            }
+        }
+        if (!readings.isEmpty || !activities.isEmpty) && vitals.isEmpty && days.isEmpty {
+            notes.append("收到的步数或体征不在近 7 天内或数值无效")
+        }
+        if clockMismatch { notes.append("手环与手机时间不一致，请检查手环时间") }
+        if !disabled.isEmpty { notes.append("自动监测已关闭：" + disabled.joined(separator: "、")) }
+        return Batch(sleep: records.values.sorted { $0.start < $1.start }, vitals: vitals, days: days, issues: issues, notes: notes)
     }
 
     private static func segments(_ night: Night) -> [SleepSegment]? {

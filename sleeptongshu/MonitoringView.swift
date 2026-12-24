@@ -20,7 +20,6 @@ struct MonitoringView: View {
     @State private var message: String?
     @State private var showsLocalData = false
     @State private var showsVitals = false
-    @State private var kb09Metric = KB09Measurement.heart
     @State private var syncSummary: String?
     @State private var validationEnabled = false
     @State private var showsDiagnostics = false
@@ -67,7 +66,8 @@ struct MonitoringView: View {
             .toolbar(.visible, for: .navigationBar)
             .navigationDestination(isPresented: $showsLocalData) { LocalDataView() }
             .navigationDestination(isPresented: $showsVitals) {
-                WearableVitalsView(preferredDevice: scanner.kb09Key ?? scanner.qcBandDeviceKey ?? (scanner.wearableProbeAvailable ? scanner.wearable.report?.deviceKey : nil))
+                WearableVitalsView(preferredDevice: scanner.kb09Key ?? scanner.qcBandDeviceKey ?? (scanner.wearableProbeAvailable ? scanner.wearable.report?.deviceKey : nil),
+                                   preferredName: scanner.kb09Key == nil ? nil : scanner.connectedName)
             }
             .sheet(isPresented: $showsValidation) { DeviceValidationView(store: ring.validation) }
             .sheet(isPresented: $showsWearableReport) { WearableProbeView(client: scanner.wearable) }
@@ -88,7 +88,6 @@ struct MonitoringView: View {
             }
             .onDisappear {
                 if mode == .wearable {
-                    scanner.stopKB09Measurement()
                     scanner.stopScan(userInitiated: false)
                 }
             }
@@ -232,29 +231,10 @@ struct MonitoringView: View {
                         Label("绑定 KB09 并同步", systemImage: "link").frame(maxWidth: .infinity)
                     }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("bindKB09")
                     Text("请在手环上确认绑定，同时校准设备时间。").font(.caption).foregroundStyle(SleepPalette.muted)
-                } else if let metric = scanner.kb09Measurement {
-                    HStack {
-                        ProgressView(metric.title)
-                        Spacer()
-                        Button("停止测量") { scanner.stopKB09Measurement() }
-                    }
                 } else {
                     Button { scanner.syncKB09() } label: {
-                        Label("同步 KB09 数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                        Label("同步数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                     }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("syncKB09")
-                    HStack {
-                        Picker("测量项目", selection: $kb09Metric) {
-                            ForEach(KB09Measurement.allCases) { metric in Text(metric.title).tag(metric) }
-                        }.labelsHidden().pickerStyle(.menu)
-                        Spacer()
-                        Button { scanner.measureKB09(kb09Metric) } label: {
-                            Label("立即测量", systemImage: "waveform.path.ecg")
-                        }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("measureKB09")
-                    }
-                    if let reading = scanner.kb09Reading {
-                        Text(reading).font(.title3.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(SleepPalette.teal)
-                    }
                 }
                 if let summary = scanner.kb09Summary { Text(summary).font(.caption).foregroundStyle(SleepPalette.muted) }
             } else if scanner.canReadQCBand {
@@ -273,7 +253,8 @@ struct MonitoringView: View {
                 HStack {
                     Label("体征记录", systemImage: "heart.text.clipboard")
                     Spacer()
-                    Text("\(vitals.visibleSamples.count) 条").foregroundStyle(SleepPalette.muted)
+                    let count = scanner.kb09Key.map { key in vitals.visibleSamples.filter { $0.device == key }.count } ?? vitals.visibleSamples.count
+                    Text("\(count) 条").foregroundStyle(SleepPalette.muted)
                     Image(systemName: "chevron.right")
                 }.font(.system(size: 14)).padding(.vertical, 10)
             }.accessibilityIdentifier("wearableVitals")

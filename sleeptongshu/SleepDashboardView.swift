@@ -8,13 +8,15 @@ struct SleepDashboardView: View {
     @EnvironmentObject private var health: HealthOverviewStore
     @EnvironmentObject private var deviceSteps: DeviceStepsStore
     @EnvironmentObject private var deviceVitals: WearableVitalsStore
+    @EnvironmentObject private var scanner: RingScanner
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Query(sort: \SleepRecord.end, order: .reverse) private var storedRecords: [SleepRecord]
     @State private var sourceOverride: SleepDashboardSource?
     private var source: SleepDashboardSource {
-        sourceOverride ?? (storedRecords.allSatisfy { $0.source == .sample } && health.snapshot?.sleepReadAt == nil ? .device : SleepDashboardSource.preferred(records: storedRecords, hasDeviceData: !deviceSteps.rows.isEmpty || !deviceVitals.visibleSamples.isEmpty, hasReadHealth: health.snapshot?.sleepReadAt != nil))
+        if sourceOverride == nil, scanner.kb09Key != nil { return .device }
+        return sourceOverride ?? (storedRecords.allSatisfy { $0.source == .sample } && health.snapshot?.sleepReadAt == nil ? .device : SleepDashboardSource.preferred(records: storedRecords, hasDeviceData: !deviceSteps.rows.isEmpty || !deviceVitals.visibleSamples.isEmpty, hasReadHealth: health.snapshot?.sleepReadAt != nil))
     }
     @State private var selectedID: UUID?
     @State private var showsHistory = false
@@ -33,7 +35,8 @@ struct SleepDashboardView: View {
 
     var body: some View {
         let source = self.source
-        let records = storedRecords.filter { source.includes($0) && $0.source != .sample }
+        let deviceKey = source == .device ? scanner.kb09Key : nil
+        let records = source.records(storedRecords, connectedKB09: deviceKey)
         let selected = selectedRecord(in: records, source: source)
         let selectedIndex = records.firstIndex { $0.id == selected?.id } ?? 0
         let systemSleepSelected = source == .health
@@ -91,12 +94,17 @@ struct SleepDashboardView: View {
                             }
                         }
                         trendCard(record, records: records)
-                    } else if NightlySleepPolicy.showsExample(source: source, records: storedRecords) {
+                    } else if NightlySleepPolicy.showsExample(source: source, records: records) {
                         SleepDashboardCard(identifier: "sleepOverviewCard") {
                             SleepNightRatingView(rating: nil)
                             Text("一晚概览").font(.headline)
                             missingChart
-                            if source == .health { SystemHealthReadButton() }
+                            if deviceKey != nil {
+                                Label(scanner.connectedName ?? "KB09", systemImage: "applewatch")
+                                    .font(.subheadline.weight(.semibold)).accessibilityIdentifier("kb09SleepSource")
+                                Text(scanner.isReadingKB09 || scanner.kb09NeedsBinding ? scanner.status : "这台手环还没有同步到睡眠记录")
+                                    .font(.caption).foregroundStyle(SleepPalette.muted)
+                            } else if source == .health { SystemHealthReadButton() }
                             else {
                                 Button { routes.receive("monitoring") } label: {
                                     Label("连接设备", systemImage: "sensor.fill").font(.caption).frame(minHeight: 44)
@@ -116,9 +124,13 @@ struct SleepDashboardView: View {
                         HomeContentView()
                     }
                     DisclosureGroup("活动") {
-                        DeviceStepsSummaryView()
-                        GroveHealthSummary()
-                        if !systemSleepSelected { DeviceRecentVitalsView() }
+                        DeviceStepsSummaryView(deviceKey: deviceKey)
+                        if deviceKey == nil { GroveHealthSummary() }
+                        if !systemSleepSelected { DeviceRecentVitalsView(deviceKey: deviceKey) }
+                        if let deviceKey, !deviceSteps.rows.contains(where: { $0.device == deviceKey }),
+                           !deviceVitals.visibleSamples.contains(where: { $0.device == deviceKey }) {
+                            Text("KB09 暂无步数或体征记录").font(.caption).foregroundStyle(SleepPalette.muted)
+                        }
                     }.font(.subheadline).accessibilityElement(children: .contain).accessibilityIdentifier("sleepActivity")
                     DisclosureGroup("同步状态") {
                         SystemSleepImportView(showsReadButton: !(source == .health && selected == nil)).padding(.top, 12)
@@ -135,11 +147,15 @@ struct SleepDashboardView: View {
             }
             .task(id: "\(isSelected)|\(routes.deliveryID)|\(routes.target ?? "")") {
                 guard isSelected, routes.target == "sleep-summary" else { return }
-                let latest = storedRecords.first { $0.isVisible && $0.source != .sample && $0.hasSleepDuration }
-                sourceOverride = latest == nil ? .device : .all
+                let target: SleepDashboardSource = scanner.kb09Key == nil ? .all : .device
+                let latest = target.records(storedRecords, connectedKB09: scanner.kb09Key).first(where: \.hasSleepDuration)
+                sourceOverride = latest == nil ? .device : target
                 selectedID = latest?.id
                 showsHistory = false
                 routes.target = nil
+            }
+            .onChange(of: scanner.kb09Key) { _, key in
+                if key != nil { sourceOverride = nil; selectedID = nil; interpretation = nil }
             }
             .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await health.refreshSleepIfNeeded(in: context) } } }
             .sheet(isPresented: $showsEditor) { SleepEditorView() }
@@ -401,6 +417,7 @@ struct RecordRow: View {
 }
 
 struct TrendsView: View {
+    @EnvironmentObject private var scanner: RingScanner
     @Query(sort: \SleepRecord.end) private var storedRecords: [SleepRecord]
     private var records: [SleepRecord] { storedRecords.filter(\.isVisible) }
     @State private var days = 7
@@ -412,6 +429,9 @@ struct TrendsView: View {
 
     private var periodRecords: [SleepRecord] {
         let start = Calendar.current.date(byAdding: .day, value: 1 - days, to: Calendar.current.startOfDay(for: .now))!
+        if sourceFilter == nil, let key = scanner.kb09Key {
+            return SleepDashboardSource.device.records(records, connectedKB09: key).filter { $0.day >= start && $0.end <= .now }
+        }
         let source = sourceFilter ?? records.last(where: { $0.source != .sample })?.seriesKey ?? SleepDataSource.sample.rawValue
         return records.filter { $0.day >= start && $0.end <= .now && $0.seriesKey == source }
     }
@@ -431,7 +451,7 @@ struct TrendsView: View {
                     Picker("时间范围", selection: $days) { Text("近 7 天").tag(7); Text("近 30 天").tag(30) }.pickerStyle(.segmented)
                         .accessibilityIdentifier("trendPeriod")
                     if stepsMode {
-                        AccountStepsSection(days: days)
+                        AccountStepsSection(days: days, initialSource: scanner.kb09Key == nil ? nil : .device, initialDevice: scanner.kb09Key)
                     } else {
                         sleepTrends
                     }
@@ -444,7 +464,7 @@ struct TrendsView: View {
 
     @ViewBuilder private var sleepTrends: some View {
         Picker("数据来源", selection: $sourceFilter) {
-            Text("自动选择来源").tag(nil as String?)
+            Text(scanner.kb09Key == nil ? "自动选择来源" : "当前设备 · KB09").tag(nil as String?)
             ForEach(Array(Set(records.map(\.seriesKey))).sorted(), id: \.self) { key in
                 Text(records.first { $0.seriesKey == key }?.seriesLabel ?? key).tag(Optional(key))
             }

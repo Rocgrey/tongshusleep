@@ -7,18 +7,40 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
-    func testInstantReadingsRespectSDKLimitsAndSeparateSkinFromBodyTemperature() {
-        for metric in KB09Measurement.allCases {
-            XCTAssertFalse(metric.accepts(.nan))
-            XCTAssertFalse(metric.accepts(0))
-            XCTAssertFalse(metric.accepts(255))
-        }
-        XCTAssertTrue(KB09Measurement.heart.accepts(65))
-        XCTAssertTrue(KB09Measurement.oxygen.accepts(98))
-        XCTAssertFalse(KB09Measurement.oxygen.accepts(101))
-        XCTAssertTrue(KB09Measurement.skin.accepts(32.5))
-        XCTAssertNil(KB09Measurement.skin.kind)
-        XCTAssertEqual(KB09Measurement.respiration.kind, .respiration)
+    func testConnectedDeviceScopeExcludesDifferentWatchesAndLeavesExplicitSourcesAvailable() throws {
+        let history = KB09History(nights: [.init(start: t, end: t+3600, points: [(t,1)])])
+        let payload = try XCTUnwrap(history.decode(deviceID: device, name: deviceName, now: now).sleep.first)
+        let key = WearableVital.deviceKey(device.uuidString)
+        var other = try XCTUnwrap(history.decode(deviceID: UUID(), name: deviceName, now: now).sleep.first)
+        let sameModel = SleepRecord(other)
+        other.id = UUID()
+        other.metadata?.externalID = "qcband:\(key):123"
+        let hk90 = SleepRecord(other)
+        other.id = UUID()
+        other.source = .healthKit
+        let health = SleepRecord(other)
+        var records = [sameModel, hk90, health]
+        XCTAssertTrue(SleepDashboardSource.device.records(records, connectedKB09: key).isEmpty)
+        records.append(SleepRecord(payload))
+        XCTAssertEqual(SleepDashboardSource.device.records(records, connectedKB09: key).map(\.id), [payload.id])
+        XCTAssertEqual(SleepDashboardSource.device.records(records, connectedKB09: nil).count, 3)
+        XCTAssertEqual(SleepDashboardSource.health.records(records, connectedKB09: key).map(\.id), [health.id])
+        XCTAssertEqual(SleepDashboardSource.all.records(records, connectedKB09: key).count, 4)
+    }
+
+    func testEmptyResponseIsNotConfusedWithInvalidOrFailedRead() {
+        var history = KB09History()
+        func message() -> String { history.decode(deviceID: device, name: deviceName, now: now).summary }
+        XCTAssertTrue(message().contains("未返回历史记录"))
+        history.receivedSleepPoints = true
+        XCTAssertTrue(message().contains("收到睡眠数据"))
+        history = KB09History(issues: ["睡眠分期"])
+        XCTAssertFalse(message().contains("未返回历史记录"))
+        history.disabled = ["血氧"]
+        history.clockMismatch = true
+        XCTAssertTrue(message().contains("未完成：睡眠分期"))
+        XCTAssertTrue(message().contains("自动监测已关闭：血氧"))
+        XCTAssertTrue(message().contains("时间不一致"))
     }
 
     func testRecognizesVariantsButOnlyReconnectsToTheChosenDevice() {

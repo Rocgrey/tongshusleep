@@ -1,32 +1,5 @@
 import Foundation
 
-enum KB09Measurement: String, CaseIterable, Identifiable {
-    case heart, oxygen, hrv, stress, respiration, skin
-    var id: Self { self }
-    var kind: VitalKind? { VitalKind(rawValue: rawValue) }
-    var title: String { kind?.title ?? "皮温" }
-    var unit: String {
-        switch self {
-        case .skin: "℃"
-        case .hrv: "毫秒"
-        case .stress: ""
-        default: kind?.unit ?? ""
-        }
-    }
-    func accepts(_ value: Double) -> Bool {
-        let range: ClosedRange<Double>
-        switch self {
-        case .heart: range = 30...220
-        case .hrv: range = 1...250
-        case .oxygen: range = 50...100
-        case .stress: range = 1...100
-        case .respiration: range = 1...60
-        case .skin: range = 20...45
-        }
-        return value.isFinite && range.contains(value)
-    }
-}
-
 #if canImport(HwBluetoothSDK)
 import HwBluetoothSDK
 
@@ -37,7 +10,6 @@ import HwBluetoothSDK
     private var cancelRequest: (() -> Void)?
     private var requestID: UUID?
     private var target: UUID?
-    private var cleanupMeasurement: (() -> Void)?
     var disconnected: (() -> Void)?
 
     enum Failure: String, LocalizedError {
@@ -49,9 +21,6 @@ import HwBluetoothSDK
         case timeout = "KB09 等待超时，请重新连接"
         case unavailable = "KB09 未返回有效数据"
         case sdk = "安装包缺少 KB09 数据接口，请更新 App"
-        case wear = "请贴合佩戴 KB09 后重试"
-        case unsupported = "KB09 暂未开放此项测量"
-        case noReading = "未收到有效读数，请贴合佩戴后重试"
         var errorDescription: String? { rawValue }
     }
 
@@ -100,89 +69,12 @@ import HwBluetoothSDK
     }
 
     func disconnect() {
-        stopMeasurement()
         target = nil
         requestID = nil
         cancelRequest?()
         cancelRequest = nil
         sdk.stopScan()
         if sdk.connected() || sdk.connecting() { sdk.disconnect { _ in } }
-    }
-
-    func stopMeasurement() {
-        guard let cleanupMeasurement else { return }
-        self.cleanupMeasurement = nil
-        cleanupMeasurement()
-        requestID = nil
-        cancelRequest?()
-        cancelRequest = nil
-    }
-
-    func measure(_ metric: KB09Measurement) async throws -> Double {
-        let type: HwMonitorDataType
-        switch metric {
-        case .heart: type = .heartRate
-        case .hrv: type = .HRV
-        case .oxygen: type = .spO2
-        case .stress: type = .stress
-        case .respiration: type = .respiratoryRate
-        case .skin: type = .skinTemperature
-        }
-        let started = Date.now
-        defer { if !Task.isCancelled { stopMeasurement() } }
-        do {
-            return try await request(seconds: 60) { done in
-                var removals: [() -> Void] = []
-                let receive: (Double) -> Void = { value in
-                    if metric.accepts(value) { done(value, nil) }
-                }
-                let integer: HwIntValueChangedCallback = { receive(Double($0)) }
-                switch metric {
-                case .heart:
-                    sdk.addHeartrateValueChangedListener(integer)
-                    let timed: HwTimedHeartRateCallback = { value, ms, _ in
-                        if Double(ms)/1000 >= started.timeIntervalSince1970 - 5 { receive(Double(value)) }
-                    }
-                    sdk.addTimedHeartRateListener(timed)
-                    removals.append { [sdk] in
-                        sdk.removeHeartrateValueChangedListener(integer)
-                        sdk.removeTimedHeartRateListener(timed)
-                    }
-                case .oxygen:
-                    let spo2: HwSpo2ValueChangedCallback = { value, _ in receive(Double(value)) }
-                    sdk.addSpo2ValueChangedListener(spo2)
-                    removals.append { [sdk] in sdk.removeSpo2ValueChangedListener(spo2) }
-                case .hrv:
-                    sdk.addRealtimeHRVUpdateListener(integer)
-                    removals.append { [sdk] in sdk.removeRealtimeHRVUpdateListener(integer) }
-                case .stress:
-                    sdk.addStressValueChangedListener(integer)
-                    removals.append { [sdk] in sdk.removeStressValueChangedListener(integer) }
-                case .respiration:
-                    sdk.addRealtimeRPMUpdateListener(integer)
-                    removals.append { [sdk] in sdk.removeRealtimeRPMUpdateListener(integer) }
-                case .skin:
-                    let temperature: HwFloatValueChangedCallback = { receive(Double($0)) }
-                    sdk.addRealtimeSkinTemperatureUpdateListener(temperature)
-                    removals.append { [sdk] in sdk.removeRealtimeSkinTemperatureUpdateListener(temperature) }
-                }
-                let timed: HwTimedMeasureCallback = { received, value, ms in
-                    if received == type, Double(ms)/1000 >= started.timeIntervalSince1970 - 5 { receive(value) }
-                }
-                let notWorn: HwNotProperlyWornCallback = { done(nil, Failure.wear) }
-                sdk.addTimedMeasureListener(timed)
-                sdk.addNotProperlyWornCallback(notWorn)
-                cleanupMeasurement = { [sdk] in
-                    removals.forEach { $0() }
-                    sdk.removeTimedMeasureListener(timed)
-                    sdk.removeNotProperlyWornCallback(notWorn)
-                    if sdk.connected() { sdk.stopMonitoring(with: type, callback: nil) }
-                }
-                sdk.startMonitoring(with: type) { success, error in
-                    if !success || error != nil { done(nil, Failure.unsupported) }
-                }
-            }
-        } catch Failure.timeout { throw Failure.noReading }
     }
 
     func connect(id: UUID) async throws {
@@ -271,6 +163,7 @@ import HwBluetoothSDK
             if bigData {
                 if nights.isEmpty {
                     let points: [HwSleepPoint] = try await optional("睡眠分期") { center.getSleepBigData(callback: $0) }
+                    data.receivedSleepPoints = !points.isEmpty
                     if !points.isEmpty { nights = HwSleep.fromSleepPoints(points) }
                 }
                 if heart.isEmpty { heart = try await optional("心率历史") { center.getHeartRateBigData(callback: $0) } }
@@ -299,7 +192,7 @@ import HwBluetoothSDK
         }
         if heart.isEmpty {
             let newest: HwHeartRate? = try? await request { done in sdk.getNewestHeartrate { done($0, $1) } }
-            if let newest { heart.append(newest) }
+            if let newest, newest.time > 0, newest.bmp > 0 { heart.append(newest) }
         }
         data.nights = nights.map { night in
             .init(start: night.startTime, end: night.endTime,
@@ -326,6 +219,24 @@ import HwBluetoothSDK
             data.readings.append((row.time, .systolic, Double(row.systolic)))
             data.readings.append((row.time, .diastolic, Double(row.diastolic)))
         }
+        if nights.isEmpty || heart.isEmpty {
+            try Task.checkCancellation()
+            progress("核对设备状态")
+            let date: Date? = try? await request(seconds: 5) { done in sdk.getDeviceTime { done($0, $1) } }
+            data.clockMismatch = date.map { abs($0.timeIntervalSinceNow) > 300 } ?? false
+            let interval: Int? = try? await request(seconds: 5) { done in sdk.getHeartrateMonitoringInterval { done($0, $1) } }
+            let oxygen: Bool? = try? await request(seconds: 5) { done in sdk.getSpO2MonitorEnable { done($0, $1) } }
+            let stress: Bool? = try? await request(seconds: 5) { done in sdk.getStressMonitorEnable { done($0, $1) } }
+            let hrv: Bool? = try? await request(seconds: 5) { done in center.getAutoTrackHRV { done($0, $1) } }
+            if interval == 0 { data.disabled.append("心率") }
+            if oxygen == false { data.disabled.append("血氧") }
+            if stress == false { data.disabled.append("压力") }
+            if hrv == false { data.disabled.append("HRV") }
+            #if DEBUG
+            print("KB09: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitorFlagsRead=\([interval != nil, oxygen != nil, stress != nil, hrv != nil]), off=\(data.disabled)")
+            #endif
+        }
+        try Task.checkCancellation()
         return data
     }
 }

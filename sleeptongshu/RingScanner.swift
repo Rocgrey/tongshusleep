@@ -68,8 +68,6 @@ final class RingScanner: NSObject, ObservableObject {
     @Published private(set) var kb09NeedsBinding = false
     @Published private(set) var isReadingKB09 = false
     @Published private(set) var kb09Summary: String?
-    @Published private(set) var kb09Measurement: KB09Measurement?
-    @Published private(set) var kb09Reading: String?
     private var kb09Protocol: Int?
     var saveKB09Steps: (([DeviceStepDay]) throws -> Void)?
     private var kb09Task: Task<Void, Never>?
@@ -77,6 +75,11 @@ final class RingScanner: NSObject, ObservableObject {
     private lazy var kb09 = KB09Client()
     #endif
     var kb09Key: String? {
+        #if DEBUG
+        if connectedName == "KB09 · 界面测试", ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            return WearableVital.deviceKey("ui-testing-kb09")
+        }
+        #endif
         guard DevicePresentation.family(connectedName) == .kb09, let connected else { return nil }
         return WearableVital.deviceKey(connected.identifier.uuidString)
     }
@@ -121,6 +124,10 @@ final class RingScanner: NSObject, ObservableObject {
         }
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
             if ProcessInfo.processInfo.arguments.contains("-ui-testing-bio-connected") { connectedName = "BIO-7349" }
+            else if ProcessInfo.processInfo.arguments.contains("-ui-testing-kb09-connected") {
+                connectedName = "KB09 · 界面测试"
+                status = "已连接 · KB09"
+            }
             else if ProcessInfo.processInfo.arguments.contains("-ui-testing-other-connected") { connectedName = "BPH6-6886" }
         }
         #endif
@@ -135,7 +142,6 @@ final class RingScanner: NSObject, ObservableObject {
         automaticConnectionActive = active
         if active { resumeAutomaticConnection() }
         else {
-            stopKB09Measurement()
             automaticSearchTask?.cancel()
             if isAutomaticScan { stopScan(userInitiated: false) }
             if isAutomaticConnection, connectingID != nil { disconnect(userInitiated: false) }
@@ -407,8 +413,6 @@ final class RingScanner: NSObject, ObservableObject {
         if usingKB09 { kb09.disconnected = nil; kb09.disconnect() }
         #endif
         kb09NeedsBinding = false
-        kb09Measurement = nil
-        kb09Reading = nil
         kb09Protocol = nil
         kb09Summary = nil
         isReadingKB09 = false
@@ -474,51 +478,9 @@ final class RingScanner: NSObject, ObservableObject {
         scheduleAutomaticConnection(after: delay)
     }
 
-    func stopKB09Measurement() {
-        guard kb09Measurement != nil else { return }
-        kb09Task?.cancel()
-        #if canImport(HwBluetoothSDK)
-        kb09.stopMeasurement()
-        #endif
-        kb09Measurement = nil
-        status = "已停止测量"
-    }
-
-    func measureKB09(_ metric: KB09Measurement) {
-        #if canImport(HwBluetoothSDK)
-        guard let key = kb09Key, let name = connectedName, !kb09NeedsBinding, !isReadingKB09,
-              kb09Measurement == nil, let saveQCBandVitals else { return }
-        kb09Measurement = metric
-        kb09Reading = nil
-        status = "正在测量" + metric.title + "，请保持静止"
-        kb09Task = Task { [weak self] in
-            guard let self else { return }
-            defer { if !Task.isCancelled { kb09Measurement = nil } }
-            do {
-                let value = try await kb09.measure(metric)
-                guard !Task.isCancelled, kb09Key == key else { return }
-                let number = String(format: metric == .skin ? "%.1f" : "%.0f", value)
-                kb09Reading = metric.title + "  " + number + " " + metric.unit
-                status = "已连接 · KB09"
-                // Skin temperature is not body temperature; do not store it as such.
-                if let kind = metric.kind {
-                    let sample = WearableVital(device: key, deviceLabel: name + " · " + key.prefix(6),
-                        date: .now, kind: kind, value: value, origin: "KB09 · 即时测量")
-                    try saveQCBandVitals([sample])
-                }
-                #if DEBUG
-                print("KB09: measurement completed, kind=\(metric.rawValue)")
-                #endif
-            } catch {
-                if !Task.isCancelled { status = error.localizedDescription }
-            }
-        }
-        #endif
-    }
-
     func syncKB09(bind: Bool = false) {
         #if canImport(HwBluetoothSDK)
-        guard kb09Key != nil, !isReadingKB09, kb09Measurement == nil, let id = connected?.identifier, let name = connectedName,
+        guard kb09Key != nil, !isReadingKB09, let id = connected?.identifier, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals, let saveKB09Steps else { return }
         isReadingKB09 = true
         kb09Summary = nil

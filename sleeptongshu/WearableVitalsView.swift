@@ -4,6 +4,7 @@ import Charts
 struct WearableVitalsView: View {
     @EnvironmentObject private var store: WearableVitalsStore
     var preferredDevice: String? = nil
+    var preferredName: String? = nil
     @State private var device = ""
     @State private var kind = VitalKind.heart
     @State private var days = 7
@@ -12,7 +13,11 @@ struct WearableVitalsView: View {
     private var usesMilliseconds: Bool { kind == .hrv && !selected.isEmpty && selected.allSatisfy { $0.displayUnit == "毫秒" } }
     private var unit: String { usesMilliseconds ? "毫秒" : kind.unit }
 
-    private var devices: [String] { Set(store.visibleSamples.map(\.device)).sorted() }
+    private var devices: [String] {
+        var keys = Set(store.visibleSamples.map(\.device))
+        if preferredName != nil, let preferredDevice { keys.insert(preferredDevice) }
+        return keys.sorted()
+    }
     private var deviceSamples: [WearableVital] {
         let start = Calendar.current.date(byAdding: .day, value: 1 - days, to: Calendar.current.startOfDay(for: .now))!
         return store.visibleSamples.filter { $0.device == device && $0.date >= start && $0.date <= .now }
@@ -78,6 +83,7 @@ struct WearableVitalsView: View {
         .background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
         .navigationTitle("体征记录").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
         .onAppear { refreshSelection() }
+        .onChange(of: preferredDevice) { _, _ in appliedPreferredDevice = false; refreshSelection() }
         .onChange(of: device) { _, _ in refreshKind() }
         .onChange(of: days) { _, _ in refreshKind() }
         .onChange(of: kind) { _, _ in selectedDate = nil }
@@ -88,7 +94,7 @@ struct WearableVitalsView: View {
         VStack(spacing: 14) {
             Picker("设备", selection: $device) {
                 ForEach(devices, id: \.self) { key in
-                    Text(DevicePresentation.name(store.visibleSamples.first { $0.device == key }?.deviceLabel ?? "设备")).tag(key)
+                    Text(DevicePresentation.name(store.visibleSamples.first { $0.device == key }?.deviceLabel ?? preferredName ?? "设备")).tag(key)
                 }
             }.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("vitalDevicePicker")
             Picker("时间范围", selection: $days) { Text("近 7 天").tag(7); Text("近 30 天").tag(30) }

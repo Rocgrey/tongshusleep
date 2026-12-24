@@ -1,15 +1,16 @@
 import SwiftUI
 
 struct DeviceStepsSummaryView: View {
+    var deviceKey: String? = nil
     @EnvironmentObject private var steps: DeviceStepsStore
     @State private var days = 7
     var body: some View {
-        if let day = steps.latest {
+        if let day = deviceKey == nil ? steps.latest : steps.days(for: deviceKey).first {
             NavigationLink {
                 ScrollView {
                     VStack(spacing: 22) {
                         Picker("时间范围", selection: $days) { Text("近 7 天").tag(7); Text("近 30 天").tag(30) }.pickerStyle(.segmented)
-                        AccountStepsSection(days: days, initialSource: .device)
+                        AccountStepsSection(days: days, initialSource: .device, initialDevice: deviceKey)
                     }.padding(22)
                 }
                     .background { CanopyBackdrop() }.navigationTitle("设备步数").navigationBarTitleDisplayMode(.inline)
@@ -44,12 +45,13 @@ enum StepDisplaySource: Hashable { case device, health }
 
 /// Latest point readings have their own dates and never masquerade as night averages.
 struct DeviceRecentVitalsView: View {
+    var deviceKey: String? = nil
     @EnvironmentObject private var store: WearableVitalsStore
     @EnvironmentObject private var steps: DeviceStepsStore
     @Environment(\.dynamicTypeSize) private var dynamicType
     var body: some View {
         let visible = store.visibleSamples
-        let device = steps.latest?.device ?? visible.last?.device
+        let device = deviceKey ?? steps.latest?.device ?? visible.last?.device
         let rows = visible.filter { $0.device == device }
         let latest = VitalKind.allCases.filter(\.isVisible).compactMap { kind in rows.last { $0.kind == kind } }
         TemperatureTrendView(summary: TemperatureSummary(rows, device: device))
