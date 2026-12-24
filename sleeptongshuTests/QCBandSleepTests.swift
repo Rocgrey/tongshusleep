@@ -2,6 +2,15 @@ import XCTest
 @testable import sleeptongshu
 
 final class QCBandSleepTests: XCTestCase {
+    func testDistinguishesEmptyHistoryFromInvalidReturnedSegments() {
+        let device = UUID()
+        let invalid: [[String: Any]] = [["start": "", "end": "", "type": 2]]
+        guard case .failure(.emptyHistory) = QCBandSleep.importResult([], deviceID: device, name: "HK90"),
+              case .failure(.invalidHistory) = QCBandSleep.importResult([invalid], deviceID: device, name: "HK90") else {
+            return XCTFail("Empty history and invalid segments must have separate statuses")
+        }
+    }
+
     func testPreservesStageTimingAndDoesNotInferSleepInGaps() throws {
         let rows: [[String: Any]] = [
             ["start": "2026-12-22 23:00:00", "end": "2026-12-23 01:00:00", "type": 3],

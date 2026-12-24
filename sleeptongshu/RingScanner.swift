@@ -213,7 +213,7 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func inspectDevice() {
-        guard let connected, connected.state == .connected, !isInspecting else { return }
+        guard let connected, connected.state == .connected, !isInspecting, !isReadingQCBand else { return }
         inspectionTimeout?.cancel()
         wearable.cancel()
         encryptedBandChannelDetected = false
@@ -403,14 +403,18 @@ final class RingScanner: NSObject, ObservableObject {
             !encryptedBandChannelDetected && STQCBandBridge.matches(services: discoveredServices)
     }
 
-    func readQCBand(_ completed: @escaping ([SleepPayload]?) -> Void) {
+    func readQCBand(_ completed: @escaping (Result<[SleepPayload], QCBandSleep.ReadError>) -> Void) {
         guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName else { return }
         isReadingQCBand = true
         let zone = TimeZone.current
-        qcBand.read(peripheral: peripheral) { [weak self] rows in
+        qcBand.read(peripheral: peripheral) { [weak self] rows, error in
             guard let self, self.connected === peripheral else { return }
             self.isReadingQCBand = false
-            completed(rows.map { QCBandSleep.decode($0, deviceID: peripheral.identifier, name: name, timeZone: zone) })
+            guard let rows else {
+                completed(.failure(.transfer(error ?? "HK90 睡眠读取失败，请重试。")))
+                return
+            }
+            completed(QCBandSleep.importResult(rows, deviceID: peripheral.identifier, name: name, timeZone: zone))
         }
     }
 

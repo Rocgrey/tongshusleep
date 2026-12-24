@@ -115,7 +115,7 @@ final class SleepAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "搜索蓝牙")).firstMatch.exists)
         XCTAssertFalse(app.buttons["syncVeepooRing"].exists)
         XCTAssertFalse(app.staticTexts["从系统健康读取"].exists)
-        press(app.navigationBars["监测与设备"].buttons.firstMatch)
+        press(app.navigationBars["设备监测"].buttons.firstMatch)
         press(app.buttons["localData"])
         XCTAssertTrue(app.buttons["导出 JSON 备份"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["scanBluetooth"].exists)

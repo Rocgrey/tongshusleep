@@ -235,7 +235,7 @@ struct GroveCenterView: View {
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("sleepAssetsEntry")
                     Divider()
                     SectionHeading(title: "记录与设备")
-                    Button { module = .monitoring } label: {
+                    NavigationLink { MonitoringView() } label: {
                         GroveFeatureRow(title: "监测与设备", subtitle: "设备连接、手机监测与本地数据", icon: "sensor.fill").groveWash(.mint)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveMonitoring")
                     Button { module = .health } label: {

@@ -23,7 +23,7 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
     private var timeout: Task<Void, Never>?
     private var wantsScan = false
 
-    static func recognizes(_ name: String) -> Bool {
+    nonisolated static func recognizes(_ name: String) -> Bool {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         return value == "L6" || value.hasPrefix("L6-") || value.hasPrefix("L6_") || value.hasPrefix("L6 ")
     }
@@ -160,12 +160,12 @@ struct HeadphoneConnectionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var outputName = "iPhone"
     @State private var bluetoothOutput = false
+    @State private var systemL6: String?
     @State private var showsPairing = false
     @StateObject private var scanner = HeadphoneBLEScanner()
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                scanPanel
                 VStack(alignment: .leading, spacing: 16) {
                     Label(bluetoothOutput ? "蓝牙音频输出" : "当前声音输出", systemImage: bluetoothOutput ? "headphones" : "speaker.wave.2")
                         .font(.headline)
@@ -176,8 +176,15 @@ struct HeadphoneConnectionView: View {
                         SystemAudioRoutePicker().frame(width: 60, height: 60)
                             .accessibilityIdentifier("headphoneRoutePicker")
                     }
-                    Text("已配对的 L6 可在系统输出列表中选择。").font(.caption).foregroundStyle(SleepPalette.muted)
+                    if let systemL6 {
+                        Label(systemL6, systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(SleepPalette.teal)
+                            .accessibilityIdentifier("systemConnectedL6")
+                    } else {
+                        Text("已配对的 L6 可在系统输出列表中选择。").font(.caption).foregroundStyle(SleepPalette.muted)
+                    }
                 }.padding(20).background { CanopyCardSurface(tint: SleepPalette.rem) }
+                scanPanel
                 Button { showsPairing = true } label: {
                     DeviceEntryLabel(title: "L6 蓝牙耳机", subtitle: "首次音频配对", symbol: "headphones", tint: SleepPalette.rem)
                 }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("headphonePairingArt")
@@ -199,13 +206,15 @@ struct HeadphoneConnectionView: View {
     private var scanPanel: some View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Label("附近蓝牙设备", systemImage: "dot.radiowaves.left.and.right").font(.headline)
+                        Label("附近 BLE 数据设备", systemImage: "dot.radiowaves.left.and.right").font(.headline)
                         Spacer()
                         Button(scanner.isScanning ? "停止" : "重新扫描") { scanner.isScanning ? scanner.stopScan() : scanner.startScan() }
                             .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                             .disabled(scanner.connectingID != nil || scanner.connectedName != nil).accessibilityIdentifier("headphoneRescan")
                     }
-                    Text(scanner.status).font(.caption).foregroundStyle(SleepPalette.muted)
+                    Text(systemL6 != nil && !scanner.isScanning && scanner.devices.isEmpty
+                         ? "系统已识别 L6，不需要 BLE 扫描即可使用音频。" : scanner.status)
+                        .font(.caption).foregroundStyle(SleepPalette.muted)
                     if scanner.devices.isEmpty, scanner.isScanning {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 60)
                     }
@@ -227,6 +236,10 @@ struct HeadphoneConnectionView: View {
                             Divider()
                         }
                     }
+                    if scanner.devices.isEmpty, systemL6 == nil {
+                        Text("这里只显示正在广播的 BLE 外设。普通蓝牙耳机请在 iPhone 设置中配对。")
+                            .font(.caption).foregroundStyle(SleepPalette.muted)
+                    }
                     if let connected = scanner.connectedName {
                         Label("\(connected) · BLE 已连接", systemImage: "checkmark.circle.fill").foregroundStyle(SleepPalette.teal)
                     }
@@ -237,10 +250,30 @@ struct HeadphoneConnectionView: View {
                     .background { CanopyCardSurface(tint: SleepPalette.teal) }
     }
     private func refreshOutput() {
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing-l6-input") {
+            outputName = "iPhone"
+            bluetoothOutput = false
+            systemL6 = "L6 · 系统音频输入可用，未选为输出"
+            return
+        }
+        #endif
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+        let bluetoothTypes: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
         outputName = outputs.map(\.portName).joined(separator: "、")
         if outputName.isEmpty { outputName = "尚未选择输出设备" }
-        bluetoothOutput = outputs.contains { [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE].contains($0.portType) }
+        bluetoothOutput = outputs.contains { bluetoothTypes.contains($0.portType) }
+        func isL6(_ port: AVAudioSessionPortDescription) -> Bool {
+            bluetoothTypes.contains(port.portType) && HeadphoneBLEScanner.recognizes(port.portName)
+        }
+        if let output = outputs.first(where: isL6) {
+            systemL6 = "\(output.portName) · 正在输出音频"
+        } else if let input = (session.currentRoute.inputs + (session.availableInputs ?? [])).first(where: isL6) {
+            systemL6 = "\(input.portName) · 系统音频输入可用，未选为输出"
+        } else {
+            systemL6 = nil
+        }
     }
 }
 

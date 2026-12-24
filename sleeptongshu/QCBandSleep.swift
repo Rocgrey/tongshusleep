@@ -1,6 +1,25 @@
 import Foundation
 
 enum QCBandSleep {
+    enum ReadError: LocalizedError {
+        case transfer(String), emptyHistory, invalidHistory
+
+        var errorDescription: String? {
+            switch self {
+            case .transfer(let message): message
+            case .emptyHistory: "HK90 最近 7 天没有返回主睡眠。请确认在 QRing 中能看到日期对应的夜间睡眠。"
+            case .invalidHistory: "HK90 已返回历史，但没有通过时间或睡眠分期校验的记录，未保存。"
+            }
+        }
+    }
+
+    static func importResult(_ nights: [[[String: Any]]], deviceID: UUID, name: String,
+                             timeZone: TimeZone = .current, now: Date = .now) -> Result<[SleepPayload], ReadError> {
+        guard !nights.isEmpty else { return .failure(.emptyHistory) }
+        let records = decode(nights, deviceID: deviceID, name: name, timeZone: timeZone, now: now)
+        return records.isEmpty ? .failure(.invalidHistory) : .success(records)
+    }
+
     static func decode(_ nights: [[[String: Any]]], deviceID: UUID, name: String,
                        timeZone: TimeZone = .current, now: Date = .now) -> [SleepPayload] {
         let clock = DateFormatter()
@@ -14,7 +33,8 @@ enum QCBandSleep {
             let intervals = night.compactMap { row -> SleepSegment? in
                 guard let from = row["start"] as? String, let to = row["end"] as? String,
                       let type = row["type"] as? Int, let start = clock.date(from: from),
-                      let end = clock.date(from: to), start < end, end <= now else { return nil }
+                      let end = clock.date(from: to), clock.string(from: start) == from, clock.string(from: end) == to,
+                      start < end, end <= now else { return nil }
                 let stage: SleepStage
                 switch type {
                 case 1: stage = .awake

@@ -57,10 +57,11 @@ struct MonitoringView: View {
                 } else {
                     wearablePanel; differences
                 }
-            }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+                .padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }
             .background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
-            .navigationTitle(mode == .phone ? "手机监测" : "监测与设备")
+            .navigationTitle(mode == .phone ? "手机监测" : mode == .wearable ? "设备监测" : "监测与设备")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .navigationDestination(isPresented: $showsLocalData) { LocalDataView() }
@@ -305,9 +306,12 @@ struct MonitoringView: View {
 
     private func syncQCBand() {
         syncSummary = nil
-        scanner.readQCBand { payloads in
-            guard let payloads else { syncSummary = "读取失败或超时，请重试"; return }
-            guard !payloads.isEmpty else { syncSummary = "设备未返回可用的主睡眠记录"; return }
+        scanner.readQCBand { result in
+            let payloads: [SleepPayload]
+            switch result {
+            case .failure(let error): syncSummary = error.localizedDescription; return
+            case .success(let records): payloads = records
+            }
             do {
                 for payload in payloads {
                     if let existing = records.first(where: { $0.id == payload.id }) {
