@@ -42,6 +42,6 @@ struct AppSettingsView: View {
                 NavigationLink("提醒") { ReminderSettingsView() }
             }
             Section("本机音频") { NavigationLink("候选语音与存储") { NightAudioLibraryView() } }
-        }.navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("设置").navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
     }
 }

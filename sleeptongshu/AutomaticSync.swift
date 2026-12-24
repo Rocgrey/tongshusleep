@@ -74,13 +74,20 @@ struct DeviceSyncRequest: Codable {
         details.stages = record.segments.map { SyncStage(stage: $0.stage.rawValue, start: $0.start.timeIntervalSince1970, end: $0.end.timeIntervalSince1970) }
         var request = Self(record_key: "sleep|\(record.id.uuidString)", kind: observation ? "night_observation" : "sleep",
             record_date: night?.endDay ?? record.metadata?.healthSleep?.endDay ?? record.metadata?.encryptedBand?.endDay ?? dateLabel(record),
-            device_id: night?.device, device_name: record.metadata?.externalSource ?? record.source.label, details: details)
+            device_id: night?.device ?? (record.source == .band ? vendorDeviceKey(record.metadata?.externalID) : nil),
+            device_name: record.metadata?.externalSource ?? record.source.label, details: details)
         if !observation {
             request.sleep = try SleepUploadRequest(record: record)
             request.sleep?.extra_meta = details
         }
         request.vitals = (night?.samples ?? []).map(SyncVital.init)
         return request
+    }
+    private static func vendorDeviceKey(_ externalID: String?) -> String? {
+        guard let parts = externalID?.split(separator: ":"), parts.count == 3,
+              ["veepoo", "qcband"].contains(parts[0]), parts[1].utf8.count == 64,
+              parts[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        return String(parts[1])
     }
     private static func dateLabel(_ record: SleepRecord) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = record.displayTimeZone; f.dateFormat = "yyyy-MM-dd"

@@ -7,7 +7,7 @@ final class SleepGroveUITests: XCTestCase {
         app.launchArguments = ["-ui-testing", "-ui-testing-vitals", "-ui-testing-light"]
         app.launch()
         app.openGroveSection("监测与设备")
-        app.segmentedControls["monitorMode"].buttons["设备检测"].tap()
+        app.buttons["monitorModeDevice"].tap()
         let entry = app.buttons["wearableVitals"]
         for _ in 0..<6 where !entry.isHittable { app.swipeUp() }
         entry.tap()
@@ -44,7 +44,7 @@ final class SleepGroveUITests: XCTestCase {
         capture(app, "home-synthetic-data")
         app.buttons["上一晚"].tap(); app.buttons["下一晚"].tap()
         app.openGroveSection("监测与设备")
-        XCTAssertTrue(app.segmentedControls["monitorMode"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["monitorModeDevice"].waitForExistence(timeout: 5))
         capture(app, "monitoring")
         app.openGroveSection("趋势")
         XCTAssertTrue(app.segmentedControls["trendCategory"].waitForExistence(timeout: 5))

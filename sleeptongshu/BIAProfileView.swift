@@ -11,7 +11,7 @@ struct BIAEntryView: View {
             else if store.isLoadingProfile { ProgressView("读取测量资料") }
             else { BIAProfileForm { confirmed = true }.id(store.scope) }
         }.navigationTitle(confirmed ? "生物阻抗与体成分" : "测量资料")
-            .navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
+            .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar).toolbar(.hidden, for: .tabBar)
             .onChange(of: store.scope) { _, _ in confirmed = false }
     }
 }

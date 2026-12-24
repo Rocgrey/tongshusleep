@@ -1,0 +1,3 @@
+// Copy to QCBandLocal.xcconfig and place the supplied framework in Vendor/QCBand.
+SLEEP_QCBAND_FRAMEWORK_PATH = "$(SRCROOT)/Vendor/QCBand"
+SLEEP_QCBAND_LINK_FLAGS = -framework QCBandSDK -ObjC -lz

@@ -60,7 +60,7 @@ final class CanopyUITests: XCTestCase {
         app.openGroveSection("健康")
         XCTAssertTrue(app.buttons["readHealthOverview"].waitForExistence(timeout: 5))
         app.openGroveSection("监测与设备")
-        XCTAssertTrue(app.segmentedControls["monitorMode"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["monitorModeDevice"].waitForExistence(timeout: 5))
         app.openGroveSection("睡眠学堂")
         XCTAssertTrue(app.segmentedControls["classroomSections"].waitForExistence(timeout: 5))
         app.openGroveSection("助眠")

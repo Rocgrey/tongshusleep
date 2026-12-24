@@ -1,0 +1,50 @@
+import Foundation
+
+enum QCBandSleep {
+    static func decode(_ nights: [[[String: Any]]], deviceID: UUID, name: String,
+                       timeZone: TimeZone = .current, now: Date = .now) -> [SleepPayload] {
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.calendar = Calendar(identifier: .gregorian)
+        clock.timeZone = timeZone
+        clock.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        clock.isLenient = false
+        var results: [UUID: SleepPayload] = [:]
+        for night in nights.prefix(7) where !night.isEmpty && night.count <= 1440 {
+            let intervals = night.compactMap { row -> SleepSegment? in
+                guard let from = row["start"] as? String, let to = row["end"] as? String,
+                      let type = row["type"] as? Int, let start = clock.date(from: from),
+                      let end = clock.date(from: to), start < end, end <= now else { return nil }
+                let stage: SleepStage
+                switch type {
+                case 1: stage = .awake
+                case 2: stage = .light
+                case 3: stage = .deep
+                case 4: stage = .rem
+                default: stage = .unobserved
+                }
+                return SleepSegment(stage: stage, start: start, end: end)
+            }.sorted { $0.start < $1.start }
+            guard intervals.count == night.count, let start = intervals.first?.start,
+                  let end = intervals.last?.end, end.timeIntervalSince(start) <= 86400,
+                  intervals.contains(where: { $0.stage.isAsleep }) else { continue }
+            var segments: [SleepSegment] = []
+            var cursor = start
+            var overlaps = false
+            for segment in intervals {
+                if cursor > segment.start { overlaps = true; break }
+                if cursor < segment.start { segments.append(.init(stage: .unobserved, start: cursor, end: segment.start)) }
+                segments.append(segment)
+                cursor = segment.end
+            }
+            guard !overlaps else { continue }
+            let deviceKey = WearableVital.deviceKey(deviceID.uuidString)
+            let externalID = "qcband:\(deviceKey):\(Int(start.timeIntervalSince1970))"
+            let id = HealthSleepNormalizer.stableID(externalID)
+            let payload = SleepPayload(id: id, start: start, end: end, source: .band, segments: segments,
+                heartSamples: [], note: "", metadata: SleepMetadata(externalSource: name + " · " + deviceKey.prefix(6), externalID: externalID))
+            if (try? payload.validate()) != nil { results[id] = payload }
+        }
+        return results.values.sorted { $0.start < $1.start }
+    }
+}

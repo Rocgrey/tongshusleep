@@ -10,7 +10,7 @@ final class TemperatureStyleUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["界面测试示例 · 非真实数据"].exists)
         screenshot(app, "temperature-home-light-test-data")
         app.openGroveSection("监测与设备")
-        app.segmentedControls["monitorMode"].buttons["设备检测"].tap()
+        app.buttons["monitorModeDevice"].tap()
         let entry = app.buttons["wearableVitals"]
         for _ in 0..<6 where !entry.isHittable { app.swipeUp() }
         entry.tap()
@@ -40,7 +40,7 @@ final class TemperatureStyleUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(dark: true)
         app.openGroveSection("监测与设备")
-        app.segmentedControls["monitorMode"].buttons["设备检测"].tap()
+        app.buttons["monitorModeDevice"].tap()
         let entry = app.buttons["wearableVitals"]
         for _ in 0..<10 where !entry.isHittable { app.swipeUp() }
         entry.tap()

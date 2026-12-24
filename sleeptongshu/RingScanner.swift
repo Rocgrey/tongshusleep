@@ -59,6 +59,8 @@ final class RingScanner: NSObject, ObservableObject {
     @Published private(set) var wearableProbeAvailable = false
     let wearable = WearableProbeClient()
     let encryptedBand = EncryptedBandStore()
+    @Published private(set) var isReadingQCBand = false
+    private let qcBand = STQCBandBridge()
     @Published private(set) var encryptedBandChannelDetected = false
     private var wearableWriter: CBCharacteristic?
     private var wearableNotify: CBCharacteristic?
@@ -259,7 +261,12 @@ final class RingScanner: NSObject, ObservableObject {
         if batteryState == .checking { batteryState = .unavailable }
         if modelState == .checking { modelState = .unavailable }
         if heartRateState == .checking { heartRateState = .unavailable }
-        status = encryptedBandChannelDetected ? "已连接 · 加密设备需验证已有绑定凭证" : wearableChannelDetected ? "已连接 · 自动读取数据，进度见下方" : veepooChannelDetected ? "已连接 · 即将自动同步" : "已连接 · 尚不支持此设备的睡眠与体征同步"
+        status = encryptedBandChannelDetected ? "已连接 · 加密设备需验证已有绑定凭证" : wearableChannelDetected ? "已连接 · 自动读取数据，进度见下方" : veepooChannelDetected ? "已连接 · 即将自动同步" : "已连接 · 未发现可用的睡眠同步通道"
+        if canReadQCBand { status = "已连接 · 可读取 QRing 睡眠" }
+        else if veepooChannelDetected, !VeepooRingClient.enabled { status = "已连接 · 读取需使用 Veepoo SDK 真机版" }
+        else if DevicePresentation.family(connectedName) == .hk90, !STQCBandBridge.isAvailable() {
+            status = "已连接 · 此安装包未包含 HK90 SDK"
+        }
         if let connected {
             rememberedDevices.removeAll { $0.id == connected.identifier }
             rememberedDevices.insert(RememberedDevice(id: connected.identifier, name: connectedName ?? "设备", lastConnected: .now,
@@ -363,6 +370,7 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func disconnect(userInitiated: Bool = true) {
+        cancelQCBandRead()
         if userInitiated { automaticConnection.pause() }
         automaticSearchTask?.cancel()
         stopScan(userInitiated: false)
@@ -388,6 +396,26 @@ final class RingScanner: NSObject, ObservableObject {
         discoveredServices = []; discoveredCharacteristics = [:]; readErrors = []; pendingServices = []; inspectedAt = nil
         veepooChannelDetected = false
         status = "已断开连接"
+    }
+
+    var canReadQCBand: Bool {
+        connectedName != nil && !isInspecting && !wearableChannelDetected && !veepooChannelDetected &&
+            !encryptedBandChannelDetected && STQCBandBridge.matches(services: discoveredServices)
+    }
+
+    func readQCBand(_ completed: @escaping ([SleepPayload]?) -> Void) {
+        guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName else { return }
+        isReadingQCBand = true
+        let zone = TimeZone.current
+        qcBand.read(peripheral: peripheral) { [weak self] rows in
+            guard let self, self.connected === peripheral else { return }
+            self.isReadingQCBand = false
+            completed(rows.map { QCBandSleep.decode($0, deviceID: peripheral.identifier, name: name, timeZone: zone) })
+        }
+    }
+
+    func cancelQCBandRead() {
+        if isReadingQCBand { qcBand.cancel(); isReadingQCBand = false }
     }
 
     var encryptedBandTarget: (id: UUID, name: String)? {

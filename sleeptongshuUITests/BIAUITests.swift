@@ -39,7 +39,7 @@ final class BIAUITests: XCTestCase {
         app.launchArguments = ["-ui-testing", "-ui-testing-bio-connected", "-ui-testing-reduce-motion", "-ui-testing-reset-theme"]
         app.launch()
         app.openGroveSection("监测与设备")
-        app.segmentedControls["monitorMode"].buttons["设备检测"].tap()
+        app.buttons["monitorModeDevice"].tap()
         XCTAssertFalse(app.buttons["biaEntry"].exists)
         shot(app, "monitoring-without-duplicate-bia-entry")
     }

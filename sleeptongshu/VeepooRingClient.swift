@@ -99,8 +99,11 @@ final class VeepooRingClient: ObservableObject {
                     let encoded: Data
                     do { encoded = try JSONSerialization.data(withJSONObject: raw) }
                     catch { self.finish(.failure(VeepooImportError.malformed)); return }
+                    let deviceName = self.deviceName
                     DispatchQueue.global(qos: .userInitiated).async {
-                        let decoded = Result { try VeepooSleepDecoder.decode(JSONSerialization.jsonObject(with: encoded) as? [String: Any] ?? [:]) }
+                        let decoded = Result {
+                            try VeepooSleepDecoder.decode(JSONSerialization.jsonObject(with: encoded) as? [String: Any] ?? [:], deviceName: deviceName)
+                        }
                         DispatchQueue.main.async {
                             guard self.attempt == token, self.continuation != nil else { return }
                             switch decoded {

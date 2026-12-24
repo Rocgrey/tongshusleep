@@ -30,7 +30,7 @@ struct GroveModuleContent: View {
     var body: some View {
         GroveModuleSheet {
             switch module {
-            case .monitoring: MonitoringView()
+            case .monitoring: NavigationStack { MonitoringView() }
             case .trends: TrendsView()
             case .health: NavigationStack { HealthOverviewView() }
             }

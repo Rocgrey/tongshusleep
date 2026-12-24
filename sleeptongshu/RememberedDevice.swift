@@ -1,6 +1,19 @@
 import Foundation
 
 enum DevicePresentation {
+    enum WearableFamily {
+        case bio7349, e910, hk90, other
+        var title: String {
+            switch self { case .bio7349: "BIO-7349"; case .e910: "E910"; case .hk90: "HK90"; case .other: "蓝牙设备" }
+        }
+    }
+    static func family(_ raw: String?) -> WearableFamily {
+        let value = (raw ?? "").lowercased().replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "-", with: "")
+        if BIOAutoConnectionPolicy.recognizes(raw ?? "") { return .bio7349 }
+        if value.hasPrefix("e910") { return .e910 }
+        if value.hasPrefix("hk90") { return .hk90 }
+        return .other
+    }
     static func bluetoothName(advertised: String?, peripheral: String?, previous: String? = nil, id: UUID) -> String {
         for candidate in [advertised, peripheral, previous] {
             if let name = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }

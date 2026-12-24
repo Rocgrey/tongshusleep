@@ -36,6 +36,7 @@ struct MembershipView: View {
             }.padding(18).frame(maxWidth: 680).frame(maxWidth: .infinity)
         }.background { CanopyBackdrop() }
             .navigationTitle("睡眠会员").navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .task { await membership.refresh(account) }
             .refreshable { await membership.refresh(account) }
             .onDisappear { code = "" }

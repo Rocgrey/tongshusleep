@@ -11,4 +11,6 @@ outputs/
 .build/
 Vendor/Veepoo/
 Vendor/IwownSleep/
+Vendor/QCBand/
 Configuration/ServiceLocal.xcconfig
+Configuration/QCBandLocal.xcconfig

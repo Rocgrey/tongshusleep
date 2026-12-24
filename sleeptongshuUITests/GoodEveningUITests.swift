@@ -36,7 +36,10 @@ final class GoodEveningUITests: XCTestCase {
         shot(app, "goodnight-cancelled-test")
         app.revealElement(app.buttons["goodnightConnectBand"])
         app.buttons["goodnightConnectBand"].tap()
-        XCTAssertTrue(app.staticTexts["监测与设备"].waitForExistence(timeout: 5))
+        let monitor = app.navigationBars["监测与设备"]
+        XCTAssertTrue(monitor.waitForExistence(timeout: 5))
+        monitor.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["今晚晚安卡"].waitForExistence(timeout: 5))
     }
     func testHeadphoneEntryOpensSystemRouteAndPairingGuide() {
         let app = launch(["-ui-testing-dark"])
@@ -48,9 +51,36 @@ final class GoodEveningUITests: XCTestCase {
         entry.tap()
         XCTAssertTrue(app.staticTexts["L6 蓝牙耳机"].waitForExistence(timeout: 5))
         shot(app, "headphone-simulator-no-device")
+        app.revealElement(app.buttons["headphonePairingArt"])
         app.buttons["headphonePairingArt"].tap()
         XCTAssertTrue(app.navigationBars["L6 配对步骤"].waitForExistence(timeout: 5))
         shot(app, "headphone-pairing-guide")
+    }
+    func testPhoneMonitoringAndGoodnightHeadphonesReturnToTheirOwnPage() {
+        let app = launch(["-ui-testing-light"])
+        app.tabBars.buttons["用户中心"].tap()
+        app.revealElement(app.buttons["groveMonitoring"])
+        app.buttons["groveMonitoring"].tap()
+        let phone = app.buttons["monitorModePhone"], device = app.buttons["monitorModeDevice"]
+        XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        XCTAssertLessThan(phone.frame.minY, device.frame.minY)
+        phone.tap()
+        let phoneBar = app.navigationBars["手机监测"]
+        XCTAssertTrue(phoneBar.waitForExistence(timeout: 5))
+        phoneBar.buttons.firstMatch.tap()
+        XCTAssertTrue(phone.waitForExistence(timeout: 5))
+        app.buttons["closeGroveModule"].tap()
+        app.tabBars.buttons["助眠工具"].tap()
+        app.revealElement(app.buttons["openTonightCard"])
+        app.buttons["openTonightCard"].tap()
+        let headphones = app.buttons["headphoneConnectionEntry"]
+        app.revealElement(headphones)
+        headphones.tap()
+        let audioBar = app.navigationBars["连接蓝牙耳机"]
+        XCTAssertTrue(audioBar.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["headphoneRescan"].exists)
+        audioBar.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["今晚晚安卡"].waitForExistence(timeout: 5))
     }
     private func shot(_ app: XCUIApplication, _ name: String) {
         let image = XCTAttachment(screenshot: app.screenshot())

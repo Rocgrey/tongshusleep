@@ -17,7 +17,8 @@ import XCTest
             let rating = try XCTUnwrap(SleepNightRating(record: record(source)))
             XCTAssertEqual(rating.value, 87)
             XCTAssertEqual(rating.recordedSleepShare, 87)
-            XCTAssertTrue(rating.help.body.contains("不是小米算法"))
+            XCTAssertTrue(rating.help.body.hasPrefix("时长分"))
+            XCTAssertFalse(rating.help.body.contains("小米"))
         }
         XCTAssertEqual(SleepNightRating(record: record(asleep: 480, awake: 0))?.value, 100)
         XCTAssertLessThan(try XCTUnwrap(SleepNightRating(record: record(asleep: 240, awake: 60))?.value), 87)

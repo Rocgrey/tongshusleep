@@ -310,7 +310,6 @@ struct WhiteNoiseView: View {
 struct GoodnightView: View {
     @EnvironmentObject private var content: ContentStore
     @EnvironmentObject private var history: PSQIHistory
-    @EnvironmentObject private var routes: AppRoutes
     @EnvironmentObject private var scanner: RingScanner
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -328,6 +327,7 @@ struct GoodnightView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 reminderPanel
+                HeadphoneConnectionEntry()
                 if scanner.connectedName == nil {
                     HStack(spacing: 14) {
                         Image(systemName: "applewatch").font(.system(size: 34)).foregroundStyle(SleepPalette.rem)
@@ -338,11 +338,10 @@ struct GoodnightView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    NavigationLink { MonitoringView(initialMode: 1) } label: {
+                    NavigationLink { MonitoringView(mode: .wearable) } label: {
                         Label("连接手环", systemImage: "link").frame(maxWidth: .infinity)
                     }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightConnectBand")
                 }
-                ContentCover(name: "kepu-02", ratio: 2.5)
                 HStack(alignment: .top) {
                     Text(advice.title).font(.title2.bold())
                     Spacer(minLength: 4)
@@ -367,7 +366,9 @@ struct GoodnightView: View {
                 NavigationLink { SleepEveningGuide() } label: {
                     Label("睡前小习惯", systemImage: "sparkles").frame(maxWidth: .infinity, minHeight: 32)
                 }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightHabits")
-                Button { routes.receive("monitoring") } label: { Label("开始监测我的睡眠", systemImage: "sensor.fill").frame(maxWidth: .infinity) }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightMonitor")
+                NavigationLink { MonitoringView(mode: .phone) } label: {
+                    Label("开始监测我的睡眠", systemImage: "iphone").frame(maxWidth: .infinity)
+                }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("goodnightMonitor")
                 if let item = content.items.first(where: { $0.kind == "goodnight" }) {
                     DisclosureGroup("今晚寄语") { Text(item.body).font(.body).lineSpacing(6) }
                 }

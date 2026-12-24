@@ -35,7 +35,7 @@ enum VeepooSleepDecoder {
         var next: Bool
     }
 
-    static func decode(_ result: [String: Any], calendar: Calendar = .current) throws -> VeepooDecodedSleep {
+    static func decode(_ result: [String: Any], calendar: Calendar = .current, deviceName: String? = nil) throws -> VeepooDecodedSleep {
         guard let device = result["deviceID"] as? String, !device.isEmpty,
               let rows = result["sleeps"] as? [[String: Any]], rows.count <= 1000 else { throw VeepooImportError.malformed }
         var rejected = 0
@@ -67,6 +67,7 @@ enum VeepooSleepDecoder {
         let vitals = result["vitals"] as? [[String: Any]] ?? []
         guard vitals.count <= 100_000 else { throw VeepooImportError.malformed }
         let deviceHash = digest(device)
+        let label = (deviceName?.localizedCaseInsensitiveContains("E910") == true ? "E910" : "戒指") + " · " + deviceHash.prefix(6)
         let timestampedVitals = vitals.compactMap { sample -> (Date, [String: Any])? in
             guard let text = sample["time"] as? String, let time = date(text, calendar: calendar) else { return nil }
             return (time, sample)
@@ -93,12 +94,17 @@ enum VeepooSleepDecoder {
                 averageHeartRate: average(heartSamples.map(\.bpm)), averageSpO2: average(oxygenValues),
                 averageRespiratoryRate: average(respiratoryValues),
                 note: "直接读取的设备睡眠；设备失眠标记按清醒展示。体征仅统计有记录的睡眠区间，缺失指标不作推算。",
-                metadata: SleepMetadata(externalSource: "戒指 · \(deviceHash.prefix(6))", externalID: externalID))
+                metadata: SleepMetadata(externalSource: label, externalID: externalID))
             try payload.validate()
             output[id] = payload
         }
+        let decodedVitals = try WearableVitalDecoder.decode(result.merging(["vitals": vitals]) { old, _ in old }, calendar: calendar)
         return VeepooDecodedSleep(records: output.values.sorted { $0.start < $1.start }, rejected: rejected,
-                                  vitals: try WearableVitalDecoder.decode(result.merging(["vitals": vitals]) { old, _ in old }, calendar: calendar))
+                                  vitals: decodedVitals.map { sample in
+                                      var labeled = sample
+                                      labeled.deviceLabel = label
+                                      return labeled
+                                  })
     }
 
     private static func slice(_ row: [String: Any], calendar: Calendar) throws -> Slice {

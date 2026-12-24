@@ -39,6 +39,19 @@ final class VeepooSleepTests: XCTestCase {
         XCTAssertEqual(result.rejected, 0)
     }
 
+    func testE910LabelAndSyncDeviceKeyMatchWithoutChangingRecordID() throws {
+        let raw: [String: Any] = ["deviceID": "synthetic-ring", "sleeps": [normal()],
+                                  "vitals": [["time": "2026-10-26 22:02", "heart": 60]]]
+        let decoded = try VeepooSleepDecoder.decode(raw, calendar: calendar, deviceName: "E910 sample")
+        let record = try XCTUnwrap(decoded.records.first)
+        let sample = try XCTUnwrap(decoded.vitals.first)
+        let request = try DeviceSyncRequest.sleep(SleepRecord(record))
+        XCTAssertEqual(record.id, try decode([normal()]).records.first?.id)
+        XCTAssertEqual(request.device_name, "E910 · " + sample.device.prefix(6))
+        XCTAssertEqual(request.device_name, sample.deviceLabel)
+        XCTAssertEqual(request.device_id, sample.device)
+    }
+
     func testVitalsExcludeAwakeDaytimePlaceholdersAndDuplicates() throws {
         let vitals: [[String: Any]] = [
             ["time": "2026-10-26 22:02", "heart": 60, "oxygen": 98, "respiration": 12],

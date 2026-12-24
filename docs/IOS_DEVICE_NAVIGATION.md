@@ -1,0 +1,14 @@
+# iOS 监测导航与耳机、穿戴设备
+
+- 助眠工具 → 今晚晚安卡 → 连接蓝牙耳机：进入后自动扫描可广播且可连接的 L6 BLE 设备，列表显示广告名称。点击设备连接数据通道，离开页面停止扫描并释放此数据连接，不影响系统音频输出。经典蓝牙耳机的首次音频配对仍在 iPhone 的系统蓝牙设置完成。
+- 晚安卡直接进入设备监测或手机监测子页；返回回到晚安卡。监测与设备入口的三个功能纵向排列，不再使用分段控件。返回使用同一导航栈，弹窗另有关闭按钮。
+- 普通 App 保留 BIO-7349 同步。E910 的 Veepoo 自扫描交接沿用 `sleeptongshu-Ring.xcodeproj` 中的厂商适配；只有匹配数据服务并通过 SDK 验证才读取。不以名称宣称兼容，也未为未核实的 V3 固件切换协议。
+- HK90 读取使用用户提供的 `QCBandSDK.framework`，只对匹配 SDK 服务的已连接设备显示读取按钮。通过 SDK 读取最近 7 天主睡眠，未佩戴、未知阶段与时间缺口标为未记录；不填补体征、不读取小睡、不写设备设置。
+
+## 构建
+
+HK90 可选框架（arm64 真机静态库）：将附件中的 `QCBandSDKDemo/QCBandSDKDemo/libs/QCBandSDK.framework` 放在 `Vendor/QCBand/`，使用 `Configuration/QCBand.example.xcconfig` 作为本地 `Configuration/QCBandLocal.xcconfig`。两者均被 Git 忽略；没有配置时，常规构建继续工作，但不读取 HK90 历史。模拟器不链接真机厂商 SDK。
+
+同一真机包使用 E910 与 HK90 时，构建 `sleeptongshu-Ring.xcodeproj` 的 `sleeptongshu-Ring` scheme，保留现有 Veepoo 依赖，并把附件的 `iOS_sdk_source/Framework/2.2.XX.15` 放在框架搜索路径的首位。项目沿用原有 Bundle ID；开发签名使用本机配置。
+
+真机目标的链接与转换测试不能代替实际穿戴核对。在 L6、E910、HK90 分别连接实物后，验证音频输出、固件兼容性及主睡眠时间段是否与厂家 App 一致。

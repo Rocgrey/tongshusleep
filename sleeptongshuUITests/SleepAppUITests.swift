@@ -86,7 +86,8 @@ final class SleepAppUITests: XCTestCase {
 
     func testMonitoringModesAndPhoneReportCharts() {
         selectTab("监测与设备")
-        XCTAssertTrue(app.staticTexts["监测与设备"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["monitorModePhone"].waitForExistence(timeout: 5))
+        press(app.buttons["monitorModePhone"])
         XCTAssertFalse(app.buttons["startMonitoring"].isEnabled)
         capture("07-phone-monitoring")
         scrollDown()
@@ -98,13 +99,8 @@ final class SleepAppUITests: XCTestCase {
         press(app.segmentedControls.buttons["声音事件"])
         capture("10-sound-events")
         press(app.buttons["完成"])
-        #if targetEnvironment(macCatalyst)
-        app.windows.firstMatch.scroll(byDeltaX: 0, deltaY: 1000)
-        #else
-        app.swipeDown()
-        app.swipeDown()
-        #endif
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.navigationBars["手机监测"].buttons.firstMatch)
+        press(app.buttons["monitorModeDevice"])
         XCTAssertTrue(app.staticTexts["睡眠设备"].exists)
         capture("11-wearable-monitoring")
     }
@@ -114,11 +110,12 @@ final class SleepAppUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.buttons["设备与数据"].exists)
         XCTAssertFalse(app.buttons["connectHealth"].exists)
         XCTAssertFalse(app.staticTexts["从系统健康读取"].exists)
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         XCTAssertEqual(app.buttons.matching(identifier: "scanBluetooth").count, 1)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "搜索蓝牙")).firstMatch.exists)
         XCTAssertFalse(app.buttons["syncVeepooRing"].exists)
         XCTAssertFalse(app.staticTexts["从系统健康读取"].exists)
+        press(app.navigationBars["监测与设备"].buttons.firstMatch)
         press(app.buttons["localData"])
         XCTAssertTrue(app.buttons["导出 JSON 备份"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["scanBluetooth"].exists)
@@ -292,7 +289,7 @@ final class SleepAppUITests: XCTestCase {
 
     func testWearableVitalsEmptyStateDoesNotInventMeasurements() {
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         XCTAssertFalse(app.staticTexts["戒指睡眠同步 · 测试"].exists)
         press(app.buttons["wearableVitals"])
         XCTAssertTrue(app.staticTexts["暂无体征记录"].waitForExistence(timeout: 5))
@@ -305,7 +302,7 @@ final class SleepAppUITests: XCTestCase {
         app.launchArguments += ["-ui-testing-validation"]
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         openDeviceDiagnostics()
         press(app.buttons["deviceValidationReport"])
         XCTAssertTrue(app.staticTexts["界面测试示例"].waitForExistence(timeout: 5))
@@ -324,7 +321,7 @@ final class SleepAppUITests: XCTestCase {
         app.launchArguments += ["-ui-testing-validation", "-validation-signals"]
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         openDeviceDiagnostics()
         press(app.buttons["deviceValidationReport"])
         XCTAssertTrue(app.staticTexts["界面测试示例"].waitForExistence(timeout: 5))
@@ -340,7 +337,7 @@ final class SleepAppUITests: XCTestCase {
         app.launchArguments += ["-deviceSignalValidationEnabled", "YES"]
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         XCTAssertTrue(app.buttons["scanBluetooth"].exists)
         XCTAssertFalse(app.switches["enableDeviceValidation"].exists)
         XCTAssertFalse(app.buttons["deviceValidationReport"].exists)
@@ -354,7 +351,7 @@ final class SleepAppUITests: XCTestCase {
         app.terminate()
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         openDeviceDiagnostics()
         XCTAssertEqual(app.switches["enableDeviceValidation"].value as? String, "0")
     }
@@ -364,7 +361,7 @@ final class SleepAppUITests: XCTestCase {
         app.launchArguments += ["-ui-testing-battery"]
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         XCTAssertTrue(app.staticTexts["deviceBatteryValue"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["deviceBatteryValue"].label, "68%")
         XCTAssertTrue(app.staticTexts["最近读取的电量"].exists)
@@ -377,7 +374,7 @@ final class SleepAppUITests: XCTestCase {
         app.launchArguments += ["-ui-testing-battery", "-battery-grid"]
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         XCTAssertTrue(app.staticTexts["deviceBatteryValue"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["deviceBatteryValue"].label, "3/4 格")
         XCTAssertTrue(app.staticTexts["设备只提供电量格数，暂不显示百分比。"].exists)
@@ -389,7 +386,7 @@ final class SleepAppUITests: XCTestCase {
         app.launchArguments += ["-ui-testing-vitals"]
         app.launch()
         selectTab("监测与设备")
-        press(app.segmentedControls["monitorMode"].buttons["设备检测"])
+        press(app.buttons["monitorModeDevice"])
         capture("14-wearable-device-page")
         press(app.buttons["wearableVitals"])
         XCTAssertTrue(app.buttons["vitalMetricMenu"].waitForExistence(timeout: 5))

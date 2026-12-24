@@ -199,7 +199,7 @@ struct RootTabView: View {
                 if ["assessment", "relax"].contains(route) { routes.target = nil }
             }
         }
-        .sheet(isPresented: $showsMonitoring) { GroveModuleSheet { MonitoringView() } }
+        .sheet(isPresented: $showsMonitoring) { GroveModuleSheet { NavigationStack { MonitoringView() } } }
         .sheet(isPresented: $showsHealth) { GroveModuleSheet { NavigationStack { HealthOverviewView() } } }
         .task(id: "reminders|\(account.session?.user.id ?? 0)|\(scenePhase == .active)") {
             guard scenePhase == .active else { return }

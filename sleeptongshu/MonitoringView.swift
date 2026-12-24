@@ -13,7 +13,8 @@ struct MonitoringView: View {
     @EnvironmentObject private var ring: VeepooRingClient
     @State private var ringTask: Task<Void, Never>?
     @AppStorage("phoneTrackingEnabled") private var trackingEnabled = false
-    @State private var mode = 0
+    enum Mode { case phone, wearable }
+    let mode: Mode?
     @State private var showPreview = false
     @State private var showDiscard = false
     @State private var message: String?
@@ -27,23 +28,19 @@ struct MonitoringView: View {
     @AppStorage("saveCandidateVoice") private var saveVoice = false
     @State private var confirmsVoice = false
 
-    init(initialMode: Int = 0) {
-        _mode = State(initialValue: initialMode == 1 ? 1 : 0)
+    init(mode: Mode? = nil) {
+        #if DEBUG
+        self.mode = mode ?? (ProcessInfo.processInfo.arguments.contains("-preview-wearable") ? .wearable : nil)
+        #else
+        self.mode = mode
+        #endif
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("监测与设备").font(.system(size: 27, weight: .bold))
-                            Text("选择适合你的记录方式").font(.system(size: 13)).foregroundStyle(SleepPalette.muted)
-                        }
-                        Spacer(minLength: 6)
-                        Image(systemName: "sensor.fill").font(.system(size: 24)).foregroundStyle(SleepPalette.deep)
-                            .frame(width: 48, height: 48).background(SleepPalette.deep.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                if mode == nil {
+                    monitoringModeCards
                     HeadphoneConnectionEntry()
                     Button { showsLocalData = true } label: {
                         HStack {
@@ -53,20 +50,19 @@ struct MonitoringView: View {
                             Image(systemName: "chevron.right")
                         }.font(.system(size: 13)).padding(.vertical, 10).contentShape(Rectangle())
                     }.accessibilityIdentifier("localData")
-                    Picker("监测方式", selection: $mode) {
-                        Label("手机监测", systemImage: "iphone").tag(0)
-                        Label("设备检测", systemImage: "sensor.fill").tag(1)
-                    }.pickerStyle(.segmented).accessibilityIdentifier("monitorMode")
-                    if mode == 0 {
-                        Toggle("保存候选语音片段", isOn: Binding(get: { saveVoice }, set: { if $0 { confirmsVoice = true } else { saveVoice = false } })).disabled(phone.isRecording)
-                        NavigationLink { NightAudioLibraryView() } label: { Label("候选语音与存储", systemImage: "waveform") }
-                        phonePanel; phoneGuide; differences
-                    }
-                    else { wearablePanel; differences }
-                }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
-            }
+                } else if mode == .phone {
+                    Toggle("保存候选语音片段", isOn: Binding(get: { saveVoice }, set: { if $0 { confirmsVoice = true } else { saveVoice = false } })).disabled(phone.isRecording)
+                    NavigationLink { NightAudioLibraryView() } label: { Label("候选语音与存储", systemImage: "waveform") }
+                    phonePanel; phoneGuide; differences
+                } else {
+                    wearablePanel; differences
+                }
+            }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
+        }
             .background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle(mode == .phone ? "手机监测" : "监测与设备")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .navigationDestination(isPresented: $showsLocalData) { LocalDataView() }
             .navigationDestination(isPresented: $showsVitals) {
                 WearableVitalsView(preferredDevice: scanner.wearableProbeAvailable ? scanner.wearable.report?.deviceKey : nil)
@@ -88,24 +84,34 @@ struct MonitoringView: View {
             .confirmationDialog("舍弃本次采集？", isPresented: $showDiscard, titleVisibility: .visible) {
                 Button("舍弃采集", role: .destructive) { phone.discard() }
             }
-            .onDisappear { scanner.stopScan(userInitiated: false) }
+            .onDisappear { if mode == .wearable { scanner.stopScan(userInitiated: false); scanner.cancelQCBandRead() } }
             .confirmationDialog("同意本机保存候选语音？", isPresented: $confirmsVoice, titleVisibility: .visible) {
                 Button("同意保存") { saveVoice = true }
             } message: { Text("仅在主动开始手机监测后分段录音。候选语音可能来自他人或环境，不保证是梦话；默认保留7天、上限200MB，不自动上传。可随时结束监测并删除音频。") }
-            .onChange(of: scanner.veepooChannelDetected) { _, detected in
-                autoSyncIfReady()
+            .onChange(of: scanner.veepooChannelDetected) { _, _ in
+                if mode == .wearable { autoSyncIfReady() }
             }
-            .onChange(of: scanner.isInspecting) { _, _ in autoSyncIfReady() }
+            .onChange(of: scanner.isInspecting) { _, _ in if mode == .wearable { autoSyncIfReady() } }
             .onAppear {
-                autoSyncIfReady()
+                if mode == .wearable { autoSyncIfReady() }
                 #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("-preview-wearable") { mode = 1 }
                 if ProcessInfo.processInfo.arguments.contains("-preview-phone-report") { showPreview = true }
                 if ProcessInfo.processInfo.arguments.contains("-preview-local-data") { showsLocalData = true }
                 #endif
             }
+    }
+
+    private var monitoringModeCards: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NavigationLink { MonitoringView(mode: .phone) } label: {
+                DeviceEntryLabel(title: "手机监测", subtitle: "麦克风 · 体动", symbol: "iphone", tint: SleepPalette.teal)
+            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("monitorModePhone")
+            NavigationLink { MonitoringView(mode: .wearable) } label: {
+                DeviceEntryLabel(title: "设备监测", subtitle: "手环 · 戒指", symbol: "sensor.fill", tint: SleepPalette.deep)
+            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("monitorModeDevice")
         }
     }
+
 
     private var phonePanel: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -197,7 +203,8 @@ struct MonitoringView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(scanner.connectedName ?? (encryptedBand.isBusy ? encryptedBand.deviceName : nil) ?? (ring.isBusy ? ring.deviceName : nil) ?? "睡眠设备")
                         .font(.system(size: 18, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                    Text(scanner.status).font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
+                    Text(scanner.status)
+                        .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
                 }
             }
             if !scanner.wearableChannelDetected && (scanner.connectedName != nil || ring.isBusy || (!scanner.isScanning && scanner.connectingID == nil && ring.deviceName != nil)) {
@@ -207,6 +214,17 @@ struct MonitoringView: View {
             }
             if scanner.veepooChannelDetected || ring.isBusy || (scanner.connectedName == nil && !ring.events.isEmpty) { ringPanel }
             if scanner.wearableProbeAvailable { WearableProbePanel(client: scanner.wearable, connected: scanner.connectedName != nil) }
+            if scanner.canReadQCBand {
+                if scanner.isReadingQCBand {
+                    ProgressView("正在读取 HK90 睡眠")
+                    Button("取消读取") { scanner.cancelQCBandRead() }
+                } else {
+                    Button { syncQCBand() } label: {
+                        Label("同步 HK90 睡眠", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                    }.buttonStyle(GroveButtonStyle(.primary))
+                }
+                if let syncSummary { Text(syncSummary).font(.caption).foregroundStyle(SleepPalette.muted) }
+            }
             EncryptedBandPanel()
             Button { showsVitals = true } label: {
                 HStack {
@@ -263,7 +281,7 @@ struct MonitoringView: View {
                         Image(systemName: "sensor.fill").foregroundStyle(SleepPalette.deep)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(device.name).font(.system(size: 14))
-                            Text("\(device.rssi) dBm · \(device.id.uuidString.prefix(8))").font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
+                            Text("\(DevicePresentation.family(device.name).title) · \(device.rssi) dBm").font(.system(size: 10)).foregroundStyle(SleepPalette.muted)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 12))
@@ -279,9 +297,32 @@ struct MonitoringView: View {
             }
             Text("连接后同步设备已有的睡眠与体征，没有睡眠也可保存体征。仅展示设备实际提供且可验证的值；未开放的指标不会补算。")
                 .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
-            Text("搜索列表显示附近设备的蓝牙名称；能被搜索到，不代表支持睡眠与体征同步。")
+            Text("设备兼容性以实际返回的数据为准。")
                 .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
             deviceDiagnostics
+        }
+    }
+
+    private func syncQCBand() {
+        syncSummary = nil
+        scanner.readQCBand { payloads in
+            guard let payloads else { syncSummary = "读取失败或超时，请重试"; return }
+            guard !payloads.isEmpty else { syncSummary = "设备未返回可用的主睡眠记录"; return }
+            do {
+                for payload in payloads {
+                    if let existing = records.first(where: { $0.id == payload.id }) {
+                        guard existing.source == .band, existing.metadata?.externalID == payload.metadata?.externalID else { continue }
+                        var updated = payload
+                        updated.note = existing.note
+                        existing.replace(with: updated)
+                    } else { context.insert(SleepRecord(payload)) }
+                }
+                try context.save()
+                syncSummary = "已同步 \(payloads.count) 段睡眠"
+            } catch {
+                context.rollback()
+                syncSummary = "无法保存睡眠记录，请重试"
+            }
         }
     }
 
@@ -312,6 +353,7 @@ struct MonitoringView: View {
                 if scanner.connectedName != nil {
                     deviceReadout
                     Button { scanner.inspectDevice() } label: { Label("重新检查设备", systemImage: "arrow.clockwise") }
+                        .disabled(scanner.isReadingQCBand)
                         .disabled(scanner.isInspecting || ring.isBusy || scanner.wearable.isBusy).accessibilityIdentifier("refreshDeviceData")
                 }
             }.padding(.top, 12)
