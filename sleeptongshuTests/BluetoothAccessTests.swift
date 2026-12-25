@@ -2,6 +2,27 @@ import XCTest
 @testable import sleeptongshu
 
 final class BluetoothAccessTests: XCTestCase {
+    @MainActor
+    func testForgettingL6ClearsBothHistoriesAndIgnoresOngoingSystemOutput() throws {
+        let suite = "test.forgetL6." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let device = RememberedDevice(id: UUID(), name: "L6", lastConnected: .now)
+        defaults.set(try JSONEncoder().encode(device), forKey: "lastL6BLEConnection")
+        let scanner = HeadphoneBLEScanner(defaults: defaults)
+        scanner.rememberAudio("L6")
+        XCTAssertEqual(scanner.rememberedBLE, device)
+        XCTAssertEqual(scanner.rememberedAudio, "L6")
+        scanner.forgetL6()
+        XCTAssertFalse(scanner.hasBinding)
+        let reopened = HeadphoneBLEScanner(defaults: defaults)
+        reopened.rememberAudio("L6")
+        XCTAssertFalse(reopened.hasBinding)
+        reopened.rememberAudio("L6", explicit: true)
+        XCTAssertEqual(reopened.rememberedAudio, "L6")
+        XCTAssertFalse(reopened.forgotL6)
+    }
+
     func testHeadphoneScanIncludesOtherDevicesAndBroadcastsWithoutDuplicatingRows() {
         var devices: [NearbyHeadphone] = []
         let first = UUID(), second = UUID()

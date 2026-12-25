@@ -49,7 +49,10 @@ final class GoodEveningUITests: XCTestCase {
         let entry = app.buttons["headphoneConnectionEntry"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         entry.tap()
+        XCTAssertTrue(app.staticTexts["L6 已找到"].waitForExistence(timeout: 5))
+        app.buttons["暂不连接"].tap()
         XCTAssertTrue(app.staticTexts["L6 蓝牙耳机"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["forgetL6"].exists)
         XCTAssertTrue(app.staticTexts["systemConnectedL6"].label.contains("未选为输出"))
         XCTAssertEqual(app.staticTexts["headphoneCurrentOutput"].label, "iPhone")
         XCTAssertEqual(app.buttons["headphoneRescan"].label, "扫描设备")
@@ -59,6 +62,34 @@ final class GoodEveningUITests: XCTestCase {
         app.buttons["headphonePairingArt"].tap()
         XCTAssertTrue(app.navigationBars["L6 配对步骤"].waitForExistence(timeout: 5))
         shot(app, "headphone-pairing-guide")
+    }
+    func testL6DiscoveryConfirmationAndForget() {
+        let app = launch(["-ui-testing-light", "-ui-testing-l6-scan"])
+        app.tabBars.buttons["用户中心"].tap()
+        app.revealElement(app.buttons["groveMonitoring"])
+        app.buttons["groveMonitoring"].tap()
+        app.buttons["headphoneConnectionEntry"].tap()
+        let prompt = app.staticTexts["L6 已找到"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        shot(app, "l6-confirm")
+        app.buttons["暂不连接"].tap()
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["forgetL6"].exists)
+        XCTAssertTrue(app.buttons.containing(.staticText, identifier: "卧室音箱").firstMatch.isEnabled)
+        app.buttons["headphoneRescan"].tap()
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        app.buttons["连接 L6"].tap()
+        let forget = app.buttons["forgetL6"]
+        XCTAssertTrue(forget.waitForExistence(timeout: 5))
+        shot(app, "l6-bound")
+        forget.tap()
+        app.alerts.buttons["取消"].tap()
+        XCTAssertTrue(forget.exists)
+        forget.tap()
+        app.alerts.buttons["解除绑定"].tap()
+        XCTAssertTrue(forget.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(prompt.exists)
+        XCTAssertTrue(app.buttons["headphoneRescan"].isEnabled)
     }
     func testRememberedL6DoesNotScanOrClaimAudioOutput() {
         let app = launch(["-ui-testing-light", "-lastL6AudioName", "L6"])
