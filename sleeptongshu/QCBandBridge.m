@@ -13,6 +13,7 @@
 #import <QCBandSDK/QCHRVSampleModel.h>
 #import <QCBandSDK/QCPressureDayModel.h>
 #import <QCBandSDK/QCPressureSampleModel.h>
+#import <QCBandSDK/QCStressModel.h>
 #import <QCBandSDK/QCTemperatureModel.h>
 #import <QCBandSDK/QCDFU_Utils.h>
 #endif
@@ -103,9 +104,15 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
 #endif
 }
 
-- (void)measurePeripheral:(CBPeripheral *)peripheral oxygen:(BOOL)oxygen completed:(void (^)(NSNumber * _Nullable, NSInteger))completed {
+- (void)measurePeripheral:(CBPeripheral *)peripheral kind:(STQCMeasurement)kind completed:(void (^)(NSNumber * _Nullable, NSInteger))completed {
 #if SLEEP_QCBAND
-    QCMeasuringType type = oxygen ? QCMeasuringTypeBloodOxygen : QCMeasuringTypeHeartRate;
+    QCMeasuringType type;
+    switch (kind) {
+        case STQCMeasurementHeart: type = QCMeasuringTypeHeartRate; break;
+        case STQCMeasurementOxygen: type = QCMeasuringTypeBloodOxygen; break;
+        case STQCMeasurementStress: type = QCMeasuringTypeStress; break;
+        default: completed(nil, -1); return;
+    }
     __weak typeof(self) weakSelf = self;
     __block NSInteger errorCode = -100;
     [self performCommandOn:peripheral timeout:42 send:^(STQCReply reply) {
@@ -120,7 +127,7 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
                 if (weakSelf.operation != token || ![result isKindOfClass:NSNumber.class] ||
                     CFGetTypeID((__bridge CFTypeRef)result) == CFBooleanGetTypeID()) return;
                 double value = [result doubleValue];
-                if (oxygen ? (value > 0 && value <= 100) : (value >= 20 && value <= 250)) lastPoint = result;
+                if (kind == STQCMeasurementHeart ? (value >= 20 && value <= 250) : (value > 0 && value <= 100)) lastPoint = result;
             });
         } completedHandle:^(BOOL success, id result, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -210,7 +217,7 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
         });
     }];
 #else
-    completed(nil, @"当前安装包未包含 手环 SDK。");
+    completed(nil, @"当前安装包未包含手环 SDK。");
 #endif
 }
 
@@ -237,19 +244,36 @@ static void STAddVitalGrid(NSMutableArray *rows, NSString *kind, NSDate *day, NS
     }
 }
 
-static NSArray *STHeartPoints(NSArray *models, NSCalendar *calendar, BOOL minuteHistory) {
+static NSArray *STOxygenPoints(NSArray *values) {
+    NSMutableArray *points = [NSMutableArray array];
+    for (QCBloodOxygenModel *sample in values) {
+        if ([sample isKindOfClass:QCBloodOxygenModel.class])
+            STAddVital(points, @"oxygen", sample.date, @(sample.soa2));
+    }
+    return points;
+}
+
+static NSArray *STScheduledPoints(NSArray *models, NSCalendar *calendar, BOOL minuteHistory, BOOL stress) {
     NSDateFormatter *formatter = [NSDateFormatter new];
     formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     formatter.calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
     formatter.timeZone = calendar.timeZone;
     formatter.dateFormat = @"yyyy-MM-dd";
     NSMutableArray *points = [NSMutableArray array];
-    for (QCSchedualHeartRateModel *model in models) {
-        if (![model isKindOfClass:QCSchedualHeartRateModel.class] || !model.date.length) continue;
-        NSDate *day = [formatter dateFromString:model.date];
-        if (!day || ![[formatter stringFromDate:day] isEqualToString:model.date]) continue;
+    for (id model in models) {
+        if (![model isKindOfClass:stress ? QCStressModel.class : QCSchedualHeartRateModel.class]) continue;
+        NSString *date = stress ? ((QCStressModel *)model).date : ((QCSchedualHeartRateModel *)model).date;
+        if (!date.length) continue;
+        NSDate *day = [formatter dateFromString:date];
+        if (!day || ![[formatter stringFromDate:day] isEqualToString:date]) continue;
         NSDate *end = [calendar dateByAddingUnit:NSCalendarUnitDay value:1 toDate:day options:0];
-        STAddVitalGrid(points, @"heart", day, end, minuteHistory ? 60 : model.secondInterval, model.heartRates);
+        if (stress) {
+            QCStressModel *sample = model;
+            STAddVitalGrid(points, @"stress", day, end, sample.secondInterval, sample.stresses);
+        } else {
+            QCSchedualHeartRateModel *sample = model;
+            STAddVitalGrid(points, @"heart", day, end, minuteHistory ? 60 : sample.secondInterval, sample.heartRates);
+        }
     }
     return points;
 }
@@ -322,7 +346,7 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
             [labels addObjectsFromArray:@[@"心率", @"HRV", @"压力"]];
             [steps addObject:^(void (^next)(NSArray *)) {
                 [QCSDKCmdCreator getSchedualHeartRateDataWithDayIndexs:days success:^(NSArray<QCSchedualHeartRateModel *> *models) {
-                    next(STHeartPoints(models, calendar, NO));
+                    next(STScheduledPoints(models, calendar, NO, NO));
                 } fail:^{ next(nil); }];
             }];
             [steps addObject:^(void (^next)(NSArray *)) {
@@ -342,6 +366,9 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                     for (QCPressureDayModel *day in history)
                         for (QCPressureSampleModel *sample in day.samples)
                             STAddVital(points, @"stress", sample.time, @(sample.value));
+#if DEBUG
+                    printf("HKSync pressureDays=%lu points=%lu\n", (unsigned long)history.count, (unsigned long)points.count);
+#endif
                     next(points);
                 }];
             }];
@@ -355,6 +382,9 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                         NSMutableArray *points = [NSMutableArray array];
                         if (minutes > 0 && minutes <= 1440)
                             STAddVitalGrid(points, @"oxygen", day, end, minutes * 60, values);
+#if DEBUG
+                        if (offset == 0) printf("HKSync scheduledOxygen=%lu points=%lu type=%s\n", (unsigned long)values.count, (unsigned long)points.count, values.count ? NSStringFromClass([values.firstObject class]).UTF8String : "empty");
+#endif
                         next(points);
                     }];
                 }];
@@ -384,11 +414,16 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                     } fail:^{ next(nil); }];
                 }];
             }
-            __block BOOL supportsTemperature = NO;
+            __block BOOL supportsTemperature = NO, supportsManualOxygen = NO, supportsStress = NO;
             [labels addObject:@"设备功能"];
             [steps addObject:^(void (^next)(NSArray *)) {
                 [QCSDKCmdCreator getDeviceFeatureConfigSuccess:^(NSDictionary *features) {
                     supportsTemperature = [features[QCBandFeatureTemperature] boolValue];
+                    supportsManualOxygen = [features[QCBandFeatureManualBloodOxygen] boolValue];
+                    supportsStress = [features[QCBandFeatureStress] boolValue];
+#if DEBUG
+                    printf("HKSync manualOxygenSupported=%d stressSupported=%d\n", supportsManualOxygen, supportsStress);
+#endif
                     next(@[]);
                 } fail:^{ next(nil); }];
             }];
@@ -421,26 +456,56 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                         }
                         if ([kind isEqualToString:@"heart"]) {
                             [QCSDKCmdCreator getOneMinuHeartRateDataWithIntervalByDayIndex:offset finished:^(NSArray *models, NSError *error) {
-                                next(error ? @[] : STHeartPoints(models, calendar, YES));
+                                next(error ? @[] : STScheduledPoints(models, calendar, YES, NO));
                             }];
                         } else {
                             [QCSDKCmdCreator getBloodOxygenDataByDayIndex:offset finished:^(NSArray *values, NSError *error) {
-                                NSMutableArray *points = [NSMutableArray array];
-                                for (QCBloodOxygenModel *sample in values) {
-                                    if ([sample isKindOfClass:QCBloodOxygenModel.class])
-                                        STAddVital(points, @"oxygen", sample.date, @(sample.soa2));
-                                }
-                                next(error ? @[] : points);
+#if DEBUG
+                                if (offset == 0) printf("HKSync oxygenHistory=%lu type=%s\n", (unsigned long)values.count, values.count ? NSStringFromClass([values.firstObject class]).UTF8String : "empty");
+#endif
+                                next(error ? @[] : STOxygenPoints(values));
                             }];
                         }
                     }];
                 }
             }
+            // Some firmware separates timed stress and manual SpO2 from the primary histories.
+            [labels addObject:@"定时压力"];
+            [steps addObject:^(void (^next)(NSArray *)) {
+                if (!supportsStress) { next(@[]); return; }
+                NSMutableArray *missing = [days mutableCopy];
+                for (NSDictionary *row in rows) {
+                    if (![row[@"kind"] isEqual:@"stress"]) continue;
+                    NSDate *day = [calendar startOfDayForDate:row[@"date"]];
+                    [missing removeObject:@([calendar components:NSCalendarUnitDay fromDate:day toDate:today options:0].day)];
+                }
+                if (!missing.count) { next(@[]); return; }
+                [QCSDKCmdCreator getSchedualStressDataWithDates:missing finished:^(NSArray *models, NSError *error) {
+                    NSArray *points = error ? @[] : STScheduledPoints(models, calendar, NO, YES);
+#if DEBUG
+                    printf("HKSync timedStress=%lu points=%lu error=%d\n", (unsigned long)models.count, (unsigned long)points.count, error != nil);
+#endif
+                    next(points);
+                }];
+            }];
+            for (NSInteger offset = 0; offset <= 6; offset++) {
+                [labels addObject:@"手动血氧"];
+                [steps addObject:^(void (^next)(NSArray *)) {
+                    if (!supportsManualOxygen) { next(@[]); return; }
+                    [QCSDKCmdCreator getManualBloodOxygenDataByDayIndex:offset finished:^(NSArray *values, NSError *error) {
+                        NSArray *points = error ? @[] : STOxygenPoints(values);
+#if DEBUG
+                        if (offset == 0) printf("HKSync manualOxygen=%lu points=%lu error=%d type=%s\n", (unsigned long)values.count, (unsigned long)points.count, error != nil, values.count ? NSStringFromClass([values.firstObject class]).UTF8String : "empty");
+#endif
+                        next(points);
+                    }];
+                }];
+            }
             [weakSelf readVitalSteps:steps index:0 token:token rows:rows issues:issues labels:labels done:done];
         });
     }];
 #else
-    completed(@[], @[@"当前安装包未包含 手环 SDK"]);
+    completed(@[], @[@"当前安装包未包含手环 SDK"]);
 #endif
 }
 

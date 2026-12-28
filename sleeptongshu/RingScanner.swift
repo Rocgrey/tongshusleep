@@ -584,11 +584,17 @@ final class RingScanner: NSObject, ObservableObject {
         hkBandLocationMessage = nil
         qcBandSummary = nil
         var messages: [String] = []
-        func read(_ kind: VitalKind) {
+        var sequence: [(VitalKind, STQCMeasurement)] = [(.heart, .heart), (.oxygen, .oxygen)]
+        if DevicePresentation.family(name) == .hk50 { sequence.append((.stress, .stress)) }
+        func readNext() {
+            let (kind, command) = sequence.removeFirst()
             hkBandMeasuring = kind
-            qcBand.measure(peripheral: peripheral, oxygen: kind == .oxygen) { [weak self] value, error in
+            qcBand.measure(peripheral: peripheral, kind: command) { [weak self] value, error in
                 guard let self, self.connected === peripheral, self.hkBandMeasuring == kind else { return }
-                if let value, kind.accepts(value.doubleValue) {
+                #if DEBUG
+                print("HKSync measure=\(kind.rawValue) returned=\(value != nil) error=\(error)")
+                #endif
+                if let value, QCBandSleep.accepts(kind, value.doubleValue) {
                     let key = WearableVital.deviceKey(peripheral.identifier.uuidString)
                     let point = WearableVital(device: key, deviceLabel: name + " · " + key.prefix(6),
                         date: .now, kind: kind, value: value.doubleValue, origin: QCBandSleep.model(name) + " · 佩戴测量")
@@ -605,8 +611,8 @@ final class RingScanner: NSObject, ObservableObject {
                     }
                     messages.append(kind.title + reason)
                 }
-                if kind == .heart && error != -100 {
-                    read(.oxygen)
+                if !sequence.isEmpty && error != -100 {
+                    readNext()
                 } else {
                     self.isReadingQCBand = false
                     self.hkBandMeasuring = nil
@@ -614,7 +620,7 @@ final class RingScanner: NSObject, ObservableObject {
                 }
             }
         }
-        read(.heart)
+        readNext()
     }
 
     func syncQCBandIfNeeded() {
