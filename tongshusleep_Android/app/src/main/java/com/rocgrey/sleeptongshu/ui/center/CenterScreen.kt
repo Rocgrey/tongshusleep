@@ -78,8 +78,8 @@ fun CenterScreen() {
         ) { nav.navigate("membership") }
 
         CenterRow(
-            title = "睡眠资产",
-            subtitle = "星光 · 里程碑 · 21 天计划",
+            title = "睡眠趋势",
+            subtitle = "按来源查看睡眠时长与变化",
             icon = Icons.Filled.AutoAwesome,
             wash = palette.awake.copy(alpha = 0.18f),
             tint = palette.awake,
@@ -116,7 +116,7 @@ fun CenterScreen() {
         ) { nav.navigate("account") }
 
         Spacer(Modifier.height(8.dp))
-        Text("晚上好 · 0.6.23", style = MaterialTheme.typography.labelSmall, color = palette.muted, modifier = Modifier.fillMaxWidth())
+        Text("晚上好 · ${com.rocgrey.sleeptongshu.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = palette.muted, modifier = Modifier.fillMaxWidth())
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -130,9 +131,13 @@ fun RootTabView(initialTabRoute: String? = null) {
         },
         bottomBar = {
             if (isMainTab) {
-                NavigationBar {
+                NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
                     SleepTab.entries.forEach { tab ->
                         NavigationBarItem(
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                                selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                                indicatorColor = androidx.compose.ui.graphics.Color.Transparent),
                             selected = currentRoute == tab.route,
                             onClick = {
                                 navController.navigate(tab.route) {
@@ -142,7 +147,7 @@ fun RootTabView(initialTabRoute: String? = null) {
                                 }
                             },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(LocalContext.current.getString(tab.labelRes)) },
+                            label = { Text(LocalContext.current.getString(tab.labelRes), maxLines = 1, fontSize = 11.sp) },
                         )
                     }
                 }

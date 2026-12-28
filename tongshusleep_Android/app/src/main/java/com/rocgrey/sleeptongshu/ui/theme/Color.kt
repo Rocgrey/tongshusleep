@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 /** 与 iOS AppAppearance.swift 对齐的三套外观。 */
 enum class AppAppearance(val key: String, val label: String, val accent: Color) {
     BUSINESS("business", "商务", Color(0xFF1F5C71)),
-    FRESH("fresh", "清新", Color(0xFF0A756B)),
+    FRESH("fresh", "清新", Color(0xFF3D5749)),
     CUTE("cute", "可爱", Color(0xFFAB3563));
 
     companion object {
@@ -34,9 +34,9 @@ fun paletteFor(appearance: AppAppearance, dark: Boolean): SleepPalette {
     // 主色按外观区分，其余色板与 iOS 端保持一致的语义分布。
     val teal = appearance.accent
     return if (!dark) SleepPalette(
-        background = Color(0xFFF4F7F6),
+        background = Color(0xFFF2F4EF),
         surface = Color.White,
-        ink = Color(0xFF1C2B2A),
+        ink = Color(0xFF161E18),
         muted = Color(0xFF5F6F6D),
         teal = teal,
         rose = Color(0xFFC25E79),
@@ -46,8 +46,8 @@ fun paletteFor(appearance: AppAppearance, dark: Boolean): SleepPalette {
         awake = Color(0xFFC98A3D),
         line = Color(0xFFDFE7E5),
     ) else SleepPalette(
-        background = Color(0xFF101C1B),
-        surface = Color(0xFF182624),
+        background = Color(0xFF161E18),
+        surface = Color(0xFF252F28),
         ink = Color(0xFFE8F0EE),
         muted = Color(0xFF9AACA9),
         teal = Color(0xFF5FBFB2),

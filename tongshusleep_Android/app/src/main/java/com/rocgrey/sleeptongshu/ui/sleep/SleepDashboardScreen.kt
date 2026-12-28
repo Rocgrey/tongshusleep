@@ -3,6 +3,14 @@
 package com.rocgrey.sleeptongshu.ui.sleep
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -95,20 +103,19 @@ fun SleepDashboardScreen() {
     val goalHours by container.preferences.sleepGoalHours.collectAsStateWithLifecycle(initialValue = 8f)
     val accountState by container.accountStore.state.collectAsStateWithLifecycle()
 
-    // 首次启动示例数据（只种一次）
-    LaunchedEffect(Unit) {
-        if (!container.preferences.hasSeededDemo.first()) {
-            seedDemoRecords(dao)
-            container.preferences.setHasSeededDemo(true)
-        }
-    }
-
+    val nav = com.rocgrey.sleeptongshu.LocalRootNav.current
+    var sourceMenu by remember { mutableStateOf(false) }
+    var explain by remember { mutableStateOf(false) }
+    var period by remember { mutableStateOf(0) }
+    var activity by remember { mutableStateOf(false) }
+    val sources = listOf("设备", "系统健康", "全部")
+    val realRecords = allRecords.filterNot { it.source == SleepSource.SAMPLE }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var filterChoice by remember { mutableStateOf<Int?>(null) }
-    val hasBand = allRecords.any { it.source == SleepSource.BAND }
+    val hasBand = realRecords.any { it.source == SleepSource.BAND }
     val effectiveFilter = filterChoice ?: if (hasBand) FILTER_DEVICE else FILTER_ALL
 
-    val nightRecords = allRecords
+    val nightRecords = realRecords
         .filter { it.day == selectedDate && matchesFilter(it.source, effectiveFilter) }
         .sortedBy { it.start.toEpochMilli() }
     val primary = nightRecords.maxByOrNull { it.asleepMinutes }
@@ -176,21 +183,12 @@ fun SleepDashboardScreen() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 品牌头部（与 iOS brandHeader 一致）
-            Text(
-                "晚上好",
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.ink,
-                fontWeight = FontWeight.Bold,
-            )
-
-            // 来源分段：设备 / 系统健康 / 全部
-            TongshuSegmented(
-                options = listOf("设备", "系统健康", "全部"),
-                selectedIndex = effectiveFilter,
-                onSelect = { filterChoice = it },
-            )
-
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("晚上好", Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = palette.ink)
+                IconButton(onClick = { showEditorSheet = true }, modifier = Modifier.size(42.dp).background(palette.surface, RoundedCornerShape(50))) {
+                    Icon(Icons.Filled.Add, "添加睡眠记录", tint = palette.teal)
+                }
+            }
             // 日期前后导航
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { selectedDate = selectedDate.minusDays(1) }) {
@@ -209,7 +207,7 @@ fun SleepDashboardScreen() {
                         Text("今天", style = MaterialTheme.typography.labelSmall, color = palette.teal)
                     }
                 }
-                IconButton(onClick = { selectedDate = selectedDate.plusDays(1) }) {
+                IconButton(enabled = selectedDate < LocalDate.now(), onClick = { selectedDate = selectedDate.plusDays(1) }) {
                     Icon(Icons.Filled.ChevronRight, contentDescription = "后一天")
                 }
             }
@@ -224,17 +222,30 @@ fun SleepDashboardScreen() {
                     Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("一晚概览", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = palette.ink)
+                        Box {
+                            TextButton(onClick = { sourceMenu = true }) {
+                                Text(sources[effectiveFilter]); Icon(Icons.Filled.ExpandMore, "睡眠来源")
+                            }
+                            DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
+                                sources.forEachIndexed { index, title ->
+                                    DropdownMenuItem(text = { Text(title) }, onClick = { filterChoice = index; sourceMenu = false })
+                                }
+                            }
+                        }
+                    }
                     if (primary == null) {
-                        Text("这一天暂无睡眠记录", style = MaterialTheme.typography.titleMedium, color = palette.ink)
-                        Text(
-                            "可以切换日期查看，或点击下方「手动记录」补录一晚。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.muted,
-                        )
+                        Text("—", fontSize = 32.sp, color = palette.muted)
+                        Text("这一天暂无睡眠记录", color = palette.muted)
+                        TextButton(onClick = { nav.navigate(if (effectiveFilter == FILTER_HEALTH) "health" else "monitoring") }) {
+                            Text(if (effectiveFilter == FILTER_HEALTH) "读取系统健康" else "连接设备")
+                        }
                     } else {
+                        Text(primary.source.label, color = palette.teal, fontSize = 13.sp)
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                formatDuration(primary.asleepMinutes),
+                                formatDuration(primary.asleepMinutes), fontSize = 34.sp, lineHeight = 42.sp, fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = palette.ink,
                             )
@@ -283,38 +294,19 @@ fun SleepDashboardScreen() {
                         }
                     }
 
-                    // 操作按钮
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { showAisSheet = true },
-                            enabled = primary != null,
-                            modifier = Modifier.weight(1f),
-                        ) { Text("AIS") }
-                        OutlinedButton(
-                            onClick = { showListSheet = true },
-                            enabled = nightRecords.isNotEmpty(),
-                            modifier = Modifier.weight(1f),
-                        ) { Text("记录列表") }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { showEditorSheet = true },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("手动记录") }
+                    if (primary != null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { explain = true }) { Text("解读") }
+                            TextButton(onClick = { showListSheet = true }) { Text("睡眠记录") }
+                            TextButton(onClick = { showAisSheet = true }) { Text("AIS 自评") }
+                        }
                         if (accountState is AccountState.SignedIn) {
-                            OutlinedButton(
-                                onClick = { syncNightToCloud() },
-                                enabled = !syncing && nightRecords.isNotEmpty(),
-                                modifier = Modifier.weight(1f),
-                            ) { Text(if (syncing) "同步中…" else "同步到账号") }
+                            TextButton(onClick = { syncNightToCloud() }, enabled = !syncing) { Text(if (syncing) "同步中…" else "同步到账号") }
                         }
                     }
-                }
-            }
-
             // 阶段时间线
             if (primary != null && primary.segments.isNotEmpty()) {
-                SectionTitle("睡眠阶段", palette)
+                SectionTitle("睡眠分期", palette)
                 StageTimeline(
                     segments = primary.segments,
                     start = primary.start.toEpochMilli(),
@@ -332,47 +324,54 @@ fun SleepDashboardScreen() {
                 )
             }
 
-            // 夜间体征
-            val heartRate = nightRecords.firstNotNullOfOrNull { it.averageHeartRate }
-            val spo2 = nightRecords.firstNotNullOfOrNull { it.averageSpO2 }
-            if (heartRate != null || spo2 != null) {
-                SectionTitle("夜间体征", palette)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        StatCell("平均心率", heartRate?.let { "${it.roundToInt()} 次/分" } ?: "—")
-                        StatCell("平均血氧", spo2?.let { "${it.roundToInt()}%" } ?: "—")
-                    }
                 }
             }
-
-            // 心率曲线
-            if (primary != null && primary.heartSamples.isNotEmpty()) {
-                SectionTitle("心率曲线", palette)
-                HeartRateChart(samples = primary.heartSamples, average = primary.averageHeartRate)
+            NightCard("身体信号") {
+                if (primary != null && primary.heartSamples.isNotEmpty()) {
+                    HeartRateChart(samples = primary.heartSamples, average = primary.averageHeartRate)
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    StatCell("平均心率", primary?.averageHeartRate?.let { "${it.roundToInt()} 次/分" } ?: "—", Modifier.weight(1f))
+                    StatCell("平均血氧", primary?.averageSpO2?.let { "%.1f%%".format(it) } ?: "—", Modifier.weight(1f))
+                    StatCell("呼吸率", primary?.averageRespiratoryRate?.let { "%.1f 次/分".format(it) } ?: "—", Modifier.weight(1f))
+                }
             }
-
-            // 这一晚的小结
-            SectionTitle("这一晚的小结", palette)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.surface,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    nightSummary(primary, goalHours),
-                    Modifier.padding(14.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.ink,
-                )
+            NightCard("睡眠趋势") {
+                TongshuSegmented(listOf("近 7 天", "近 30 天"), period, { period = it })
+                val days = if (period == 0) 7 else 30
+                val source = primary?.source ?: realRecords.filter { it.day <= selectedDate && matchesFilter(it.source, effectiveFilter) }.maxByOrNull { it.end }?.source
+                val data = realRecords.filter { it.source == source && it.asleepMinutes > 0 }.groupBy { it.day }
+                val minutes = (days-1 downTo 0).map { data[selectedDate.minusDays(it.toLong())]?.sumOf { r -> r.asleepMinutes } ?: 0 }
+                val valid = minutes.filter { it > 0 }
+                Text(if (valid.isEmpty()) "这段时间暂无睡眠数据" else "${source?.label} · 日均睡眠 ${formatDuration(valid.average().roundToInt())}", color = palette.muted, fontSize = 13.sp)
+                val peak = maxOf(minutes.maxOrNull() ?: 0, 480)
+                Row(Modifier.fillMaxWidth().height(86.dp), horizontalArrangement = Arrangement.spacedBy(if (days == 7) 12.dp else 3.dp), verticalAlignment = Alignment.Bottom) {
+                    minutes.forEach { m -> Box(Modifier.weight(1f).height((2 + 84f*m/peak).dp).background(if (m == 0) palette.line else palette.teal, RoundedCornerShape(6.dp))) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(shortDateFmt.format(selectedDate.minusDays(days-1L)), fontSize = 12.sp, color = palette.muted)
+                    Text(shortDateFmt.format(selectedDate), fontSize = 12.sp, color = palette.muted)
+                }
             }
-
+            if (primary == null) TextButton(onClick = { showEditorSheet = true }) { Text("＋ 添加记录") }
+            NightCard("") {
+                val items = listOf(Triple("设备监测", "monitoring", Icons.Filled.Watch), Triple("睡眠趋势", "trends", Icons.Filled.ShowChart), Triple("系统健康", "health", Icons.Filled.FavoriteBorder), Triple("睡眠学堂", "classroom", Icons.Filled.School))
+                items.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth()) {
+                        pair.forEach { (label, route, icon) ->
+                            Column(Modifier.weight(1f).clickable { nav.navigate(route) { launchSingleTop = true } }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(icon, null, Modifier.size(64.dp).background(palette.teal.copy(alpha = .10f), RoundedCornerShape(20.dp)).padding(16.dp), tint = palette.teal)
+                                Text(label, color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { activity = !activity }, modifier = Modifier.fillMaxWidth()) {
+                    Text("活动", Modifier.weight(1f)); Icon(if (activity) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "展开或收起活动")
+                }
+                if (activity) TextButton(onClick = { nav.navigate("health") }) { Text("查看步数与健康记录") }
+            }
+            if (explain) AlertDialog(onDismissRequest = { explain = false }, title = { Text("这一晚的解读") }, text = { Text(nightSummary(primary, goalHours)) }, confirmButton = { TextButton(onClick = { explain = false }) { Text("知道了") } })
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -659,62 +658,13 @@ private fun TimePickDialog(
     )
 }
 
-// ---------------------------------------------------------------------------
-// 首次启动示例数据（30 晚 SAMPLE 来源）
-// ---------------------------------------------------------------------------
-
-private suspend fun seedDemoRecords(dao: SleepRecordDao) {
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-    val random = Random(20260402)
-    (29 downTo 0).forEach { back ->
-        val endDay = today.minusDays(back.toLong())
-        val totalMin = 390 + random.nextInt(121) // 6.5 ~ 8.5 小时
-        val deepMin = (totalMin * (0.15 + random.nextDouble() * 0.05)).toInt()
-        val remMin = (totalMin * (0.20 + random.nextDouble() * 0.05)).toInt()
-        val awakeMin = 6 + random.nextInt(12)
-        val lightMin = totalMin - deepMin - remMin - awakeMin
-        val lightPart = (lightMin / 5).coerceAtLeast(1)
-        val chunks = listOf(
-            "light" to lightPart,
-            "deep" to deepMin / 2,
-            "light" to lightPart,
-            "awake" to awakeMin,
-            "light" to lightPart,
-            "rem" to remMin / 2,
-            "light" to lightPart,
-            "deep" to deepMin - deepMin / 2,
-            "light" to (lightMin - lightPart * 4).coerceAtLeast(0),
-            "rem" to remMin - remMin / 2,
-        )
-        val bedMinute = 22 * 60 + 30 + random.nextLong(-60, 91)
-        val bedDateTime = endDay.minusDays(1).atStartOfDay().plusMinutes(bedMinute)
-        val start: Instant = bedDateTime.atZone(zone).toInstant()
-        val end: Instant = start.plusSeconds(totalMin * 60L)
-        var cursor = start.toEpochMilli()
-        val segments = chunks.mapNotNull { (stage, minutes) ->
-            if (minutes <= 0) return@mapNotNull null
-            val seg = SleepSegment(stage, cursor, cursor + minutes * 60_000L)
-            cursor += minutes * 60_000L
-            seg
+@Composable
+private fun NightCard(title: String, content: @Composable () -> Unit) {
+    val p = LocalSleepPalette.current
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = p.surface) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (title.isNotEmpty()) Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
+            content()
         }
-        val hearts = (0 until totalMin step 20).map { offset ->
-            HeartSample(start.plusSeconds(offset * 60L).toEpochMilli(), 56.0 + random.nextInt(14))
-        }
-        val record = SleepRecord(
-            id = java.util.UUID.randomUUID().toString(),
-            start = start,
-            end = end,
-            zoneId = zone,
-            source = SleepSource.SAMPLE,
-            segments = segments,
-            heartSamples = hearts,
-            averageHeartRate = hearts.takeIf { it.isNotEmpty() }?.map { it.bpm }?.average(),
-            averageSpO2 = 96.5 + random.nextDouble() * 1.5,
-            averageRespiratoryRate = null,
-            note = "示例数据，仅用于演示",
-            metadata = SleepMetadata(),
-        )
-        dao.upsert(SleepRecordMapper.toEntity(record))
     }
 }

@@ -101,7 +101,8 @@ fun MonitoringScreen() {
     val bleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        bleClient.startScan()
+        if (blePermissions().all { result[it] == true }) bleClient.startScan()
+        else message = "请允许蓝牙扫描与连接权限后重试"
     }
 
     // ---------- BIO-7349（Iwown SDK） ----------
@@ -114,8 +115,9 @@ fun MonitoringScreen() {
 
     val iwownScanLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
-        IwownSdkManager.startScan()
+    ) { result ->
+        if (blePermissions().all { result[it] == true }) IwownSdkManager.startScan()
+        else message = "请允许蓝牙扫描与连接权限后重试"
     }
 
     // 采集原始信号 20 秒后自动停止
@@ -147,13 +149,32 @@ fun MonitoringScreen() {
         }
     }
 
-    // ---------- 厂商通道（架构预留，全部未接入；BIO-7349 已单独接入见上方卡片） ----------
-    val vendorChannels = remember {
-        listOf(
-            VeepooChannel(),
-            StBandChannel(),
-            EncryptedBandChannel(),
-        )
+    var mode by remember { mutableStateOf(if (running || phoneNight != null) 1 else 0) }
+    var pending by remember { mutableStateOf<com.rocgrey.sleeptongshu.core.ble.RememberedDevice?>(null) }
+    var focus by remember { mutableStateOf<String?>(null) }
+    val storage = remember { context.getSharedPreferences("known_wearables", 0) }
+    var known by remember { mutableStateOf(storage.all.keys.sorted()) }
+    LaunchedEffect(gattStatus.connected, focus) {
+        val id = focus
+        if (gattStatus.connected && id != null && scanned.any { it.address == id }) {
+            storage.edit().putString(id, scanned.first { it.address == id }.name).apply()
+            known = storage.all.keys.sorted()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(bleClient) {
+        onDispose { bleClient.stopScan(); bleClient.disconnect() }
+    }
+    pending?.let { device ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { pending = null },
+            title = { Text("连接 ${device.name}？") },
+            text = { Text("请确认设备尾号 ${device.address.takeLast(5)}。此入口读取标准蓝牙服务，不代表支持厂商历史同步。") },
+            confirmButton = { TextButton(onClick = {
+                pending = null
+                if (blePermissions().all { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+                    bleClient.stopScan(); bleClient.disconnect(); focus = device.address; bleClient.connect(device.address)
+                } else message = "请先点击扫描设备，授予蓝牙权限"
+            }) { Text("确认连接") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("取消") } })
     }
 
     // ---------- 睡眠目标 ----------
@@ -172,15 +193,22 @@ fun MonitoringScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("监测", style = MaterialTheme.typography.headlineSmall)
+        com.rocgrey.sleeptongshu.ui.sleep.TongshuSegmented(
+            listOf("设备监测", "手机监测", "本地数据"), mode, { next ->
+                if (next != 0 && scanning) bleClient.stopScan()
+                if (next != 0 && iwownState == "scan") IwownSdkManager.stopScan()
+                mode = next
+            })
+        if (running && mode != 1) TextButton(onClick = { mode = 1 }) { Text("手机监测中 · 返回查看") }
+        if (mode == 1) {
 
         // ---------- 手机监测面板 ----------
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = palette.surface)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("手机监测", style = MaterialTheme.typography.titleMedium)
+                Text("晚安，放松下来", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "用手机麦克风与加速度计记录夜间环境声音与体动，停止后按静默窗启发式估算入睡时长。" +
                         if (PhoneMonitorService.CLASSIFIER_AVAILABLE) "" else "（本版本无声音分类：鼾声/说话时长不统计）",
@@ -219,7 +247,7 @@ fun MonitoringScreen() {
                     )
                 }
                 phoneNight?.let { night ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = palette.surface)) {
                         Column(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -259,16 +287,17 @@ fun MonitoringScreen() {
             }
         }
 
+        }
+        if (mode == 0) {
         // ---------- BLE 设备面板 ----------
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = palette.surface)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("蓝牙设备（标准 GATT）", style = MaterialTheme.typography.titleMedium)
+                Text("附近设备", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "扫描附近设备，连接后可读取电量、型号、心率、血压与血氧。" +
-                        "Android 12+ 需要蓝牙扫描与连接权限。",
+                    "仅展示设备实际提供的电量与体征。KB09、HK50、HK90 的专有历史同步暂未接入；BIO-7349 请用下方专用入口。",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.muted,
                 )
@@ -278,6 +307,20 @@ fun MonitoringScreen() {
                     }
                     if (scanning) {
                         TextButton(onClick = { bleClient.stopScan() }) { Text("停止扫描") }
+                    }
+                }
+                if (known.isNotEmpty()) Text("记住的设备", color = palette.teal)
+                known.forEach { address ->
+                    val name = storage.getString(address, null) ?: "设备"
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$name · ${address.takeLast(5)}", Modifier.weight(1f))
+                        if (focus == address && gattStatus.connected) {
+                            TextButton(onClick = { bleClient.disconnect(); focus = null }) { Text("断开") }
+                        } else TextButton(onClick = { pending = com.rocgrey.sleeptongshu.core.ble.RememberedDevice(address, name, address) }) { Text("重连") }
+                        TextButton(onClick = {
+                            if (focus == address) { bleClient.disconnect(); focus = null }
+                            storage.edit().remove(address).apply(); known = known - address
+                        }) { Text("忘记") }
                     }
                 }
                 if (scanned.isEmpty()) {
@@ -295,12 +338,12 @@ fun MonitoringScreen() {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(device.name, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                device.address,
+                                "标准蓝牙 · ${device.address.takeLast(5)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.muted,
                             )
                         }
-                        TextButton(onClick = { bleClient.stopScan(); bleClient.connect(device.address) }) {
+                        TextButton(onClick = { pending = device }) {
                             Text("连接")
                         }
                     }
@@ -310,7 +353,7 @@ fun MonitoringScreen() {
         }
 
         // ---------- BIO-7349（Iwown SDK）面板 ----------
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = palette.surface)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -414,40 +457,10 @@ fun MonitoringScreen() {
             }
         }
 
-        // ---------- 厂商通道卡片 ----------
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("厂商通道", style = MaterialTheme.typography.titleMedium)
-                vendorChannels.forEach { channel ->
-                    val status by channel.status.collectAsStateWithLifecycle()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(channel.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                status.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.muted,
-                            )
-                        }
-                        Button(
-                            onClick = { },
-                            enabled = channel.isAvailable,
-                        ) {
-                            Text("连接")
-                        }
-                    }
-                }
-            }
         }
-
+        if (mode == 2) {
         // ---------- 本地数据 ----------
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = palette.surface)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -514,21 +527,25 @@ fun MonitoringScreen() {
             }
         }
 
+        }
+        if (mode == 0) {
         // ---------- 设备体征历史 ----------
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = palette.surface)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text("设备体征历史", style = MaterialTheme.typography.titleMedium)
-                if (vitals.isEmpty()) {
+                val visible = if (focus != null && gattStatus.connected) vitals.filter { it.deviceId == focus } else vitals
+                Text(if (focus != null && gattStatus.connected) "当前设备" else "全部设备", color = palette.muted)
+                if (visible.isEmpty()) {
                     Text(
                         "暂无设备读数。连接标准 GATT 设备后自动记录。",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.muted,
                     )
                 }
-                vitals.take(50).forEach { vital ->
+                visible.take(50).forEach { vital ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -548,6 +565,7 @@ fun MonitoringScreen() {
             }
         }
 
+        }
         message?.let { text ->
             Text(text, style = MaterialTheme.typography.bodySmall, color = palette.mint)
         }

@@ -60,7 +60,7 @@ fun TrendsScreen() {
     val dao = container.database.sleepRecordDao()
 
     val records by dao.observeAll()
-        .map { list -> list.map(SleepRecordMapper::toDomain) }
+        .map { list -> list.map(SleepRecordMapper::toDomain).filterNot { it.source == com.rocgrey.sleeptongshu.core.sleep.SleepSource.SAMPLE } }
         .collectAsStateWithLifecycle(initialValue = emptyList<SleepRecord>())
     val goalHours by container.preferences.sleepGoalHours.collectAsStateWithLifecycle(initialValue = 8f)
     val deviceSteps by container.database.deviceStepDao().observeAll()
