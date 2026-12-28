@@ -110,11 +110,71 @@ final class SleepRefinementsUITests: XCTestCase {
         app.buttons["groveMonitoring"].tap()
         app.buttons["monitorModeDevice"].tap()
         XCTAssertTrue(app.buttons["syncKB09"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["locateHK90"].exists)
+        XCTAssertFalse(app.buttons["measureHK90"].exists)
         XCTAssertFalse(app.buttons["measureKB09"].exists)
         XCTAssertTrue(app.buttons["wearableVitals"].label.contains("0 条"))
         shot(app, "kb09-sync-only")
         app.buttons["wearableVitals"].tap()
         XCTAssertTrue(app.staticTexts["这几天没有记录"].waitForExistence(timeout: 5))
+    }
+
+    func testHK90DeviceShowsBatteryFindAndHistory() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-device-sleep", "-ui-testing-hk90",
+                               "-ui-testing-hk90-optional-vitals", "-ui-testing-hk90-connected", "-ui-testing-reduce-motion",
+                               "-ui-testing-reset-theme", "-ui-testing-light"]
+        app.launch()
+        app.revealSleepHomeElement(app.buttons["openDeviceSteps"])
+        XCTAssertTrue(app.staticTexts["hk90Latest-heart"].label.contains("63"))
+        XCTAssertTrue(app.staticTexts["hk90Latest-oxygen"].label.contains("98"))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "呼吸率")).firstMatch.exists)
+        shot(app, "hk90-sleep-signals")
+        let stress = app.buttons["hk90Open-stress"]
+        app.revealSleepHomeElement(stress)
+        stress.tap()
+        XCTAssertTrue(app.navigationBars["压力"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["最小值"].exists)
+        shot(app, "hk90-stress-day")
+        app.segmentedControls.buttons["周"].tap()
+        XCTAssertTrue(app.staticTexts["最大值"].exists)
+        app.navigationBars["压力"].buttons.firstMatch.tap()
+        let hrv = app.buttons["hk90Open-hrv"]
+        app.revealSleepHomeElement(hrv)
+        hrv.tap()
+        XCTAssertTrue(app.navigationBars["HRV"].waitForExistence(timeout: 5))
+        app.segmentedControls.buttons["月"].tap()
+        XCTAssertTrue(app.staticTexts["毫秒"].exists)
+        shot(app, "hk90-hrv-month")
+        app.navigationBars["HRV"].buttons.firstMatch.tap()
+        app.tabBars.buttons["用户中心"].tap()
+        XCTAssertEqual(app.staticTexts["deviceBatteryValue"].label, "72%")
+        app.revealElement(app.buttons["groveMonitoring"])
+        app.buttons["groveMonitoring"].tap()
+        app.buttons["monitorModeDevice"].tap()
+        XCTAssertTrue(app.buttons["locateHK90"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["measureHK90"].isEnabled)
+        XCTAssertTrue(app.buttons["syncHK90"].isEnabled)
+        XCTAssertEqual(app.staticTexts["deviceBatteryValue"].label, "72%")
+        XCTAssertFalse(app.staticTexts["hk90Latest-heart"].exists)
+        XCTAssertFalse(app.staticTexts["hk90Latest-oxygen"].exists)
+        XCTAssertFalse(app.buttons["wearableVitals"].exists)
+        shot(app, "hk90-controls")
+    }
+
+    func testHK90StepsWithoutSleep() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-empty-sleep", "-ui-testing-hk90-connected", "-ui-testing-reduce-motion"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["hk90SleepSource"].waitForExistence(timeout: 8))
+        app.revealSleepHomeElement(app.buttons["openDeviceSteps"])
+        XCTAssertTrue(app.buttons["hk90VitalHistory"].exists)
+        XCTAssertFalse(app.buttons["hk90Open-stress"].exists)
+        XCTAssertFalse(app.buttons["hk90Open-hrv"].exists)
+        XCTAssertFalse(app.staticTexts["hk90Latest-heart"].exists)
+        app.buttons["openDeviceSteps"].tap()
+        XCTAssertTrue(app.navigationBars["设备步数"].waitForExistence(timeout: 5))
     }
 
     func testHK90OptionalMetricsOnlyAppearWithNightSamples() {

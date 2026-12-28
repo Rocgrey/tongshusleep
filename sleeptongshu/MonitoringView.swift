@@ -67,7 +67,7 @@ struct MonitoringView: View {
             .navigationDestination(isPresented: $showsLocalData) { LocalDataView() }
             .navigationDestination(isPresented: $showsVitals) {
                 WearableVitalsView(preferredDevice: scanner.kb09Key ?? scanner.qcBandDeviceKey ?? (scanner.wearableProbeAvailable ? scanner.wearable.report?.deviceKey : nil),
-                                   preferredName: scanner.kb09Key == nil ? nil : scanner.connectedName)
+                                   preferredName: currentHistoryKey == nil ? nil : scanner.connectedName)
             }
             .sheet(isPresented: $showsValidation) { DeviceValidationView(store: ring.validation) }
             .sheet(isPresented: $showsWearableReport) { WearableProbeView(client: scanner.wearable) }
@@ -215,7 +215,7 @@ struct MonitoringView: View {
             }
             if !scanner.wearableChannelDetected && (scanner.connectedName != nil || ring.isBusy || (!scanner.isScanning && scanner.connectingID == nil && ring.deviceName != nil)) {
                 DeviceBatteryView(reading: displayedBattery, isCurrent: scanner.connectedName != nil || ring.isBusy,
-                                  isReading: scanner.isInspecting || ring.isBusy,
+                                  isReading: scanner.isInspecting || scanner.isReadingQCBand || ring.isBusy,
                                   deviceName: scanner.connectedName ?? ring.deviceName)
             }
             if scanner.veepooChannelDetected || ring.isBusy || (scanner.connectedName == nil && !ring.events.isEmpty) { ringPanel }
@@ -238,27 +238,35 @@ struct MonitoringView: View {
                 }
                 if let summary = scanner.kb09Summary { Text(summary).font(.caption).foregroundStyle(SleepPalette.muted) }
             } else if scanner.canReadQCBand {
-                if scanner.isReadingQCBand {
-                    ProgressView("正在同步 HK90 睡眠与体征")
+                if scanner.canLocateHK90 {
+                    hk90Panel
+                }
+                if let kind = scanner.hk90Measuring {
+                    ProgressView("正在测量" + kind.title + "，请保持静止")
+                    Button("停止测量") { scanner.cancelQCBandRead() }
+                } else if scanner.isReadingQCBand {
+                    ProgressView("正在同步 HK90 数据")
                     Button("取消读取") { scanner.cancelQCBandRead() }
                 } else {
                     Button { scanner.syncQCBand() } label: {
                         Label("同步 HK90 数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
-                    }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("syncHK90")
+                    }.buttonStyle(GroveButtonStyle(.primary)).disabled(scanner.isLocatingHK90).accessibilityIdentifier("syncHK90")
                 }
                 if let summary = scanner.qcBandSummary { Text(summary).font(.caption).foregroundStyle(SleepPalette.muted) }
             }
             EncryptedBandPanel()
-            Button { showsVitals = true } label: {
-                HStack {
-                    Label("体征记录", systemImage: "heart.text.clipboard")
-                    Spacer()
-                    let count = scanner.kb09Key.map { key in vitals.visibleSamples.filter { $0.device == key }.count } ?? vitals.visibleSamples.count
-                    Text("\(count) 条").foregroundStyle(SleepPalette.muted)
-                    Image(systemName: "chevron.right")
-                }.font(.system(size: 14)).padding(.vertical, 10)
-            }.accessibilityIdentifier("wearableVitals")
-            if let value = scanner.liveHeartRate { Label("实时心率 \(value) 次/分", systemImage: "heart.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.pink) }
+            if !scanner.canLocateHK90 {
+                Button { showsVitals = true } label: {
+                    HStack {
+                        Label("体征记录", systemImage: "heart.text.clipboard")
+                        Spacer()
+                        let count = currentHistoryKey.map { key in vitals.visibleSamples.filter { $0.device == key }.count } ?? vitals.visibleSamples.count
+                        Text("\(count) 条").foregroundStyle(SleepPalette.muted)
+                        Image(systemName: "chevron.right")
+                    }.font(.system(size: 14)).padding(.vertical, 10)
+                }.accessibilityIdentifier("wearableVitals")
+                if let value = scanner.liveHeartRate { Label("实时心率 \(value) 次/分", systemImage: "heart.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.pink) }
+            }
             if ring.isBusy {
                 Button("取消戒指同步", role: .cancel) { ringTask?.cancel(); ring.cancel() }
             } else if encryptedBand.isBusy || scanner.isHandingOff {
@@ -358,7 +366,7 @@ struct MonitoringView: View {
                     } else {
                         deviceReadout
                         Button { scanner.inspectDevice() } label: { Label("重新检查设备", systemImage: "arrow.clockwise") }
-                            .disabled(scanner.isReadingQCBand)
+                            .disabled(scanner.isReadingQCBand || scanner.isLocatingHK90)
                             .disabled(scanner.isInspecting || ring.isBusy || scanner.wearable.isBusy).accessibilityIdentifier("refreshDeviceData")
                     }
                 }
@@ -366,6 +374,33 @@ struct MonitoringView: View {
         } label: {
             Label("设备诊断", systemImage: "stethoscope").font(.system(size: 13, weight: .medium))
         }.font(.system(size: 13))
+    }
+
+    private var currentHistoryKey: String? { scanner.kb09Key ?? scanner.qcBandDeviceKey }
+
+    private var hk90Panel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if scanner.hk90Charging {
+                Label("充电中", systemImage: "bolt.fill").font(.caption).foregroundStyle(SleepPalette.teal)
+            }
+            if !scanner.isReadingQCBand && !scanner.isLocatingHK90 {
+                Button { scanner.measureHK90() } label: {
+                    Label("佩戴测量", systemImage: "waveform.path.ecg")
+                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }.accessibilityHint("依次测量心率和血氧").accessibilityIdentifier("measureHK90")
+            }
+            Button { scanner.locateHK90() } label: {
+                Label(scanner.isLocatingHK90 ? "正在查找…" : "查找设备", systemImage: "wave.3.right.circle")
+                    .frame(maxWidth: .infinity)
+            }.buttonStyle(GroveButtonStyle(.secondary)).disabled(scanner.isReadingQCBand || scanner.isLocatingHK90)
+                .accessibilityIdentifier("locateHK90")
+            if let message = scanner.hk90LocationMessage {
+                Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
+            }
+            if let message = scanner.hk90MeasurementMessage {
+                Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
+            }
+        }
     }
 
     private var displayedBattery: DeviceBatteryReading? {
@@ -436,10 +471,14 @@ struct MonitoringView: View {
             SectionHeading(title: "连接后的数据状态", subtitle: scanner.isInspecting ? "正在检查设备开放的数据…" : "连接成功后，仍需设备开放对应的数据")
             readout("电量", value: scanner.battery.map { "\($0)%" }, state: scanner.batteryState)
             readout("设备型号", value: scanner.modelNumber, state: scanner.modelState)
-            readout("实时心率", value: scanner.liveHeartRate.map { "\($0) 次/分" }, state: scanner.heartRateState)
-            readout("历史睡眠", value: nil, state: .failed(scanner.wearableChannelDetected ? "已开启接入验证，结果见接入报告" : VeepooRingClient.enabled && scanner.veepooChannelDetected ? "通道检查完成后自动同步" : "尚不支持此设备的数据通道"))
-            Text("如果心率一直等待，请确认佩戴贴合，并在设备或配套 App 中开启心率广播（若支持）。不要先解绑或恢复出厂设置，以免丢失设备中的记录。")
-                .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
+            if scanner.canLocateHK90 {
+                readout("HK90 数据通道", value: "已连接", state: .received)
+            } else {
+                readout("实时心率", value: scanner.liveHeartRate.map { "\($0) 次/分" }, state: scanner.heartRateState)
+                readout("历史睡眠", value: nil, state: .failed(scanner.wearableChannelDetected ? "已开启接入验证，结果见接入报告" : VeepooRingClient.enabled && scanner.veepooChannelDetected ? "通道检查完成后自动同步" : "尚不支持此设备的数据通道"))
+                Text("如果心率一直等待，请确认佩戴贴合，并在设备或配套 App 中开启心率广播（若支持）。不要先解绑或恢复出厂设置，以免丢失设备中的记录。")
+                    .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
+            }
             DisclosureGroup("读取不到数据怎么办？") {
                 Text("请确认设备已贴合佩戴并生成记录。蓝牙连接成功仅表示通道建立，历史数据可能还需要设备认证或协议适配。若设备支持写入系统健康，也可从下方导入；具体读取状态见设备诊断。")
                     .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4).padding(.top, 8)

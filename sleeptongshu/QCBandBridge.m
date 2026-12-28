@@ -6,7 +6,9 @@
 #import <QCBandSDK/QCSDKManager.h>
 #import <QCBandSDK/QCSDKCmdCreator.h>
 #import <QCBandSDK/QCSleepModel.h>
+#import <QCBandSDK/QCSportModel.h>
 #import <QCBandSDK/QCSchedualHeartRateModel.h>
+#import <QCBandSDK/QCBloodOxygenModel.h>
 #import <QCBandSDK/QCHRVDayModel.h>
 #import <QCBandSDK/QCHRVSampleModel.h>
 #import <QCBandSDK/QCPressureDayModel.h>
@@ -19,6 +21,7 @@
 @property (nonatomic, strong) CBPeripheral *peripheral;
 @property (nonatomic, strong) NSObject *operation;
 @property (nonatomic, weak) id<CBPeripheralDelegate> previousDelegate;
+@property (nonatomic, copy) dispatch_block_t stopMeasurement;
 @end
 
 @implementation STQCBandBridge
@@ -36,6 +39,103 @@
         || [services containsObject:[CBUUID UUIDWithString:QCBANDSDKSERVERUUID2].UUIDString];
 #else
     return NO;
+#endif
+}
+
+#if SLEEP_QCBAND
+typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
+
+// The SDK takes over CBPeripheral.delegate. Release it before starting the next command.
+- (void)performCommandOn:(CBPeripheral *)peripheral timeout:(NSInteger)timeout send:(void (^)(STQCReply))send completed:(STQCReply)completed {
+    if (self.operation || peripheral.state != CBPeripheralStateConnected) {
+        completed(nil, NO);
+        return;
+    }
+    self.peripheral = peripheral;
+    self.previousDelegate = peripheral.delegate;
+    NSObject *token = [NSObject new];
+    self.operation = token;
+    QCSDKManager *manager = [QCSDKManager shareInstance];
+    manager.debug = NO;
+    __weak typeof(self) weakSelf = self;
+    STQCReply finish = ^(NSNumber *value, BOOL charging) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            STQCBandBridge *owner = weakSelf;
+            if (owner.operation != token) return;
+            [owner cancel];
+            completed(value, charging);
+        });
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, timeout * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        finish(nil, NO);
+    });
+    __block BOOL started = NO;
+    [manager addPeripheral:peripheral finished:^(BOOL ready) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weakSelf.operation != token || started) return;
+            started = YES;
+            if (!ready || peripheral.state != CBPeripheralStateConnected) { finish(nil, NO); return; }
+            send(finish);
+        });
+    }];
+}
+#endif
+
+- (void)readBatteryForPeripheral:(CBPeripheral *)peripheral completed:(void (^)(NSNumber * _Nullable, BOOL))completed {
+#if SLEEP_QCBAND
+    [self performCommandOn:peripheral timeout:8 send:^(STQCReply reply) {
+        [QCSDKCmdCreator readBatterySuccess:^(int level, BOOL charging) {
+            reply(level >= 0 && level <= 100 ? @(level) : nil, charging);
+        } failed:^{ reply(nil, NO); }];
+    } completed:completed];
+#else
+    completed(nil, NO);
+#endif
+}
+
+- (void)locatePeripheral:(CBPeripheral *)peripheral completed:(void (^)(BOOL))completed {
+#if SLEEP_QCBAND
+    [self performCommandOn:peripheral timeout:8 send:^(STQCReply reply) {
+        [QCSDKCmdCreator lookupDeviceSuccess:^{ reply(@YES, NO); } fail:^{ reply(nil, NO); }];
+    } completed:^(NSNumber *value, BOOL charging) { completed(value.boolValue); }];
+#else
+    completed(NO);
+#endif
+}
+
+- (void)measurePeripheral:(CBPeripheral *)peripheral oxygen:(BOOL)oxygen completed:(void (^)(NSNumber * _Nullable, NSInteger))completed {
+#if SLEEP_QCBAND
+    QCMeasuringType type = oxygen ? QCMeasuringTypeBloodOxygen : QCMeasuringTypeHeartRate;
+    __weak typeof(self) weakSelf = self;
+    __block NSInteger errorCode = -100;
+    [self performCommandOn:peripheral timeout:42 send:^(STQCReply reply) {
+        QCSDKManager *manager = [QCSDKManager shareInstance];
+        NSObject *token = weakSelf.operation;
+        weakSelf.stopMeasurement = ^{
+            [manager stopToMeasuringWithOperateType:type completedHandle:^(BOOL success, NSError *error) {}];
+        };
+        __block NSNumber *lastPoint = nil;
+        [manager startToMeasuringWithOperateType:type measuringHandle:^(id result) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (weakSelf.operation != token || ![result isKindOfClass:NSNumber.class] ||
+                    CFGetTypeID((__bridge CFTypeRef)result) == CFBooleanGetTypeID()) return;
+                double value = [result doubleValue];
+                if (oxygen ? (value > 0 && value <= 100) : (value >= 20 && value <= 250)) lastPoint = result;
+            });
+        } completedHandle:^(BOOL success, id result, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (weakSelf.operation != token) return;
+                weakSelf.stopMeasurement = nil;
+                errorCode = error.code;
+                NSNumber *point = [result isKindOfClass:NSNumber.class] ? result : nil;
+                if (point && CFGetTypeID((__bridge CFTypeRef)point) == CFBooleanGetTypeID()) point = nil;
+                if (!point && success && !error) point = lastPoint;
+                reply(success && !error ? point : nil, NO);
+            });
+        }];
+    } completed:^(NSNumber *value, BOOL unused) { completed(value, errorCode); }];
+#else
+    completed(nil, -1);
 #endif
 }
 
@@ -62,7 +162,7 @@
         });
     };
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        finish(nil, @"HK90 读取超时，请保持戒指靠近并重试。");
+        finish(nil, @"HK90 读取超时，请保持手环靠近并重试。");
     });
     [manager addPeripheral:peripheral finished:^(BOOL ready) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -116,7 +216,7 @@
 
 #if SLEEP_QCBAND
 static void STAddVital(NSMutableArray *rows, NSString *kind, NSDate *time, NSNumber *value) {
-    if (time && [value isKindOfClass:NSNumber.class] && value.doubleValue > 0)
+    if ([time isKindOfClass:NSDate.class] && [value isKindOfClass:NSNumber.class] && value.doubleValue > 0 && value.doubleValue != 255)
         [rows addObject:@{@"kind": kind, @"date": time, @"value": value}];
 }
 
@@ -135,6 +235,23 @@ static void STAddVitalGrid(NSMutableArray *rows, NSString *kind, NSDate *day, NS
         }
         STAddVital(rows, kind, time, value);
     }
+}
+
+static NSArray *STHeartPoints(NSArray *models, NSCalendar *calendar, BOOL minuteHistory) {
+    NSDateFormatter *formatter = [NSDateFormatter new];
+    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    formatter.calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    formatter.timeZone = calendar.timeZone;
+    formatter.dateFormat = @"yyyy-MM-dd";
+    NSMutableArray *points = [NSMutableArray array];
+    for (QCSchedualHeartRateModel *model in models) {
+        if (![model isKindOfClass:QCSchedualHeartRateModel.class] || !model.date.length) continue;
+        NSDate *day = [formatter dateFromString:model.date];
+        if (!day || ![[formatter stringFromDate:day] isEqualToString:model.date]) continue;
+        NSDate *end = [calendar dateByAddingUnit:NSCalendarUnitDay value:1 toDate:day options:0];
+        STAddVitalGrid(points, @"heart", day, end, minuteHistory ? 60 : model.secondInterval, model.heartRates);
+    }
+    return points;
 }
 
 typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
@@ -186,7 +303,8 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
         [issues addObject:@"部分读取超时"];
         done();
     });
-    NSCalendar *calendar = [NSCalendar currentCalendar];
+    NSCalendar *calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = NSTimeZone.localTimeZone;
     NSDate *today = [calendar startOfDayForDate:[NSDate date]];
     [manager addPeripheral:peripheral finished:^(BOOL ready) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -194,23 +312,17 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
             if (!ready) { [issues addObject:@"数据通道未就绪"]; done(); return; }
             NSArray *days = @[@0, @1, @2, @3, @4, @5, @6];
             NSMutableArray<STQCVitalStep> *steps = [NSMutableArray array];
-            NSMutableArray<NSString *> *labels = [NSMutableArray arrayWithArray:@[@"心率", @"HRV", @"压力"]];
+            NSMutableArray<NSString *> *labels = [NSMutableArray arrayWithObject:@"今日步数"];
+            [steps addObject:^(void (^next)(NSArray *)) {
+                [QCSDKCmdCreator getCurrentSportSucess:^(QCSportModel *sport) {
+                    if (![sport isKindOfClass:QCSportModel.class]) { next(nil); return; }
+                    next(@[@{@"stepDay": [calendar startOfDayForDate:NSDate.date], @"total": @(sport.totalStepCount)}]);
+                } failed:^{ next(nil); }];
+            }];
+            [labels addObjectsFromArray:@[@"心率", @"HRV", @"压力"]];
             [steps addObject:^(void (^next)(NSArray *)) {
                 [QCSDKCmdCreator getSchedualHeartRateDataWithDayIndexs:days success:^(NSArray<QCSchedualHeartRateModel *> *models) {
-                    NSDateFormatter *formatter = [NSDateFormatter new];
-                    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-                    formatter.calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
-                    formatter.timeZone = calendar.timeZone;
-                    formatter.dateFormat = @"yyyy-MM-dd";
-                    NSMutableArray *points = [NSMutableArray array];
-                    for (QCSchedualHeartRateModel *model in models) {
-                        if (!model.date.length) continue;
-                        NSDate *day = [formatter dateFromString:model.date];
-                        if (!day || ![[formatter stringFromDate:day] isEqualToString:model.date]) continue;
-                        NSDate *end = [calendar dateByAddingUnit:NSCalendarUnitDay value:1 toDate:day options:0];
-                        STAddVitalGrid(points, @"heart", day, end, model.secondInterval, model.heartRates);
-                    }
-                    next(points);
+                    next(STHeartPoints(models, calendar, NO));
                 } fail:^{ next(nil); }];
             }];
             [steps addObject:^(void (^next)(NSArray *)) {
@@ -247,6 +359,31 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                     }];
                 }];
             }
+            // The SDK returns per-interval counts, not a running total. Never add them to today's summary.
+            for (NSInteger offset = 0; offset <= 6; offset++) {
+                [labels addObject:@"步数明细"];
+                [steps addObject:^(void (^next)(NSArray *)) {
+                    NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay value:-offset toDate:today options:0];
+                    if (![calendar isDateInToday:today]) { next(nil); return; }
+                    if (offset == 0 && [rows indexOfObjectPassingTest:^BOOL(NSDictionary *row, NSUInteger idx, BOOL *stop) {
+                        NSInteger total = [row[@"total"] integerValue];
+                        return total > 0 && total <= 200000;
+                    }] != NSNotFound) { next(@[]); return; }
+                    [QCSDKCmdCreator getSportDetailDataByDay:offset sportDatas:^(NSArray<QCSportModel *> *sports) {
+                        if (!sports.count) { next(@[]); return; }
+                        NSMutableDictionary *intervals = [NSMutableDictionary dictionary];
+                        for (QCSportModel *model in sports) {
+                            if (![model isKindOfClass:QCSportModel.class] || !model.happenDate.length ||
+                                model.totalStepCount < 0 || model.totalStepCount > 200000) { next(nil); return; }
+                            NSNumber *count = @(model.totalStepCount);
+                            NSNumber *prior = intervals[model.happenDate];
+                            if (prior && ![prior isEqual:count]) { next(nil); return; }
+                            intervals[model.happenDate] = count;
+                        }
+                        next(@[@{@"stepDay": day, @"intervals": intervals}]);
+                    } fail:^{ next(nil); }];
+                }];
+            }
             __block BOOL supportsTemperature = NO;
             [labels addObject:@"设备功能"];
             [steps addObject:^(void (^next)(NSArray *)) {
@@ -269,6 +406,36 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                     }];
                 }];
             }
+            // Prefer scheduled data. Try alternate firmware histories only for missing days,
+            // after the main sync so unsupported commands cannot starve other metrics.
+            for (NSInteger offset = 0; offset <= 6; offset++) {
+                NSDate *day = [calendar dateByAddingUnit:NSCalendarUnitDay value:-offset toDate:today options:0];
+                for (NSString *kind in @[@"heart", @"oxygen"]) {
+                    [labels addObject:[kind isEqualToString:@"heart"] ? @"分钟心率" : @"血氧历史"];
+                    [steps addObject:^(void (^next)(NSArray *)) {
+                        for (NSDictionary *row in rows) {
+                            if ([row[@"kind"] isEqual:kind] && [calendar isDate:row[@"date"] inSameDayAsDate:day]) {
+                                next(@[]);
+                                return;
+                            }
+                        }
+                        if ([kind isEqualToString:@"heart"]) {
+                            [QCSDKCmdCreator getOneMinuHeartRateDataWithIntervalByDayIndex:offset finished:^(NSArray *models, NSError *error) {
+                                next(error ? @[] : STHeartPoints(models, calendar, YES));
+                            }];
+                        } else {
+                            [QCSDKCmdCreator getBloodOxygenDataByDayIndex:offset finished:^(NSArray *values, NSError *error) {
+                                NSMutableArray *points = [NSMutableArray array];
+                                for (QCBloodOxygenModel *sample in values) {
+                                    if ([sample isKindOfClass:QCBloodOxygenModel.class])
+                                        STAddVital(points, @"oxygen", sample.date, @(sample.soa2));
+                                }
+                                next(error ? @[] : points);
+                            }];
+                        }
+                    }];
+                }
+            }
             [weakSelf readVitalSteps:steps index:0 token:token rows:rows issues:issues labels:labels done:done];
         });
     }];
@@ -279,6 +446,10 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
 
 - (void)cancel {
     self.operation = nil;
+    if (self.stopMeasurement) {
+        self.stopMeasurement();
+        self.stopMeasurement = nil;
+    }
 #if SLEEP_QCBAND
     if (self.peripheral) {
         [[QCSDKManager shareInstance] removePeripheral:self.peripheral];

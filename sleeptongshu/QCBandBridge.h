@@ -5,6 +5,12 @@ NS_ASSUME_NONNULL_BEGIN
 @interface STQCBandBridge : NSObject
 + (BOOL)isAvailable;
 + (BOOL)matchesServices:(NSArray<NSString *> *)services NS_SWIFT_NAME(matches(services:));
+- (void)readBatteryForPeripheral:(CBPeripheral *)peripheral
+                      completed:(void (^)(NSNumber * _Nullable, BOOL))completed NS_SWIFT_NAME(readBattery(peripheral:completed:));
+- (void)locatePeripheral:(CBPeripheral *)peripheral
+               completed:(void (^)(BOOL))completed NS_SWIFT_NAME(locate(peripheral:completed:));
+- (void)measurePeripheral:(CBPeripheral *)peripheral oxygen:(BOOL)oxygen
+                completed:(void (^)(NSNumber * _Nullable, NSInteger))completed NS_SWIFT_NAME(measure(peripheral:oxygen:completed:));
 - (void)readPeripheral:(CBPeripheral *)peripheral
               completed:(void (^)(NSArray<NSArray<NSDictionary<NSString *, id> *> *> * _Nullable, NSString * _Nullable))completed NS_SWIFT_NAME(read(peripheral:completed:));
 - (void)readVitalsForPeripheral:(CBPeripheral *)peripheral

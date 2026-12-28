@@ -74,7 +74,7 @@ struct CenterDeviceBatteryView: View {
                 Text(scanner.connectedName ?? (band.isBusy ? band.deviceName : ring.deviceName) ?? "设备")
                     .font(.headline).foregroundStyle(SleepPalette.ink)
                 DeviceBatteryView(reading: reading, isCurrent: true,
-                    isReading: scanner.isInspecting || wearable.isBusy || ring.isBusy || band.isBusy,
+                    isReading: scanner.isInspecting || scanner.isReadingQCBand || wearable.isBusy || ring.isBusy || band.isBusy,
                     deviceName: scanner.connectedName ?? ring.deviceName ?? band.deviceName)
             } else {
                 HStack(spacing: 16) {

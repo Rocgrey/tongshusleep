@@ -5,6 +5,65 @@ import SwiftData
 enum QCBandSleep {
     static let vitalOrigin = "HK90 · 设备历史"
 
+    static func stepDays(_ rows: [[String: Any]], deviceID: UUID, name: String,
+                         timeZone: TimeZone = .current, now: Date = .now) -> [DeviceStepDay] {
+        let key = WearableVital.deviceKey(deviceID.uuidString)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.calendar = calendar
+        clock.timeZone = timeZone
+        clock.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let today = calendar.startOfDay(for: now)
+        guard let first = calendar.date(byAdding: .day, value: -6, to: today) else { return [] }
+        var totals: [String: Int] = [:]
+        for row in rows {
+            guard let day = row["stepDay"] as? Date, day >= first, day <= now else { continue }
+            let date = String(clock.string(from: day).prefix(10))
+            if let total = row["total"] as? Int, (0...200_000).contains(total), calendar.isDate(day, inSameDayAs: today) {
+                totals[date] = max(totals[date] ?? 0, total)
+            } else if let parts = row["intervals"] as? [String: Int], !parts.isEmpty, parts.count <= 1440 {
+                guard parts.allSatisfy({ stamp, count in
+                    guard (0...200_000).contains(count), let time = clock.date(from: stamp),
+                          clock.string(from: time) == stamp, calendar.isDate(time, inSameDayAs: day) else { return false }
+                    return time <= now || count == 0
+                }) else { continue }
+                let sum = parts.values.reduce(0, +)
+                guard sum <= 200_000 else { continue }
+                totals[date] = max(totals[date] ?? 0, sum)
+            }
+        }
+        return totals.keys.sorted().compactMap { date in
+            guard let count = totals[date] else { return nil }
+            return DeviceStepDay(device: key, deviceName: name + " · " + key.prefix(6), day: date,
+                                 steps: count, readAt: now, dayBasis: "手环日期")
+        }
+    }
+
+    static func latestReadings(_ samples: [WearableVital], device: String?, now: Date = .now) -> [WearableVital] {
+        guard let device else { return [] }
+        return [VitalKind.heart, .oxygen, .stress, .hrv].compactMap { kind in
+            samples.lazy.filter {
+                $0.device == device && $0.kind == kind && $0.date <= now && accepts(kind, $0.value)
+            }.max { $0.date < $1.date }
+        }
+    }
+
+    // The HK90 SDK uses 0 for an empty slot, including the lowest pressure band.
+    static let pressureBands: [(label: String, range: ClosedRange<Int>)] = [
+        ("放松", 0...29), ("正常", 30...59), ("中", 60...79), ("高", 80...100)
+    ]
+
+    static func pressureBand(_ value: Double) -> Int? {
+        guard (1...100).contains(value), value == value.rounded() else { return nil }
+        return pressureBands.firstIndex { $0.range.contains(Int(value)) }
+    }
+
+    static func accepts(_ kind: VitalKind, _ value: Double) -> Bool {
+        kind == .stress ? pressureBand(value) != nil : kind.accepts(value)
+    }
+
     static func decodeVitals(_ rows: [[String: Any]], deviceID: UUID, name: String,
                              calendar: Calendar = .current, now: Date = .now) -> [WearableVital] {
         let key = WearableVital.deviceKey(deviceID.uuidString)
@@ -18,7 +77,7 @@ enum QCBandSleep {
                   let date = row["date"] as? Date, date >= earliest, date <= now,
                   let number = row["value"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { continue }
             let value = number.doubleValue
-            guard kind.accepts(value) else { continue }
+            guard accepts(kind, value) else { continue }
             let sample = WearableVital(device: key, deviceLabel: label, date: date, kind: kind, value: value, origin: vitalOrigin)
             if let prior = samples[sample.id], prior.value != value { conflicts.insert(sample.id) }
             samples[sample.id] = sample
@@ -30,13 +89,15 @@ enum QCBandSleep {
 
     static func nightSignals(record: SleepRecord, samples: [WearableVital]) -> BIONightPresentation? {
         guard record.source == .band, let key = deviceKey(record.metadata?.externalID) else { return nil }
+        let hk90 = record.metadata?.externalID?.hasPrefix("qcband:") == true
         let matching = samples.filter {
             $0.device == key && $0.date >= record.start && $0.date < record.end && $0.kind.accepts($0.value)
+                && (!hk90 || (metricKinds.contains($0.kind) && accepts($0.kind, $0.value)))
         }
         return BIONightPresentation(samples: matching, segments: record.segments)
     }
 
-    private static func deviceKey(_ externalID: String?) -> String? {
+    static func deviceKey(_ externalID: String?) -> String? {
         guard let parts = externalID?.split(separator: ":"), parts.count == 3,
               ["qcband", "kb09"].contains(parts[0]), parts[1].utf8.count == 64,
               parts[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }

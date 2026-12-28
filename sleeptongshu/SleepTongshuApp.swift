@@ -247,7 +247,7 @@ struct RootTabView: View {
                 guard let vitals else { throw CancellationError() }
                 try vitals.merge($0)
             }
-            scanner.saveKB09Steps = { [weak deviceSteps] days in
+            scanner.saveDeviceSteps = { [weak deviceSteps] days in
                 guard let deviceSteps else { throw CancellationError() }
                 deviceSteps.merge(days)
                 if deviceSteps.saveError != nil { throw SleepDataError.invalidRecord }
@@ -362,7 +362,7 @@ struct RootTabView: View {
                     if let asleep = payload.segments.first(where: { $0.stage.isAsleep }) {
                         var readings: [(VitalKind, Double)] = [(.heart, 63)]
                         if ProcessInfo.processInfo.arguments.contains("-ui-testing-hk90-optional-vitals") {
-                            readings += [(.oxygen, 98), (.stress, 32), (.temperature, 36.2)]
+                            readings += [(.oxygen, 98), (.stress, 62), (.hrv, 44), (.temperature, 36.2)]
                         }
                         try? vitals.merge(readings.map { kind, value in
                             WearableVital(device: device, deviceLabel: label, date: asleep.start, kind: kind,

@@ -1,11 +1,13 @@
 import SwiftUI
+import Charts
 
 struct DeviceStepsSummaryView: View {
     var deviceKey: String? = nil
+    var selectedDay: String? = nil
     @EnvironmentObject private var steps: DeviceStepsStore
     @State private var days = 7
     var body: some View {
-        if let day = deviceKey == nil ? steps.latest : steps.days(for: deviceKey).first {
+        if let day = deviceKey == nil ? steps.latest : steps.days(for: deviceKey).first(where: { selectedDay == nil || $0.day == selectedDay }) {
             NavigationLink {
                 ScrollView {
                     VStack(spacing: 22) {
@@ -24,7 +26,7 @@ struct DeviceStepsSummaryView: View {
                             Text("界面测试示例 · 非真实数据").font(.caption2).foregroundStyle(SleepPalette.rose)
                         }
                         #endif
-                        Text(day.day == StepDates.format(.now) ? "今日设备步数" : "最近设备步数").font(.subheadline).foregroundStyle(SleepPalette.muted)
+                        Text(day.day == StepDates.format(.now) ? "今日设备步数" : selectedDay != nil ? "当日设备步数" : "最近设备步数").font(.subheadline).foregroundStyle(SleepPalette.muted)
                         (Text(day.steps.formatted()).font(.system(size: 29, weight: .semibold, design: .rounded)) + Text(" 步").font(.caption))
                             .foregroundStyle(SleepPalette.ink).accessibilityIdentifier("deviceStepTotal")
                         Text("\(day.deviceName) · \(day.day)").font(.caption).foregroundStyle(SleepPalette.muted)
@@ -42,6 +44,209 @@ struct DeviceStepsSummaryView: View {
 }
 
 enum StepDisplaySource: Hashable { case device, health }
+
+struct HK90Signals: View {
+    let deviceKey: String
+    let selectedDay: String?
+    @EnvironmentObject private var store: WearableVitalsStore
+    @EnvironmentObject private var steps: DeviceStepsStore
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let readings = store.visibleSamples.filter {
+            $0.device == deviceKey && (selectedDay == nil || StepDates.format($0.date) == selectedDay)
+        }
+        let samples = QCBandSleep.latestReadings(readings, device: deviceKey)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(selectedDay == nil ? "HK90 · 最近采样" : "HK90 · 当日采样").font(.subheadline.weight(.semibold))
+                Spacer()
+                NavigationLink {
+                    WearableVitalsView(preferredDevice: deviceKey, preferredName: "HK90")
+                } label: {
+                    Label("体征记录", systemImage: "waveform.path.ecg").font(.caption).frame(minHeight: 44)
+                }.accessibilityIdentifier("hk90VitalHistory")
+            }
+            if !samples.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 126), spacing: 12)], spacing: 12) {
+                    ForEach(samples) { sample in
+                        if sample.kind == .stress || sample.kind == .hrv {
+                            NavigationLink { HK90SignalDetail(sample: sample) } label: {
+                                reading(sample, opensDetail: true)
+                            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("hk90Open-" + sample.kind.rawValue)
+                        } else {
+                            reading(sample, opensDetail: false)
+                        }
+                    }
+                }
+            }
+            if samples.isEmpty && !steps.days(for: deviceKey).contains(where: { selectedDay == nil || $0.day == selectedDay }) {
+                Text("—").foregroundStyle(SleepPalette.muted)
+            }
+            DeviceStepsSummaryView(deviceKey: deviceKey, selectedDay: selectedDay)
+        }
+    }
+
+    private func reading(_ sample: WearableVital, opensDetail: Bool) -> some View {
+        let kind = sample.kind
+        let suffix = kind == .stress ? QCBandSleep.pressureBand(sample.value).map { QCBandSleep.pressureBands[$0].label } ?? "" : sample.displayUnit
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(kind.title, systemImage: kind.nightSymbol).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                if opensDetail { Image(systemName: "chevron.right").font(.caption) }
+            }.foregroundStyle(kind.nightTint)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(VitalInsights.number(sample.value)).font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .accessibilityIdentifier("hk90Latest-" + kind.rawValue)
+                Text(suffix).font(.caption)
+            }.monospacedDigit().foregroundStyle(SleepPalette.ink)
+            Text(sample.date.formatted(.dateTime.month().day().hour().minute()))
+                .font(.caption).foregroundStyle(SleepPalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(kind.nightTint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+    }
+}
+
+private struct HK90SignalDetail: View {
+    let sample: WearableVital
+    @EnvironmentObject private var store: WearableVitalsStore
+    @State private var period = Calendar.Component.day
+    @State private var anchor: Date
+    @State private var selected: Date?
+
+    init(sample: WearableVital) {
+        self.sample = sample
+        _anchor = State(initialValue: sample.date)
+    }
+
+    private var calendar: Calendar { StepDates.calendar }
+    private var stress: Bool { sample.kind == .stress }
+    private var tint: Color { sample.kind.nightTint }
+    private var colors: [Color] { [SleepPalette.deep, SleepPalette.teal, SleepPalette.awake, SleepPalette.rose] }
+
+    var body: some View {
+        let interval = calendar.dateInterval(of: period, for: anchor)!
+        let now = Date.now
+        let points = store.visibleSamples.filter {
+            $0.device == sample.device && $0.kind == sample.kind && $0.date <= now &&
+                $0.date >= interval.start && $0.date < interval.end && QCBandSleep.accepts($0.kind, $0.value)
+        }
+        ScrollView {
+            VStack(spacing: 18) {
+                Picker("时间范围", selection: $period) {
+                    Text("日").tag(Calendar.Component.day)
+                    Text("周").tag(Calendar.Component.weekOfYear)
+                    Text("月").tag(Calendar.Component.month)
+                }.pickerStyle(.segmented).onChange(of: period) { selected = nil }
+                HStack {
+                    Button { move(-1, from: interval.start) } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                    }.accessibilityLabel("上一时段")
+                    Spacer()
+                    Text(period == .day ? StepDates.format(interval.start) :
+                         StepDates.format(interval.start) + " 至 " + StepDates.format(interval.end.addingTimeInterval(-1)))
+                        .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+                    Spacer()
+                    Button { move(1, from: interval.start) } label: {
+                        Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                    }.disabled(interval.end > now).accessibilityLabel("下一时段")
+                }
+                if let last = points.last {
+                    let values = points.map(\.value)
+                    let focus = selected.flatMap { time in
+                        points.min { abs($0.date.timeIntervalSince(time)) < abs($1.date.timeIntervalSince(time)) }
+                    } ?? last
+                    VStack(spacing: 14) {
+                        Text(focus.date.formatted(.dateTime.month().day().hour().minute())).font(.caption)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(VitalInsights.number(focus.value)).font(.system(size: 44, weight: .semibold, design: .rounded))
+                                .foregroundStyle(tint)
+                            if stress, let band = QCBandSleep.pressureBand(focus.value) {
+                                Text(QCBandSleep.pressureBands[band].label)
+                            } else { Text("毫秒") }
+                        }
+                        plot(points, interval: interval)
+                        HStack {
+                            statistic("平均值", values.reduce(0, +) / Double(values.count))
+                            statistic("最小值", values.min()!)
+                            statistic("最大值", values.max()!)
+                        }
+                    }.padding(16).background { CanopyCardSurface(tint: tint) }
+                    if stress { distribution(values) }
+                    Text(sample.kind.meaning).font(.caption).foregroundStyle(SleepPalette.muted)
+                } else {
+                    ContentUnavailableView("这段时间没有采样", systemImage: sample.kind.nightSymbol)
+                }
+            }.padding(20).padding(.bottom, 24).frame(maxWidth: 680)
+        }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
+            .navigationTitle(sample.kind.title).navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar).environment(\.timeZone, calendar.timeZone)
+    }
+
+    private func move(_ amount: Int, from start: Date) {
+        guard let next = calendar.date(byAdding: period, value: amount, to: start) else { return }
+        selected = nil
+        anchor = next
+    }
+
+    private func statistic(_ title: String, _ value: Double) -> some View {
+        VStack(spacing: 6) {
+            Text(VitalInsights.number(value)).font(.headline).monospacedDigit()
+            Text(title).font(.caption).foregroundStyle(SleepPalette.muted)
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func plot(_ points: [WearableVital], interval: DateInterval) -> some View {
+        Chart {
+            ForEach(points) { point in
+                if period == .day {
+                    BarMark(x: .value("时间", point.date), y: .value(sample.kind.title, point.value), width: .fixed(4))
+                        .cornerRadius(2).foregroundStyle(tint.gradient)
+                } else {
+                    PointMark(x: .value("时间", point.date), y: .value(sample.kind.title, point.value))
+                        .symbolSize(15).foregroundStyle(tint)
+                }
+            }
+            if let selected { RuleMark(x: .value("时间", selected)).foregroundStyle(tint.opacity(0.5)) }
+        }.chartXScale(domain: interval.start...interval.end)
+            .chartYScale(domain: 0...(stress ? 100 : (points.map(\.value).max() ?? 1) * 1.1))
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    if period == .day { AxisValueLabel(format: .dateTime.hour().minute()) }
+                    else { AxisValueLabel(format: .dateTime.month().day()) }
+                }
+            }.chartXSelection(value: $selected).frame(height: 195).accessibilityIdentifier("hk90SignalPlot")
+    }
+
+    private func distribution(_ values: [Double]) -> some View {
+        let counts = Dictionary(grouping: values.compactMap(QCBandSleep.pressureBand), by: { $0 }).mapValues(\.count)
+        let bands = QCBandSleep.pressureBands
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("压力分布 · \(values.count) 次采样").font(.subheadline.weight(.semibold))
+            HStack(spacing: 16) {
+                Chart(Array(bands.indices), id: \.self) { index in
+                    if let count = counts[index] {
+                        SectorMark(angle: .value("采样次数", count), innerRadius: .ratio(0.68), angularInset: 1)
+                            .foregroundStyle(colors[index])
+                    }
+                }.frame(width: 94, height: 94).accessibilityHidden(true)
+                VStack(spacing: 10) {
+                    ForEach(bands.indices, id: \.self) { index in
+                        let band = bands[index]
+                        HStack(spacing: 5) {
+                            Circle().fill(colors[index]).frame(width: 8, height: 8)
+                            Text("\(band.label) \(band.range.lowerBound)–\(band.range.upperBound)")
+                            Spacer(minLength: 0)
+                            Text((Double(counts[index, default: 0]) / Double(values.count)).formatted(.percent.precision(.fractionLength(0))))
+                        }.font(.caption.monospacedDigit())
+                    }
+                }
+            }
+        }.padding(16).background { CanopyCardSurface(tint: tint) }.accessibilityIdentifier("hk90StressDistribution")
+    }
+}
 
 /// Latest point readings have their own dates and never masquerade as night averages.
 struct DeviceRecentVitalsView: View {

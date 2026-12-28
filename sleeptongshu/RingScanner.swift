@@ -60,6 +60,11 @@ final class RingScanner: NSObject, ObservableObject {
     let wearable = WearableProbeClient()
     let encryptedBand = EncryptedBandStore()
     @Published private(set) var isReadingQCBand = false
+    @Published private(set) var isLocatingHK90 = false
+    @Published private(set) var hk90LocationMessage: String?
+    @Published private(set) var hk90Charging = false
+    @Published private(set) var hk90Measuring: VitalKind?
+    @Published private(set) var hk90MeasurementMessage: String?
     @Published private(set) var qcBandSummary: String?
     var saveQCBandSleep: (([SleepPayload]) throws -> Void)?
     var saveQCBandVitals: (([WearableVital]) throws -> Void)?
@@ -69,7 +74,7 @@ final class RingScanner: NSObject, ObservableObject {
     @Published private(set) var isReadingKB09 = false
     @Published private(set) var kb09Summary: String?
     private var kb09Protocol: Int?
-    var saveKB09Steps: (([DeviceStepDay]) throws -> Void)?
+    var saveDeviceSteps: (([DeviceStepDay]) throws -> Void)?
     private var kb09Task: Task<Void, Never>?
     #if canImport(HwBluetoothSDK)
     private lazy var kb09 = KB09Client()
@@ -127,6 +132,12 @@ final class RingScanner: NSObject, ObservableObject {
             else if ProcessInfo.processInfo.arguments.contains("-ui-testing-kb09-connected") {
                 connectedName = "KB09 · 界面测试"
                 status = "已连接 · KB09"
+            }
+            else if ProcessInfo.processInfo.arguments.contains("-ui-testing-hk90-connected") {
+                connectedName = "HK90 · 界面测试"
+                status = "已连接 · 示例设备"
+                battery = 72
+                batteryState = .received
             }
             else if ProcessInfo.processInfo.arguments.contains("-ui-testing-other-connected") { connectedName = "BPH6-6886" }
         }
@@ -244,7 +255,8 @@ final class RingScanner: NSObject, ObservableObject {
 
     func inspectDevice() {
         if kb09Key != nil { syncKB09(); return }
-        guard let connected, connected.state == .connected, !isInspecting, !isReadingQCBand else { return }
+        guard let connected, connected.state == .connected, !isInspecting, !isReadingQCBand, !isLocatingHK90 else { return }
+        if canLocateHK90 { didStartQCBandOnConnection = false }
         inspectionTimeout?.cancel()
         wearable.cancel()
         encryptedBandChannelDetected = false
@@ -417,6 +429,11 @@ final class RingScanner: NSObject, ObservableObject {
         kb09Summary = nil
         isReadingKB09 = false
         cancelQCBandRead()
+        if isLocatingHK90 { qcBand.cancel() }
+        isLocatingHK90 = false
+        hk90LocationMessage = nil
+        hk90Charging = false
+        hk90MeasurementMessage = nil
         didStartQCBandOnConnection = false
         qcBandSummary = nil
         if userInitiated { automaticConnection.pause() }
@@ -481,7 +498,7 @@ final class RingScanner: NSObject, ObservableObject {
     func syncKB09(bind: Bool = false) {
         #if canImport(HwBluetoothSDK)
         guard kb09Key != nil, !isReadingKB09, let id = connected?.identifier, let name = connectedName,
-              let saveQCBandSleep, let saveQCBandVitals, let saveKB09Steps else { return }
+              let saveQCBandSleep, let saveQCBandVitals, let saveDeviceSteps else { return }
         isReadingKB09 = true
         kb09Summary = nil
         status = bind ? "请在手环上确认绑定" : "正在读取 KB09 设备信息"
@@ -516,7 +533,7 @@ final class RingScanner: NSObject, ObservableObject {
                     do { try saveQCBandVitals(batch.vitals) } catch { failures.append("体征") }
                 }
                 if !batch.days.isEmpty {
-                    do { try saveKB09Steps(batch.days) } catch { failures.append("步数") }
+                    do { try saveDeviceSteps(batch.days) } catch { failures.append("步数") }
                 }
                 kb09Summary = failures.isEmpty ? batch.summary : "未能保存：" + failures.joined(separator: "、")
                 #if DEBUG
@@ -531,8 +548,67 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     var canReadQCBand: Bool {
-        connected?.state == .connected && connectedName != nil && !isInspecting && !wearableChannelDetected && !veepooChannelDetected &&
+        #if DEBUG
+        if connectedName == "HK90 · 界面测试", ProcessInfo.processInfo.arguments.contains("-ui-testing") { return true }
+        #endif
+        return connected?.state == .connected && connectedName != nil && !isInspecting && !wearableChannelDetected && !veepooChannelDetected &&
             !encryptedBandChannelDetected && STQCBandBridge.matches(services: discoveredServices)
+    }
+
+    var canLocateHK90: Bool { canReadQCBand && DevicePresentation.family(connectedName) == .hk90 }
+    var hk90Key: String? { canLocateHK90 ? qcBandDeviceKey : nil }
+    var dashboardDeviceKey: String? { kb09Key ?? hk90Key }
+
+    func locateHK90() {
+        guard canLocateHK90, !isLocatingHK90, !isReadingQCBand, let peripheral = connected else { return }
+        isLocatingHK90 = true
+        hk90LocationMessage = nil
+        qcBand.locate(peripheral: peripheral) { [weak self] sent in
+            guard let self, self.connected === peripheral else { return }
+            self.isLocatingHK90 = false
+            self.hk90LocationMessage = sent ? "已发送查找指令，请留意手环震动" : "未收到查找确认，请靠近手环后重试"
+        }
+    }
+
+    func measureHK90() {
+        guard canLocateHK90, !isLocatingHK90, !isReadingQCBand, let peripheral = connected,
+              let name = connectedName, let saveQCBandVitals else { return }
+        isReadingQCBand = true
+        hk90MeasurementMessage = nil
+        hk90LocationMessage = nil
+        qcBandSummary = nil
+        var messages: [String] = []
+        func read(_ kind: VitalKind) {
+            hk90Measuring = kind
+            qcBand.measure(peripheral: peripheral, oxygen: kind == .oxygen) { [weak self] value, error in
+                guard let self, self.connected === peripheral, self.hk90Measuring == kind else { return }
+                if let value, kind.accepts(value.doubleValue) {
+                    let key = WearableVital.deviceKey(peripheral.identifier.uuidString)
+                    let point = WearableVital(device: key, deviceLabel: name + " · " + key.prefix(6),
+                        date: .now, kind: kind, value: value.doubleValue, origin: "HK90 · 佩戴测量")
+                    do { try saveQCBandVitals([point]); messages.append(kind.title + "已保存") }
+                    catch { messages.append(kind.title + "保存失败") }
+                } else {
+                    let reason: String = switch error {
+                    case -100: "测量超时，请重试"
+                    case -1: "启动失败"
+                    case -2: "结束指令失败"
+                    case -3: "未测到，请贴合佩戴"
+                    case -4: "需要校准"
+                    default: "未取得有效读数"
+                    }
+                    messages.append(kind.title + reason)
+                }
+                if kind == .heart && error != -100 {
+                    read(.oxygen)
+                } else {
+                    self.isReadingQCBand = false
+                    self.hk90Measuring = nil
+                    self.hk90MeasurementMessage = messages.joined(separator: " · ")
+                }
+            }
+        }
+        read(.heart)
     }
 
     func syncQCBandIfNeeded() {
@@ -540,11 +616,34 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func syncQCBand() {
-        guard canReadQCBand, !isReadingQCBand, let peripheral = connected, let name = connectedName,
+        guard canReadQCBand, !isReadingQCBand, !isLocatingHK90, let peripheral = connected, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals else { return }
         didStartQCBandOnConnection = true
         isReadingQCBand = true
         qcBandSummary = nil
+        hk90MeasurementMessage = nil
+        hk90LocationMessage = nil
+        guard canLocateHK90 else {
+            readQCHistory(peripheral, name: name, saveQCBandSleep: saveQCBandSleep, saveQCBandVitals: saveQCBandVitals)
+            return
+        }
+        if battery == nil { batteryState = .waiting }
+        qcBand.readBattery(peripheral: peripheral) { [weak self] level, charging in
+            guard let self, self.connected === peripheral, self.isReadingQCBand else { return }
+            if let level {
+                self.battery = level.intValue
+                self.batteryState = .received
+                self.hk90Charging = charging
+            } else if self.battery == nil {
+                self.batteryState = .failed("手环暂未返回电量")
+            }
+            self.readQCHistory(peripheral, name: name, saveQCBandSleep: saveQCBandSleep, saveQCBandVitals: saveQCBandVitals)
+        }
+    }
+
+    private func readQCHistory(_ peripheral: CBPeripheral, name: String,
+                               saveQCBandSleep: @escaping ([SleepPayload]) throws -> Void,
+                               saveQCBandVitals: @escaping ([WearableVital]) throws -> Void) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         qcBand.read(peripheral: peripheral) { [weak self] rows, error in
@@ -567,20 +666,24 @@ final class RingScanner: NSObject, ObservableObject {
                 guard let self, self.connected === peripheral else { return }
                 self.isReadingQCBand = false
                 let samples = QCBandSleep.decodeVitals(rows, deviceID: peripheral.identifier, name: name, calendar: calendar)
-                let detail = issues.isEmpty ? "" : " · 未完成：\(issues.joined(separator: "、"))"
-                var summary = issues.isEmpty ? "暂无体征采样" : "本次未保存体征"
-                if !samples.isEmpty {
+                let days = QCBandSleep.stepDays(rows, deviceID: peripheral.identifier, name: name, timeZone: calendar.timeZone)
+                #if DEBUG
+                print("HK90Sync stepPackets=\(rows.filter { $0["stepDay"] != nil }.count) validDays=\(days.count) vitals=\(samples.count) issues=\(issues.count)")
+                #endif
+                var failures = issues
+                if !days.isEmpty {
                     do {
-                        try saveQCBandVitals(samples)
-                        let counts = Dictionary(grouping: samples, by: \.kind)
-                        summary = VitalKind.allCases.compactMap { kind in
-                            counts[kind].map { "\(kind.title) \($0.count) 条" }
-                        }.joined(separator: " · ")
-                    } catch {
-                        summary = "体征记录未能保存"
-                    }
+                        guard let save = self.saveDeviceSteps else { throw CancellationError() }
+                        try save(days)
+                    } catch { failures.append("步数保存") }
                 }
-                self.qcBandSummary = [self.qcBandSummary, summary + detail].compactMap { $0 }.joined(separator: "\n")
+                if !samples.isEmpty {
+                    do { try saveQCBandVitals(samples) }
+                    catch { failures.append("体征保存") }
+                }
+                if !failures.isEmpty {
+                    self.qcBandSummary = [self.qcBandSummary, "未完成：" + failures.joined(separator: "、")].compactMap { $0 }.joined(separator: "\n")
+                }
             }
         }
     }
@@ -588,12 +691,24 @@ final class RingScanner: NSObject, ObservableObject {
     func cancelQCBandRead() {
         if isReadingQCBand {
             qcBand.cancel()
+            if hk90Measuring != nil {
+                hk90Measuring = nil
+                hk90MeasurementMessage = "已停止测量"
+                isReadingQCBand = false
+                return
+            }
+            if batteryState == .waiting { batteryState = .unchecked }
             isReadingQCBand = false
             qcBandSummary = [qcBandSummary, "已取消剩余读取"].compactMap { $0 }.joined(separator: "\n")
         }
     }
 
     var qcBandDeviceKey: String? {
+        #if DEBUG
+        if connectedName == "HK90 · 界面测试", ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            return WearableVital.deviceKey("ui-testing-hk90")
+        }
+        #endif
         guard canReadQCBand, let connected else { return nil }
         return WearableVital.deviceKey(connected.identifier.uuidString)
     }

@@ -2,6 +2,62 @@ import XCTest
 @testable import sleeptongshu
 
 final class QCBandSleepTests: XCTestCase {
+    func testHK90PressureBandsAndHRVExcludeMissingAndForeignReadings() {
+        XCTAssertEqual([0, 1, 29, 30, 59, 60, 79, 80, 100, 101, 255].map { QCBandSleep.pressureBand(Double($0)) },
+                       [nil, 0, 0, 1, 1, 2, 2, 3, 3, nil, nil])
+        let device = UUID()
+        let time = Date.now
+        let points = QCBandSleep.decodeVitals([
+            ["kind": "stress", "date": time, "value": 62],
+            ["kind": "stress", "date": time.addingTimeInterval(-30), "value": 101],
+            ["kind": "stress", "date": time.addingTimeInterval(-90), "value": 0],
+            ["kind": "hrv", "date": time, "value": 45],
+            ["kind": "hrv", "date": time.addingTimeInterval(-60), "value": 0]
+        ], deviceID: device, name: "HK90", now: time)
+        XCTAssertEqual(points.count, 2)
+        let latest = QCBandSleep.latestReadings(points, device: WearableVital.deviceKey(device.uuidString), now: time)
+        XCTAssertEqual(latest.map(\.kind), [.stress, .hrv])
+        XCTAssertEqual(latest.last?.displayUnit, "毫秒")
+        XCTAssertTrue(QCBandSleep.latestReadings(points, device: "other").isEmpty)
+    }
+
+    func testHK90StepsUseDailyTotalsWithoutAddingOrInventingMissingDays() throws {
+        let id = UUID()
+        let today = try XCTUnwrap(StepDates.date("2026-12-28"))
+        let yesterday = today.addingTimeInterval(-86400)
+        let now = today.addingTimeInterval(36000)
+        let rows: [[String: Any]] = [
+            ["stepDay": today, "total": 421],
+            ["stepDay": today, "intervals": ["2026-12-28 09:00:00": 104]],
+            ["stepDay": yesterday, "intervals": ["2026-12-27 08:00:00": 211, "2026-12-27 08:15:00": 600]],
+            ["stepDay": today.addingTimeInterval(-2 * 86400), "total": 999],
+            ["stepDay": today.addingTimeInterval(-3 * 86400), "intervals": ["2026-12-27 08:00:00": 200]],
+            ["stepDay": today.addingTimeInterval(-4 * 86400), "intervals": ["2026-12-24 08:00:00": 0]],
+            ["stepDay": today.addingTimeInterval(-5 * 86400), "intervals": ["2026-12-23 08:00:00": 200001]],
+            ["stepDay": today.addingTimeInterval(-7 * 86400), "intervals": ["2026-12-21 08:00:00": 77]]
+        ]
+        let days = QCBandSleep.stepDays(rows, deviceID: id, name: "HK90_4B04", timeZone: StepDates.timeZone, now: now)
+        XCTAssertEqual(days.map(\.steps), [0, 811, 421])
+        XCTAssertEqual(DeviceStepDay.merge(days, into: days).count, 3)
+        let request = DeviceSyncRequest.step(try XCTUnwrap(days.last))
+        XCTAssertEqual(request.device_id, WearableVital.deviceKey(id.uuidString))
+        XCTAssertEqual(request.steps?.steps, 421)
+        XCTAssertEqual(request.record_date, "2026-12-28")
+    }
+
+    func testLatestHK90ReadingsOnlyUseValidSamplesFromConnectedBand() {
+        let now = Date.now
+        func point(_ device: String, _ kind: VitalKind, _ value: Double, _ offset: Double) -> WearableVital {
+            WearableVital(device: device, deviceLabel: "HK90", date: now.addingTimeInterval(offset),
+                          kind: kind, value: value, origin: QCBandSleep.vitalOrigin)
+        }
+        let points = [point("A", .heart, 65, -5), point("B", .heart, 72, -1), point("A", .heart, 57, -60),
+                      point("A", .oxygen, 98, -8), point("A", .oxygen, 255, -1), point("A", .oxygen, 95, 120)]
+        XCTAssertEqual(QCBandSleep.latestReadings(points, device: "A", now: now).map(\.value), [65, 98])
+        XCTAssertEqual(QCBandSleep.latestReadings(points, device: "B", now: now).map(\.value), [72])
+        XCTAssertTrue(QCBandSleep.latestReadings(points, device: nil, now: now).isEmpty)
+    }
+
     func testHK90VitalsUseSameDeviceKeyAndUploadOnlyRealSamples() throws {
         let device = UUID()
         let now = Date(timeIntervalSince1970: 1_800_000_000)
