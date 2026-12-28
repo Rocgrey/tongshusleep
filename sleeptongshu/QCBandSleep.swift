@@ -3,7 +3,22 @@ import CoreFoundation
 import SwiftData
 
 enum QCBandSleep {
-    static let vitalOrigin = "HK90 · 设备历史"
+    #if DEBUG
+    static var testConnection: String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-ui-testing") else { return nil }
+        if args.contains("-ui-testing-hk50-connected") { return "HK50" }
+        return args.contains("-ui-testing-hk90-connected") ? "HK90" : nil
+    }
+    #endif
+
+    static func model(_ name: String?) -> String {
+        let family = DevicePresentation.family(name)
+        return family.isHKBand ? family.title : "手环"
+    }
+
+    static func vitalOrigin(for name: String) -> String { model(name) + " · 设备历史" }
+    static let historyOrigins = Set(["HK90", "HK50"].map { vitalOrigin(for: $0) })
 
     static func stepDays(_ rows: [[String: Any]], deviceID: UUID, name: String,
                          timeZone: TimeZone = .current, now: Date = .now) -> [DeviceStepDay] {
@@ -50,7 +65,7 @@ enum QCBandSleep {
         }
     }
 
-    // The HK90 SDK uses 0 for an empty slot, including the lowest pressure band.
+    // The QCBand SDK uses 0 for an empty slot, including the lowest pressure band.
     static let pressureBands: [(label: String, range: ClosedRange<Int>)] = [
         ("放松", 0...29), ("正常", 30...59), ("中", 60...79), ("高", 80...100)
     ]
@@ -69,6 +84,7 @@ enum QCBandSleep {
         let key = WearableVital.deviceKey(deviceID.uuidString)
         let label = name + " · " + key.prefix(6)
         let earliest = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+        let origin = vitalOrigin(for: name)
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
         for row in rows {
@@ -78,7 +94,7 @@ enum QCBandSleep {
                   let number = row["value"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { continue }
             let value = number.doubleValue
             guard accepts(kind, value) else { continue }
-            let sample = WearableVital(device: key, deviceLabel: label, date: date, kind: kind, value: value, origin: vitalOrigin)
+            let sample = WearableVital(device: key, deviceLabel: label, date: date, kind: kind, value: value, origin: origin)
             if let prior = samples[sample.id], prior.value != value { conflicts.insert(sample.id) }
             samples[sample.id] = sample
         }
@@ -89,10 +105,10 @@ enum QCBandSleep {
 
     static func nightSignals(record: SleepRecord, samples: [WearableVital]) -> BIONightPresentation? {
         guard record.source == .band, let key = deviceKey(record.metadata?.externalID) else { return nil }
-        let hk90 = record.metadata?.externalID?.hasPrefix("qcband:") == true
+        let isQCBand = record.metadata?.externalID?.hasPrefix("qcband:") == true
         let matching = samples.filter {
             $0.device == key && $0.date >= record.start && $0.date < record.end && $0.kind.accepts($0.value)
-                && (!hk90 || (metricKinds.contains($0.kind) && accepts($0.kind, $0.value)))
+                && (!isQCBand || (metricKinds.contains($0.kind) && accepts($0.kind, $0.value)))
         }
         return BIONightPresentation(samples: matching, segments: record.segments)
     }
@@ -132,8 +148,8 @@ enum QCBandSleep {
         var errorDescription: String? {
             switch self {
             case .transfer(let message): message
-            case .emptyHistory: "HK90 最近 7 天没有返回主睡眠。请确认在 QRing 中能看到日期对应的夜间睡眠。"
-            case .invalidHistory: "HK90 已返回历史，但没有通过时间或睡眠分期校验的记录，未保存。"
+            case .emptyHistory: "手环最近 7 天没有返回主睡眠。请确认在 QRing 中能看到日期对应的夜间睡眠。"
+            case .invalidHistory: "手环已返回历史，但没有通过时间或睡眠分期校验的记录，未保存。"
             }
         }
     }

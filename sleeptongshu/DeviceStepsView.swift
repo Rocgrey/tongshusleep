@@ -45,8 +45,9 @@ struct DeviceStepsSummaryView: View {
 
 enum StepDisplaySource: Hashable { case device, health }
 
-struct HK90Signals: View {
+struct HKBandSignals: View {
     let deviceKey: String
+    let model: String
     let selectedDay: String?
     @EnvironmentObject private var store: WearableVitalsStore
     @EnvironmentObject private var steps: DeviceStepsStore
@@ -59,21 +60,21 @@ struct HK90Signals: View {
         let samples = QCBandSleep.latestReadings(readings, device: deviceKey)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(selectedDay == nil ? "HK90 · 最近采样" : "HK90 · 当日采样").font(.subheadline.weight(.semibold))
+                Text(model + (selectedDay == nil ? " · 最近采样" : " · 当日采样")).font(.subheadline.weight(.semibold))
                 Spacer()
                 NavigationLink {
-                    WearableVitalsView(preferredDevice: deviceKey, preferredName: "HK90")
+                    WearableVitalsView(preferredDevice: deviceKey, preferredName: model)
                 } label: {
                     Label("体征记录", systemImage: "waveform.path.ecg").font(.caption).frame(minHeight: 44)
-                }.accessibilityIdentifier("hk90VitalHistory")
+                }.accessibilityIdentifier(model.lowercased() + "VitalHistory")
             }
             if !samples.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 126), spacing: 12)], spacing: 12) {
                     ForEach(samples) { sample in
                         if sample.kind == .stress || sample.kind == .hrv {
-                            NavigationLink { HK90SignalDetail(sample: sample) } label: {
+                            NavigationLink { HKBandSignalDetail(sample: sample) } label: {
                                 reading(sample, opensDetail: true)
-                            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("hk90Open-" + sample.kind.rawValue)
+                            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier(model.lowercased() + "Open-" + sample.kind.rawValue)
                         } else {
                             reading(sample, opensDetail: false)
                         }
@@ -98,7 +99,7 @@ struct HK90Signals: View {
             }.foregroundStyle(kind.nightTint)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(VitalInsights.number(sample.value)).font(.system(size: 24, weight: .semibold, design: .rounded))
-                    .accessibilityIdentifier("hk90Latest-" + kind.rawValue)
+                    .accessibilityIdentifier(model.lowercased() + "Latest-" + kind.rawValue)
                 Text(suffix).font(.caption)
             }.monospacedDigit().foregroundStyle(SleepPalette.ink)
             Text(sample.date.formatted(.dateTime.month().day().hour().minute()))
@@ -109,7 +110,7 @@ struct HK90Signals: View {
     }
 }
 
-private struct HK90SignalDetail: View {
+private struct HKBandSignalDetail: View {
     let sample: WearableVital
     @EnvironmentObject private var store: WearableVitalsStore
     @State private var period = Calendar.Component.day
@@ -217,7 +218,7 @@ private struct HK90SignalDetail: View {
                     if period == .day { AxisValueLabel(format: .dateTime.hour().minute()) }
                     else { AxisValueLabel(format: .dateTime.month().day()) }
                 }
-            }.chartXSelection(value: $selected).frame(height: 195).accessibilityIdentifier("hk90SignalPlot")
+            }.chartXSelection(value: $selected).frame(height: 195).accessibilityIdentifier(QCBandSleep.model(sample.deviceLabel).lowercased() + "SignalPlot")
     }
 
     private func distribution(_ values: [Double]) -> some View {
@@ -244,7 +245,7 @@ private struct HK90SignalDetail: View {
                     }
                 }
             }
-        }.padding(16).background { CanopyCardSurface(tint: tint) }.accessibilityIdentifier("hk90StressDistribution")
+        }.padding(16).background { CanopyCardSurface(tint: tint) }.accessibilityIdentifier(QCBandSleep.model(sample.deviceLabel).lowercased() + "StressDistribution")
     }
 }
 

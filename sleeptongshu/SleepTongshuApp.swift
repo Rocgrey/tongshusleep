@@ -354,8 +354,9 @@ struct RootTabView: View {
                     BIONightPerformanceFixture.make().forEach { context.insert(SleepRecord($0)) }
                 } else if ProcessInfo.processInfo.arguments.contains("-ui-testing-hk90") {
                     var payload = sample.payload
-                    let device = WearableVital.deviceKey("ui-testing-hk90")
-                    let label = "HK90 · 界面测试 · 非本人数据"
+                    let model = QCBandSleep.testConnection ?? "HK90"
+                    let device = WearableVital.deviceKey("ui-testing-" + model.lowercased())
+                    let label = model + " · 界面测试 · 非本人数据"
                     payload.source = .band
                     payload.metadata = SleepMetadata(externalSource: label, externalID: "qcband:\(device):\(Int(payload.start.timeIntervalSince1970))")
                     context.insert(SleepRecord(payload))
@@ -366,7 +367,7 @@ struct RootTabView: View {
                         }
                         try? vitals.merge(readings.map { kind, value in
                             WearableVital(device: device, deviceLabel: label, date: asleep.start, kind: kind,
-                                          value: value, origin: QCBandSleep.vitalOrigin)
+                                          value: value, origin: QCBandSleep.vitalOrigin(for: label))
                         })
                     }
                 } else {

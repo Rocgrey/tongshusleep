@@ -162,12 +162,12 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
         });
     };
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 45 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        finish(nil, @"HK90 读取超时，请保持手环靠近并重试。");
+        finish(nil, @"手环读取超时，请保持手环靠近并重试。");
     });
     [manager addPeripheral:peripheral finished:^(BOOL ready) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (weakSelf.operation != operation) return;
-            if (!ready) { finish(nil, @"HK90 数据通道未就绪，请重新连接。"); return; }
+            if (!ready) { finish(nil, @"手环数据通道未就绪，请重新连接。"); return; }
             NSArray *(^rowsFromDays)(NSDictionary<NSString *, NSArray<QCSleepModel *> *> *) = ^NSArray *(NSDictionary *days) {
                 NSMutableArray *rows = [NSMutableArray array];
                 for (NSInteger day = 0; day <= 6; day++) {
@@ -195,7 +195,7 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
                         finish(rowsFromDays(details), nil);
                     } fail:^{
                         if (fullDayAnswered) finish(@[], nil);
-                        else finish(nil, @"HK90 未能读取睡眠历史，请重试。");
+                        else finish(nil, @"手环未能读取睡眠历史，请重试。");
                     }];
                 });
             };
@@ -210,7 +210,7 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
         });
     }];
 #else
-    completed(nil, @"当前安装包未包含 HK90 SDK。");
+    completed(nil, @"当前安装包未包含 手环 SDK。");
 #endif
 }
 
@@ -440,7 +440,7 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
         });
     }];
 #else
-    completed(@[], @[@"当前安装包未包含 HK90 SDK"]);
+    completed(@[], @[@"当前安装包未包含 手环 SDK"]);
 #endif
 }
 

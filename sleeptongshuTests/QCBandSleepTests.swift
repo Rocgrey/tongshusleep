@@ -2,6 +2,34 @@ import XCTest
 @testable import sleeptongshu
 
 final class QCBandSleepTests: XCTestCase {
+    func testHK50ModelAndRecordsAreSeparateFromHK90() throws {
+        for name in ["HK50_4B04", "hk-50", "HK50-1234", "HK 50", "HK_50"] {
+            XCTAssertEqual(QCBandSleep.model(name), "HK50")
+        }
+        XCTAssertFalse(DevicePresentation.family("HK500").isHKBand)
+        XCTAssertEqual(QCBandSleep.vitalOrigin(for: "HK90_4B04"), "HK90 · 设备历史")
+        let device = UUID()
+        let key = WearableVital.deviceKey(device.uuidString)
+        let now = Date.now
+        let rows: [[String: Any]] = [["kind": "hrv", "date": now, "value": 45]]
+        let hk50 = QCBandSleep.decodeVitals(rows, deviceID: device, name: "HK50_1234", now: now)
+        let hk90 = QCBandSleep.decodeVitals(rows, deviceID: UUID(), name: "HK90", now: now)
+        XCTAssertEqual(hk50.first?.origin, "HK50 · 设备历史")
+        XCTAssertEqual(DeviceSyncRequest.vitalDays(hk50).first?.vitals.first?.unit, "毫秒")
+        XCTAssertEqual(QCBandSleep.latestReadings(hk50 + hk90, device: key, now: now).map(\.device), [key])
+        let night: [[String: Any]] = [["start": "2026-12-22 23:00:00", "end": "2026-12-23 05:00:00", "type": 3]]
+        func record(_ id: UUID, _ model: String) throws -> SleepRecord {
+            let payload = try XCTUnwrap(QCBandSleep.decode([night], deviceID: id, name: model,
+                timeZone: .current, now: Date(timeIntervalSince1970: 1_800_000_000)).first)
+            return SleepRecord(payload)
+        }
+        let first = try record(device, "HK50")
+        let other = try record(UUID(), "HK90")
+        let source = SleepDashboardSource.device
+        XCTAssertEqual(source.records([other, first], connectedKB09: nil, connectedHKBand: key).map(\.id), [first.id])
+        XCTAssertTrue(source.records([other], connectedKB09: nil, connectedHKBand: key).isEmpty)
+    }
+
     func testHK90PressureBandsAndHRVExcludeMissingAndForeignReadings() {
         XCTAssertEqual([0, 1, 29, 30, 59, 60, 79, 80, 100, 101, 255].map { QCBandSleep.pressureBand(Double($0)) },
                        [nil, 0, 0, 1, 1, 2, 2, 3, 3, nil, nil])
@@ -49,7 +77,7 @@ final class QCBandSleepTests: XCTestCase {
         let now = Date.now
         func point(_ device: String, _ kind: VitalKind, _ value: Double, _ offset: Double) -> WearableVital {
             WearableVital(device: device, deviceLabel: "HK90", date: now.addingTimeInterval(offset),
-                          kind: kind, value: value, origin: QCBandSleep.vitalOrigin)
+                          kind: kind, value: value, origin: QCBandSleep.vitalOrigin(for: "HK90"))
         }
         let points = [point("A", .heart, 65, -5), point("B", .heart, 72, -1), point("A", .heart, 57, -60),
                       point("A", .oxygen, 98, -8), point("A", .oxygen, 255, -1), point("A", .oxygen, 95, 120)]
@@ -106,7 +134,7 @@ final class QCBandSleepTests: XCTestCase {
         let key = WearableVital.deviceKey(device.uuidString)
         func sample(_ kind: VitalKind, _ minute: Double, _ value: Double, device: String = key) -> WearableVital {
             WearableVital(device: device, deviceLabel: "test", date: payload.start.addingTimeInterval(minute * 60),
-                          kind: kind, value: value, origin: QCBandSleep.vitalOrigin)
+                          kind: kind, value: value, origin: QCBandSleep.vitalOrigin(for: "HK90"))
         }
         let records = [sample(.heart, 5, 60), sample(.heart, 95, 70), sample(.heart, 40, 180),
                        sample(.heart, 70, 180), sample(.heart, 5, 180, device: "other"),

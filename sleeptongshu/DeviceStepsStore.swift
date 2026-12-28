@@ -52,9 +52,9 @@ struct DeviceStepDay: Codable, Equatable, Identifiable {
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
             let store = DeviceStepsStore(url: nil)
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-ui-testing-hk90-connected") {
-                store.merge([DeviceStepDay(device: WearableVital.deviceKey("ui-testing-hk90"),
-                    deviceName: "HK90 · 界面测试", day: StepDates.format(.now), steps: 3210,
+            if let model = QCBandSleep.testConnection {
+                store.merge([DeviceStepDay(device: WearableVital.deviceKey("ui-testing-" + model.lowercased()),
+                    deviceName: model + " · 界面测试", day: StepDates.format(.now), steps: 3210,
                     readAt: .now, dayBasis: "手环日期")])
             }
             if ProcessInfo.processInfo.arguments.contains("-ui-testing-steps-chart") {
@@ -104,11 +104,11 @@ enum SleepDashboardSource: String, CaseIterable {
         record.isVisible && (self == .all || record.source == (self == .device ? .band : .healthKit))
     }
 
-    func records(_ records: [SleepRecord], connectedKB09: String?, connectedHK90: String? = nil) -> [SleepRecord] {
+    func records(_ records: [SleepRecord], connectedKB09: String?, connectedHKBand: String? = nil) -> [SleepRecord] {
         records.filter { record in
             guard includes(record), record.source != .sample else { return false }
-            if self == .device, let connectedHK90 {
-                return record.metadata?.externalID?.hasPrefix("qcband:\(connectedHK90):") == true
+            if self == .device, let connectedHKBand {
+                return record.metadata?.externalID?.hasPrefix("qcband:\(connectedHKBand):") == true
             }
             guard self == .device, let connectedKB09 else { return true }
             return record.metadata?.externalID?.hasPrefix("kb09:\(connectedKB09):") == true

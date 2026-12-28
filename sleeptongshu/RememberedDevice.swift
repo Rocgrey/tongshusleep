@@ -2,9 +2,17 @@ import Foundation
 
 enum DevicePresentation {
     enum WearableFamily {
-        case bio7349, e910, hk90, kb09, other
+        case bio7349, e910, hk90, hk50, kb09, other
+        var isHKBand: Bool { self == .hk90 || self == .hk50 }
         var title: String {
-            switch self { case .bio7349: "BIO-7349"; case .e910: "E910"; case .hk90: "HK90"; case .kb09: "KB09"; case .other: "蓝牙设备" }
+            switch self {
+            case .bio7349: "BIO-7349"
+            case .e910: "E910"
+            case .hk90: "HK90"
+            case .hk50: "HK50"
+            case .kb09: "KB09"
+            case .other: "蓝牙设备"
+            }
         }
     }
     static func family(_ raw: String?) -> WearableFamily {
@@ -12,6 +20,7 @@ enum DevicePresentation {
         if BIOAutoConnectionPolicy.recognizes(raw ?? "") { return .bio7349 }
         if value.hasPrefix("e910") { return .e910 }
         if value.hasPrefix("hk90") { return .hk90 }
+        if let raw, raw.range(of: #"(?i)^\s*HK[-_ ]?50(?![0-9])"#, options: .regularExpression) != nil { return .hk50 }
         if let raw, raw.range(of: #"(?i)^\s*KB[-_ ]?09(?![0-9])"#, options: .regularExpression) != nil { return .kb09 }
         return .other
     }
