@@ -70,6 +70,9 @@ final class RingScanner: NSObject, ObservableObject {
     var saveQCBandVitals: (([WearableVital]) throws -> Void)?
     private var didStartQCBandOnConnection = false
     private let qcBand = STQCBandBridge()
+    private var playbackWatch: SmartSleepStop?
+    private var playbackReadStarted: Date?
+    private var nextPlaybackRead = Date.distantPast
     @Published private(set) var kb09NeedsBinding = false
     @Published private(set) var isReadingKB09 = false
     @Published private(set) var kb09Summary: String?
@@ -256,6 +259,7 @@ final class RingScanner: NSObject, ObservableObject {
     func inspectDevice() {
         if kb09Key != nil { syncKB09(); return }
         guard let connected, connected.state == .connected, !isInspecting, !isReadingQCBand, !isLocatingHKBand else { return }
+        stopPlaybackWatch()
         if canControlHKBand { didStartQCBandOnConnection = false }
         inspectionTimeout?.cancel()
         wearable.cancel()
@@ -426,6 +430,7 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func disconnect(userInitiated: Bool = true) {
+        stopPlaybackWatch()
         let usingKB09 = DevicePresentation.family(selectedName) == .kb09
         kb09Task?.cancel()
         kb09Task = nil
@@ -568,8 +573,75 @@ final class RingScanner: NSObject, ObservableObject {
     var hkBandKey: String? { canControlHKBand ? qcBandDeviceKey : nil }
     var dashboardDeviceKey: String? { kb09Key ?? hkBandKey }
 
+    // Called by the audio clock only while an opted-in track is actually playing.
+    func playbackSleep(at now: Date) -> SmartSleepStop? {
+        guard let connected, connected.state == .connected, !isReadingQCBand, !isLocatingHKBand else {
+            stopPlaybackWatch()
+            return nil
+        }
+        if let started = playbackReadStarted, now.timeIntervalSince(started) > 30 {
+            stopPlaybackWatch()
+            nextPlaybackRead = now.addingTimeInterval(90)
+            return nil
+        }
+        if playbackWatch == nil {
+            guard now >= nextPlaybackRead, canControlHKBand else { return nil }
+            playbackWatch = SmartSleepStop(started: now)
+            playbackReadStarted = now
+            let watching = qcBand.watchSleep(peripheral: connected) { [weak self] event, value in
+                guard let self, self.playbackWatch != nil else { return }
+                if event == .ready || event == .refresh {
+                    if event == .ready { self.playbackReadStarted = nil }
+                    // Some firmware echoes a sleep-update event in response to a read.
+                    if event == .refresh && self.nextPlaybackRead.timeIntervalSinceNow > 75 { return }
+                    self.readPlaybackStages(at: .now)
+                } else {
+                    self.playbackWatch?.receive(event, value: value, now: .now)
+                }
+            }
+            if !watching {
+                playbackWatch = nil
+                playbackReadStarted = nil
+                nextPlaybackRead = now.addingTimeInterval(90)
+            }
+        } else if now >= nextPlaybackRead {
+            readPlaybackStages(at: now)
+        }
+        playbackWatch?.refresh(at: now)
+        return playbackWatch
+    }
+
+    private func readPlaybackStages(at now: Date) {
+        guard playbackReadStarted == nil, playbackWatch != nil else { return }
+        playbackReadStarted = now
+        nextPlaybackRead = now.addingTimeInterval(90)
+        qcBand.readPlaybackSleep { [weak self] nights in
+            guard let self, self.playbackWatch != nil else { return }
+            self.playbackReadStarted = nil
+            let received = Date.now
+            let segments = nights.flatMap { QCBandSleep.playbackSegments($0, now: received) }
+            self.playbackWatch?.evaluate(segments, now: received)
+            #if DEBUG
+            print("SmartStop queryCompleted=\(segments != nil)")
+            #endif
+        }
+    }
+
+    func stopPlaybackWatch() {
+        if playbackWatch != nil {
+            qcBand.cancel()
+            #if DEBUG
+            print("SmartStop released")
+            #endif
+        }
+        playbackWatch = nil
+        playbackReadStarted = nil
+        nextPlaybackRead = .distantPast
+    }
+
     func locateHKBand() {
         guard canControlHKBand, !isLocatingHKBand, !isReadingQCBand, let peripheral = connected else { return }
+        stopPlaybackWatch()
         isLocatingHKBand = true
         hkBandLocationMessage = nil
         qcBand.locate(peripheral: peripheral) { [weak self] sent in
@@ -582,6 +654,7 @@ final class RingScanner: NSObject, ObservableObject {
     func measureHKBand() {
         guard canControlHKBand, !isLocatingHKBand, !isReadingQCBand, let peripheral = connected,
               let name = connectedName, let saveQCBandVitals else { return }
+        stopPlaybackWatch()
         isReadingQCBand = true
         hkBandMeasurementMessage = nil
         hkBandLocationMessage = nil
@@ -632,6 +705,7 @@ final class RingScanner: NSObject, ObservableObject {
     func syncQCBand() {
         guard canReadQCBand, !isReadingQCBand, !isLocatingHKBand, let peripheral = connected, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals else { return }
+        stopPlaybackWatch()
         didStartQCBandOnConnection = true
         isReadingQCBand = true
         qcBandSummary = nil

@@ -8,7 +8,7 @@
     <key>SleepEmailRecoveryEnabled</key><string>$(SLEEP_EMAIL_RECOVERY_ENABLED)</string>
     <key>SleepAPNSEnvironment</key><string>$(SLEEP_APNS_ENVIRONMENT)</string>
     <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.rocgrey.sleeptongshu</string><key>CFBundleURLSchemes</key><array><string>sleeptongshu</string></array></dict></array>
-    <key>UIBackgroundModes</key><array><string>audio</string></array>
+    <key>UIBackgroundModes</key><array><string>audio</string><string>bluetooth-central</string></array>
     <key>SleepHealthKitEnabled</key><string>$(SLEEP_HEALTHKIT_ENABLED)</string>
     <key>NSMicrophoneUsageDescription</key><string>主动开启手机监测后在本机分析声音与疑似鼾声；另行同意后保存候选语音片段，仅保存在本机，可回听、删除和主动导出。</string>
     <key>NSMotionUsageDescription</key><string>手机监测使用加速度传感器观察床面体动，辅助估算安静时段。</string>

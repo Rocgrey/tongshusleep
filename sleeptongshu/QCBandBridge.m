@@ -23,6 +23,9 @@
 @property (nonatomic, strong) NSObject *operation;
 @property (nonatomic, weak) id<CBPeripheralDelegate> previousDelegate;
 @property (nonatomic, copy) dispatch_block_t stopMeasurement;
+@property (nonatomic) BOOL watchingSleep;
+@property (nonatomic) BOOL sleepReady;
+@property (nonatomic, strong) NSObject *sleepQuery;
 @end
 
 @implementation STQCBandBridge
@@ -146,6 +149,95 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
 #endif
 }
 
+#if SLEEP_QCBAND
+static NSArray *STSleepRows(NSDictionary *days, NSInteger oldest, BOOL includeNaps) {
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSInteger day = 0; day <= oldest; day++) {
+        NSArray<QCSleepModel *> *night = days[@(day).stringValue];
+        if (!night.count) continue;
+        NSMutableArray *segments = [NSMutableArray array];
+        if (night.count <= 1440) {
+            for (QCSleepModel *segment in night) {
+                if (!includeNaps && segment.isMidday) continue;
+                [segments addObject:@{@"start": segment.happenDate ?: @"", @"end": segment.endTime ?: @"",
+                                      @"type": @(segment.type)}];
+            }
+        }
+        [rows addObject:segments];
+    }
+    return rows;
+}
+#endif
+
+// Keep the SDK delegate only while listening. The sleep-update byte is NOT a stage.
+- (BOOL)watchSleep:(CBPeripheral *)peripheral event:(void (^)(STQCSleepEvent, NSInteger))event {
+#if SLEEP_QCBAND
+    if (self.operation || peripheral.state != CBPeripheralStateConnected) return NO;
+    NSObject *token = [NSObject new];
+    self.operation = token;
+    self.peripheral = peripheral;
+    self.previousDelegate = peripheral.delegate;
+    self.watchingSleep = YES;
+    QCSDKManager *manager = QCSDKManager.shareInstance;
+    manager.debug = NO;
+    __weak typeof(self) weakSelf = self;
+    [manager addPeripheral:peripheral finished:^(BOOL ready) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weakSelf.operation != token || !ready) return;
+            weakSelf.sleepReady = YES;
+            QCSDKManager.shareInstance.watchDataUpdateReport = ^(QCDeviceDataUpdateReport type, NSInteger value) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (weakSelf.operation != token) return;
+                    switch (type) {
+                        case QCDeviceDataUpdateSleep: event(STQCSleepEventRefresh, 0); break;
+                        case QCDeviceDataUpdateTriAxisActivitySleep: event(STQCSleepEventMovement, value); break;
+                        case QCDeviceDataUpdateDeviceHeartRateResult: event(STQCSleepEventPulse, value); break;
+                        case QCDeviceDataUpdateHeartRateWearStatus: event(STQCSleepEventWear, value); break;
+                        default: break;
+                    }
+                });
+            };
+            event(STQCSleepEventReady, 0);
+        });
+    }];
+    return YES;
+#else
+    return NO;
+#endif
+}
+
+- (void)readPlaybackSleep:(void (^)(NSArray<NSArray<NSDictionary<NSString *, id> *> *> * _Nullable))completed {
+#if SLEEP_QCBAND
+    if (!self.sleepReady || self.sleepQuery) return;
+    NSObject *query = [NSObject new];
+    self.sleepQuery = query;
+    __weak typeof(self) weakSelf = self;
+    void (^finish)(NSArray *) = ^(NSArray *rows) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weakSelf.sleepQuery != query) return;
+            weakSelf.sleepQuery = nil;
+            completed(rows);
+        });
+    };
+    // Include yesterday for sessions crossing midnight. Never persist these provisional rows.
+    void (^fallback)(void) = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weakSelf.sleepQuery != query) return;
+            [QCSDKCmdCreator getSleepDetailDataFromDay:1 sleepDatas:^(NSDictionary *days) {
+                finish(STSleepRows(days, 1, YES));
+            } fail:^{ finish(nil); }];
+        });
+    };
+    [QCSDKCmdCreator getFulldaySleepDetailDataFromDay:1 sleepDatas:^(NSDictionary *days, NSDictionary *naps) {
+        NSArray *rows = [STSleepRows(days, 1, YES) arrayByAddingObjectsFromArray:STSleepRows(naps, 1, YES)];
+        if (rows.count) finish(rows);
+        else fallback();
+    } fail:fallback];
+#else
+    completed(nil);
+#endif
+}
+
 - (void)readPeripheral:(CBPeripheral *)peripheral
               completed:(void (^)(NSArray<NSArray<NSDictionary<NSString *, id> *> *> * _Nullable, NSString * _Nullable))completed {
 #if SLEEP_QCBAND
@@ -175,31 +267,11 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (weakSelf.operation != operation) return;
             if (!ready) { finish(nil, @"手环数据通道未就绪，请重新连接。"); return; }
-            NSArray *(^rowsFromDays)(NSDictionary<NSString *, NSArray<QCSleepModel *> *> *) = ^NSArray *(NSDictionary *days) {
-                NSMutableArray *rows = [NSMutableArray array];
-                for (NSInteger day = 0; day <= 6; day++) {
-                    NSArray<QCSleepModel *> *night = days[[@(day) stringValue]];
-                    if (!night.count) continue;
-                    NSMutableArray *segments = [NSMutableArray array];
-                    if (night.count <= 1440) {
-                        for (QCSleepModel *segment in night) {
-                            if (segment.isMidday) continue;
-                            // The bulk APIs provide segment timestamps directly; the real*
-                            // helpers are documented for the separate indexed-detail API.
-                            [segments addObject:@{@"start": segment.happenDate ?: @"",
-                                                  @"end": segment.endTime ?: @"",
-                                                  @"type": @(segment.type)}];
-                        }
-                    }
-                    [rows addObject:segments];
-                }
-                return rows;
-            };
             void (^fallback)(BOOL) = ^(BOOL fullDayAnswered) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (weakSelf.operation != operation) return;
                     [QCSDKCmdCreator getSleepDetailDataFromDay:6 sleepDatas:^(NSDictionary *details) {
-                        finish(rowsFromDays(details), nil);
+                        finish(STSleepRows(details, 6, NO), nil);
                     } fail:^{
                         if (fullDayAnswered) finish(@[], nil);
                         else finish(nil, @"手环未能读取睡眠历史，请重试。");
@@ -210,7 +282,7 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
                 sleepDatas:^(NSDictionary<NSString *, NSArray<QCSleepModel *> *> *sleeps,
                              NSDictionary<NSString *, NSArray<QCSleepModel *> *> *naps) {
                     (void)naps;
-                    NSArray *rows = rowsFromDays(sleeps);
+                    NSArray *rows = STSleepRows(sleeps, 6, NO);
                     if (rows.count) { finish(rows, nil); return; }
                     fallback(YES);
                 } fail:^{ fallback(NO); }];
@@ -511,6 +583,12 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
         self.stopMeasurement = nil;
     }
 #if SLEEP_QCBAND
+    if (self.watchingSleep) {
+        QCSDKManager.shareInstance.watchDataUpdateReport = nil;
+        self.sleepQuery = nil;
+        self.sleepReady = NO;
+        self.watchingSleep = NO;
+    }
     if (self.peripheral) {
         [[QCSDKManager shareInstance] removePeripheral:self.peripheral];
         self.peripheral.delegate = self.previousDelegate;

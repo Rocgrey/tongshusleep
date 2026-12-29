@@ -245,6 +245,7 @@ struct RootTabView: View {
         }
         .environmentObject(scanner.encryptedBand)
         .onAppear {
+            WhiteNoisePlayer.shared.scanner = scanner
             scanner.saveQCBandSleep = { [context] in try QCBandSleep.save($0, in: context) }
             scanner.saveQCBandVitals = { [weak vitals] in
                 guard let vitals else { throw CancellationError() }

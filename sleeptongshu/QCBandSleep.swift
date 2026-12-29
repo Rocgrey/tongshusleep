@@ -173,31 +173,50 @@ enum QCBandSleep {
         return records.isEmpty ? .failure(.invalidHistory) : .success(records)
     }
 
-    static func decode(_ nights: [[[String: Any]]], deviceID: UUID, name: String,
-                       timeZone: TimeZone = .current, now: Date = .now) -> [SleepPayload] {
+    private static func stageClock(_ timeZone: TimeZone) -> DateFormatter {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.calendar = Calendar(identifier: .gregorian)
         clock.timeZone = timeZone
         clock.dateFormat = "yyyy-MM-dd HH:mm:ss"
         clock.isLenient = false
+        return clock
+    }
+
+    private static func segment(_ row: [String: Any], clock: DateFormatter, now: Date) -> SleepSegment? {
+        guard let from = row["start"] as? String, let to = row["end"] as? String,
+              let type = row["type"] as? Int, let start = clock.date(from: from),
+              let end = clock.date(from: to), clock.string(from: start) == from, clock.string(from: end) == to,
+              start < end, end <= now else { return nil }
+        let stage: SleepStage = switch type {
+        case 1: .awake
+        case 2: .light
+        case 3: .deep
+        case 4: .rem
+        default: .unobserved
+        }
+        return SleepSegment(stage: stage, start: start, end: end)
+    }
+
+    static func playbackSegments(_ nights: [[[String: Any]]], now: Date) -> [SleepSegment]? {
+        let clock = stageClock(.current)
+        var result: [SleepSegment] = []
+        for night in nights {
+            guard !night.isEmpty, night.count <= 1440 else { return nil }
+            for row in night {
+                guard let item = segment(row, clock: clock, now: now) else { return nil }
+                result.append(item)
+            }
+        }
+        return result
+    }
+
+    static func decode(_ nights: [[[String: Any]]], deviceID: UUID, name: String,
+                       timeZone: TimeZone = .current, now: Date = .now) -> [SleepPayload] {
+        let clock = stageClock(timeZone)
         var results: [UUID: SleepPayload] = [:]
         for night in nights.prefix(7) where !night.isEmpty && night.count <= 1440 {
-            let intervals = night.compactMap { row -> SleepSegment? in
-                guard let from = row["start"] as? String, let to = row["end"] as? String,
-                      let type = row["type"] as? Int, let start = clock.date(from: from),
-                      let end = clock.date(from: to), clock.string(from: start) == from, clock.string(from: end) == to,
-                      start < end, end <= now else { return nil }
-                let stage: SleepStage
-                switch type {
-                case 1: stage = .awake
-                case 2: stage = .light
-                case 3: stage = .deep
-                case 4: stage = .rem
-                default: stage = .unobserved
-                }
-                return SleepSegment(stage: stage, start: start, end: end)
-            }.sorted { $0.start < $1.start }
+            let intervals = night.compactMap { segment($0, clock: clock, now: now) }.sorted { $0.start < $1.start }
             guard intervals.count == night.count, let start = intervals.first?.start,
                   let end = intervals.last?.end, end.timeIntervalSince(start) <= 86400,
                   intervals.contains(where: { $0.stage.isAsleep }) else { continue }

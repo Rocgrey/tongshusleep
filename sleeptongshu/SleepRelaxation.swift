@@ -133,6 +133,15 @@ struct BreathingView: View {
 
 @MainActor final class WhiteNoisePlayer: ObservableObject {
     static let shared = WhiteNoisePlayer()
+    weak var scanner: RingScanner?
+    @Published var smartStop = UserDefaults.standard.bool(forKey: "smartSleepStop") {
+        didSet {
+            UserDefaults.standard.set(smartStop, forKey: "smartSleepStop")
+            if !smartStop { resetWatch(); if playing { applyVolume() } }
+        }
+    }
+    @Published private(set) var sleepEvidence: SmartSleepStop.Evidence?
+    private var smartGain: Float = 1
     @Published private(set) var playing = false
     @Published private(set) var message: String?
     @Published var volume: Float = 0.35 { didSet { applyVolume() } }
@@ -185,7 +194,16 @@ struct BreathingView: View {
                     guard let self, let end = self.deadline else { return }
                     let remaining = end.timeIntervalSinceNow
                     if remaining <= 0 { self.stop(); return }
-                    if self.playing { self.applyVolume() }
+                    if self.playing {
+                        if self.smartStop {
+                            let now = Date.now
+                            let watch = self.scanner?.playbackSleep(at: now)
+                            if self.sleepEvidence != watch?.evidence { self.sleepEvidence = watch?.evidence }
+                            self.smartGain = watch?.gain(at: now) ?? 1
+                            if self.smartGain <= 0 { self.stop(); return }
+                        }
+                        self.applyVolume()
+                    }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
@@ -203,10 +221,35 @@ struct BreathingView: View {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "晚上好 · " + sound.title, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1 : 0]
         return playing
     }
-    private var targetVolume: Float { volume * AudioCountdown.gain(remaining: deadline?.timeIntervalSinceNow ?? 0) }
+    private var targetVolume: Float {
+        volume * min(smartGain, AudioCountdown.gain(remaining: deadline?.timeIntervalSinceNow ?? 0))
+    }
+    private func resetWatch() {
+        scanner?.stopPlaybackWatch()
+        smartGain = 1
+        sleepEvidence = nil
+    }
     private func applyVolume() { player?.setVolume(targetVolume, fadeDuration: 0.25) }
-    func pause() { player?.pause(); playing = false; MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0 }
-    func stop() { operation = UUID(); loading = false; rendering?.cancel(); rendering = nil; task?.cancel(); task = nil; player?.stop(); playing = false; deadline = nil; MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; AudioCoordinator.shared.endPlayback(owner: owner) }
+    func pause() {
+        resetWatch()
+        player?.pause()
+        playing = false
+        MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] = 0
+    }
+    func stop() {
+        resetWatch()
+        operation = UUID()
+        loading = false
+        rendering?.cancel()
+        rendering = nil
+        task?.cancel()
+        task = nil
+        player?.stop()
+        playing = false
+        deadline = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        AudioCoordinator.shared.endPlayback(owner: owner)
+    }
     nonisolated private static func render(_ sound: GroveNoise, to url: URL) throws {
         let rate = 22050.0, samples = sound.samples()
         try Task.checkCancellation()
@@ -222,6 +265,7 @@ struct BreathingView: View {
 }
 struct WhiteNoiseView: View {
     var initialNeed: SleepSoundNeed? = nil
+    @EnvironmentObject private var scanner: RingScanner
     @StateObject private var audio = WhiteNoisePlayer.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var minutes = 30
@@ -301,9 +345,37 @@ struct WhiteNoiseView: View {
             HStack { Image(systemName: "speaker.wave.1"); Slider(value: $audio.volume, in: 0...1).accessibilityLabel("音量"); Image(systemName: "speaker.wave.3") }.tint(GroveColor.coral.tint)
             Picker(selection: $minutes) { ForEach([5,15,30,45,60,90], id: \.self) { Text("\($0) 分钟").tag($0) } } label: { Label("关闭定时", systemImage: "timer") }
                 .pickerStyle(.menu).disabled(audio.deadline != nil).accessibilityIdentifier("noiseTimer")
-            if let end = audio.deadline { Label("\(end.formatted(date: .omitted, time: .shortened)) 停止",systemImage: "timer").font(.caption).foregroundStyle(SleepPalette.muted) }
+            if let end = audio.deadline {
+                Label((audio.smartStop ? "最晚 " : "") + end.formatted(date: .omitted, time: .shortened) + " 停止", systemImage: "timer")
+                    .font(.caption).foregroundStyle(SleepPalette.muted)
+            }
+            Divider()
+            HStack(spacing: 8) {
+                Toggle(isOn: $audio.smartStop) {
+                    Label("智能入睡停播", systemImage: "moon.zzz.fill").font(.subheadline.weight(.semibold))
+                }.tint(SleepPalette.teal).accessibilityIdentifier("smartSleepStop")
+                Button {
+                    help = MetricHelp(title: "智能入睡停播", body: "播放时读取 HK50 或 HK90 的本次睡眠分期。连续睡眠满 5 分钟后，声音在 3 分钟内渐弱停止。\n\n分期未更新时，仅在手环持续报告睡眠体动且心率下降并趋稳时辅助推测入睡。推测可能有误，不写入睡眠报告。\n\n手环断开或未收到有效睡眠信号时，按原定时停止。部分手环会在醒后才提供分期。")
+                } label: {
+                    Image(systemName: "info.circle").frame(width: 44, height: 44)
+                }.accessibilityLabel("智能入睡停播说明")
+            }
+            if audio.smartStop {
+                Text(smartStatus).font(.caption).foregroundStyle(SleepPalette.muted)
+                    .accessibilityIdentifier("smartSleepStatus")
+            }
             if let message = audio.message { Text(message).font(.caption).foregroundStyle(SleepPalette.rose) }
         }.groveWash(.lavender)
+    }
+
+    private var smartStatus: String {
+        guard scanner.hkBandKey != nil else { return "未连接 HK50 / HK90，按定时停止" }
+        if !audio.playing { return scanner.hkModel + " 已连接" }
+        switch audio.sleepEvidence {
+        case .stages: return "手环已记录睡眠，声音渐弱中"
+        case .estimated: return "推测已入睡，声音渐弱中"
+        case nil: return scanner.hkModel + " · 等待睡眠信号，定时仍有效"
+        }
     }
 }
 

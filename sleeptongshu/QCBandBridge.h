@@ -2,6 +2,13 @@
 #import <CoreBluetooth/CoreBluetooth.h>
 
 NS_ASSUME_NONNULL_BEGIN
+typedef NS_ENUM(NSInteger, STQCSleepEvent) {
+    STQCSleepEventReady,
+    STQCSleepEventRefresh,
+    STQCSleepEventMovement,
+    STQCSleepEventPulse,
+    STQCSleepEventWear
+};
 typedef NS_ENUM(NSInteger, STQCMeasurement) {
     STQCMeasurementHeart,
     STQCMeasurementOxygen,
@@ -10,6 +17,9 @@ typedef NS_ENUM(NSInteger, STQCMeasurement) {
 @interface STQCBandBridge : NSObject
 + (BOOL)isAvailable;
 + (BOOL)matchesServices:(NSArray<NSString *> *)services NS_SWIFT_NAME(matches(services:));
+- (BOOL)watchSleep:(CBPeripheral *)peripheral event:(void (^)(STQCSleepEvent, NSInteger))event
+    NS_SWIFT_NAME(watchSleep(peripheral:event:));
+- (void)readPlaybackSleep:(void (^)(NSArray<NSArray<NSDictionary<NSString *, id> *> *> * _Nullable))completed;
 - (void)readBatteryForPeripheral:(CBPeripheral *)peripheral
                       completed:(void (^)(NSNumber * _Nullable, BOOL))completed NS_SWIFT_NAME(readBattery(peripheral:completed:));
 - (void)locatePeripheral:(CBPeripheral *)peripheral

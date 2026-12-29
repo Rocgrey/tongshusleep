@@ -11,8 +11,15 @@ final class SleepAudioUITests: XCTestCase {
             XCTAssertTrue(app.buttons["noisePlayPause"].waitForExistence(timeout: 10))
             app.buttons["noisePlayPause"].tap()
             XCTAssertTrue(app.staticTexts["正在陪伴你"].waitForExistence(timeout: 8))
+            let smart = app.switches["smartSleepStop"]
+            XCTAssertTrue(smart.waitForExistence(timeout: 5))
+            if smart.value as? String != "1" { smart.coordinate(withNormalizedOffset: .init(dx: 0.94, dy: 0.5)).tap() }
+            XCTAssertTrue(app.staticTexts["smartSleepStatus"].waitForExistence(timeout: 4))
+            XCTAssertTrue(app.staticTexts["smartSleepStatus"].label.contains("按定时停止"))
             let playing = XCTAttachment(screenshot: app.screenshot())
             playing.name = "licensed-audio-" + mode + "-test-data"; playing.lifetime = .keepAlways; add(playing)
+            smart.coordinate(withNormalizedOffset: .init(dx: 0.94, dy: 0.5)).tap()
+            XCTAssertTrue(app.staticTexts["smartSleepStatus"].waitForNonExistence(timeout: 3))
             app.buttons["noisePlayPause"].tap()
             XCTAssertTrue(app.buttons["noisePlayPause"].label.contains("播放"))
             XCTAssertFalse(app.buttons["currentSoundCredits"].exists)
