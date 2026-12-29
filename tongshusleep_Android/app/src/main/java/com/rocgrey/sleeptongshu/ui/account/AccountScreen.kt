@@ -127,7 +127,7 @@ private fun SignedInPanel(session: com.rocgrey.sleeptongshu.core.auth.SavedSessi
             Text("让夜晚，慢慢安静下来",fontSize=14.sp,color=palette.muted)
         }
         Text("晚上好", fontSize=32.sp, lineHeight=40.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=palette.ink)
-        Text(when(mode) { 1 -> "创建账号，记录每一晚的自己";2 -> "找回密码";else -> "欢迎回来，今晚也好好休息" },color=palette.muted,fontSize=15.sp)
+        Text("我的账号",color=palette.muted,fontSize=15.sp)
         Surface(shape = RoundedCornerShape(16.dp), color = palette.surface, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(user.username, style = MaterialTheme.typography.titleMedium, color = palette.ink)

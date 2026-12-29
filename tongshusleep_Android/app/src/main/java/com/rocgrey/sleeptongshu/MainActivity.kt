@@ -91,7 +91,7 @@ fun RootView() {
                 },
             )
         } else if (account !is com.rocgrey.sleeptongshu.core.auth.AccountState.SignedIn) {
-            androidx.compose.activity.compose.BackHandler { showOpening = true }
+            androidx.activity.compose.BackHandler { showOpening = true }
             androidx.compose.foundation.layout.Box(Modifier.safeDrawingPadding().imePadding()) {
                 com.rocgrey.sleeptongshu.ui.account.AccountScreen()
             }
