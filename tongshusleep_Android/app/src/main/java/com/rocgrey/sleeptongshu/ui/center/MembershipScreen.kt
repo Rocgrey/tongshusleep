@@ -55,7 +55,8 @@ private data class MembershipPlanDto(
 )
 
 @Serializable
-private data class MembershipStatusDto(
+internal data class MembershipStatusDto(
+    @SerialName("user_id") val userId: Long,
     val active: Boolean = false,
     val plan: String? = null,
     @SerialName("expires_at") val expiresAt: Double? = null,
@@ -65,11 +66,21 @@ private data class MembershipStatusDto(
     @SerialName("sync_message") val syncMessage: String? = null,
 )
 
+internal fun MembershipStatusDto.validNow() = active &&
+    (expiresAt?.let { it > System.currentTimeMillis() / 1000.0 } ?: (plan == "lifetime"))
+
+internal suspend fun currentMembership(store: com.rocgrey.sleeptongshu.core.auth.AccountStore): MembershipStatusDto {
+    val owner = store.state.value as? AccountState.SignedIn ?: error("请先登录")
+    val result = store.client.get<MembershipStatusDto>("membership/me")
+    check(store.state.value == owner && result.userId == owner.session.user.id) { "登录账号已变化，请重试" }
+    return result
+}
+
 private val json = Json { ignoreUnknownKeys = true }
 
 private fun statusTitle(status: MembershipStatusDto?): String {
     val s = status ?: return "睡眠会员"
-    val active = s.active && (s.expiresAt == null || s.expiresAt > System.currentTimeMillis() / 1000.0 || s.plan == "lifetime")
+    val active = s.validNow()
     if (!active) return "普通会员"
     return s.title?.takeIf { it.isNotBlank() }
         ?: when (s.plan) {
@@ -88,10 +99,11 @@ fun MembershipScreen() {
     val nav = LocalRootNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val state by container.accountStore.state.collectAsStateWithLifecycle(initialValue = AccountState.Restoring)
+    val state by container.accountStore.state.collectAsStateWithLifecycle()
     val signedIn = state is AccountState.SignedIn
 
-    var status by remember { mutableStateOf<MembershipStatusDto?>(null) }
+    var requestId by remember(state) { mutableStateOf("") }
+    var status by remember(state) { mutableStateOf<MembershipStatusDto?>(null) }
     var plans by remember { mutableStateOf<List<MembershipPlanDto>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -103,7 +115,7 @@ fun MembershipScreen() {
         scope.launch {
             loading = true; message = null
             runCatching {
-                val me = json.decodeFromString<MembershipStatusDto>(container.accountStore.client.request("GET", "membership/me"))
+                val me = currentMembership(container.accountStore)
                 status = me
                 message = me.syncMessage
             }.onFailure { message = it.message ?: "同步会员失败，请稍后重试" }
@@ -120,7 +132,7 @@ fun MembershipScreen() {
         }
     }
 
-    LaunchedEffect(signedIn) { if (signedIn) refresh() }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { refresh() }
 
     LaunchedEffect(countdown) {
         if (countdown <= 0) return@LaunchedEffect
@@ -138,7 +150,8 @@ fun MembershipScreen() {
         scope.launch {
             loading = true; message = null
             runCatching {
-                container.accountStore.client.request("POST", "membership/phone/request", "{}")
+                val result = container.accountStore.client.request("POST", "membership/phone/request", "{}")
+                requestId = org.json.JSONObject(result).getString("request_id")
                 countdown = 60
                 message = "验证码已发送，请查收短信"
             }.onFailure { message = it.message ?: "发送验证码失败" }
@@ -154,7 +167,7 @@ fun MembershipScreen() {
                 container.accountStore.client.request(
                     "POST",
                     "membership/phone/confirm",
-                    "{\"code\":\"$code\"}",
+                    org.json.JSONObject().put("request_id", requestId).put("code", code).toString(),
                 )
                 code = ""
                 message = "验证成功，正在同步会员权益"
@@ -177,7 +190,7 @@ fun MembershipScreen() {
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { refresh() }, modifier = Modifier.weight(1f), enabled = !loading) { Text("同步权益") }
-                OutlinedButton(onClick = { refresh() }, modifier = Modifier.weight(1f), enabled = !loading) { Text("重试同步") }
+
             }
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -187,7 +200,7 @@ fun MembershipScreen() {
                 Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(statusTitle(status), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.awake)
                     val exp = status?.expiresAt
-                    if (status?.plan == "lifetime") {
+                    if (status?.plan == "lifetime" && status?.validNow() == true) {
                         Text("长期有效", style = MaterialTheme.typography.bodyMedium, color = palette.muted)
                     } else if (exp != null && exp > 0) {
                         Text(
@@ -200,7 +213,9 @@ fun MembershipScreen() {
             }
 
             // 手机号验证码同步官网会员
-            if (status?.hasPhone != false) {
+            Text("网站与 App，同一手机号共享会员", color = palette.ink)
+            if (status?.hasPhone == true && status?.phoneVerified == false) {
+                Text("若一直使用旧登录，请先用同一手机号重新登录；仅未验证的账号需要短信核验。", color = palette.muted)
                 Text("验证手机号，同步已有会员", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
                 OutlinedTextField(
                     value = code,
@@ -210,12 +225,12 @@ fun MembershipScreen() {
                     singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { confirmCode() }, enabled = code.length == 6 && !loading, modifier = Modifier.weight(1f)) { Text("验证并同步") }
+                    Button(onClick = { confirmCode() }, enabled = requestId.isNotEmpty() && code.length == 6 && !loading, modifier = Modifier.weight(1f)) { Text("验证并同步") }
                     OutlinedButton(onClick = { requestCode() }, enabled = countdown <= 0 && !loading, modifier = Modifier.weight(1f)) {
                         Text(if (countdown > 0) "$countdown 秒后可重发" else "获取短信验证码")
                     }
                 }
-            } else {
+            } else if (status?.hasPhone == false) {
                 Text("此账号尚未绑定手机号，请联系管理员核实绑定。", style = MaterialTheme.typography.bodySmall, color = palette.muted)
             }
 

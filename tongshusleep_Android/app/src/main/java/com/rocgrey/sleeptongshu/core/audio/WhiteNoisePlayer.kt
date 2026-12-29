@@ -20,18 +20,18 @@ import java.util.Locale
 
 /**
  * 白噪音播放器（对应 iOS WhiteNoisePlayer）：
- * - 程序生成 6 秒白噪 wav（22050Hz，LCG 伪随机），缓存复用
+ * - 共享本地录音和两种离线合成噪声
  * - MediaPlayer 循环播放 + 音频焦点（保持播放）
  * - 定时停止（5/15/30/45/60/90 分钟），最后 10 秒线性渐弱
  */
 object WhiteNoisePlayer {
 
     private const val SAMPLE_RATE = 22050
-    private const val WAVE_SECONDS = 6
+    private const val WAVE_SECONDS = 32
     private const val TICK_MS = 200L
     private const val FADE_SECONDS = 10.0
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying
@@ -62,7 +62,7 @@ object WhiteNoisePlayer {
         val prefs = context.getSharedPreferences("noise_timer",0)
         if (enabled != null) prefs.edit().putBoolean("smart",enabled).apply()
         _smart.value = enabled ?: prefs.getBoolean("smart",false)
-        if (enabled != null) { listenId=null; smartDeadline=Long.MAX_VALUE; player?.setVolume(1f,1f) }
+        if (enabled != null) { listenId=null; smartDeadline=Long.MAX_VALUE; _smartStatus.value="" }
     }
     private fun resetTimer(minutes: Int?) {
         _duration.value=minutes ?: 30
@@ -106,7 +106,8 @@ object WhiteNoisePlayer {
             val remaining = if (total==null && smartDeadline==Long.MAX_VALUE) null else (minOf(deadline,smartDeadline)-now)/1000.0
             _remainingSeconds.value = remaining?.let { kotlin.math.ceil(it.coerceAtLeast(0.0)).toInt() }
             val fraction = minOf((deadline-now)/10000.0,(smartDeadline-now)/180000.0).coerceIn(0.0,1.0).toFloat()
-            if (fraction < 1f) player?.setVolume(fraction,fraction)
+            val gain = volume.value * fraction * ((now - started) / 1200f).coerceIn(0f,1f)
+            player?.setVolume(gain,gain)
             if (remaining != null && remaining <= 0.0) {
                 stop()
                 return
@@ -115,80 +116,75 @@ object WhiteNoisePlayer {
         }
     }
 
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        // 保持播放策略：短暂打断不停止
-        if (change == AudioManager.AUDIOFOCUS_LOSS) {
-            stop()
-        }
-    }
-
-    /** 开始播放；minutes 为 null 表示不限时持续播放。 */
-    fun start(context: Context, minutes: Int?) {
-        if (player != null) {
-            // 已在播放：仅更新定时
-            restartTimer(context, minutes)
-            return
-        }
-        val appContext = context.applicationContext
-        resetTimer(minutes)
-        elapsedMs = 0.0
-        fading = false
-        _remainingSeconds.value = totalSeconds
+    val selected = MutableStateFlow(0)
+    val volume = MutableStateFlow(.35f)
+    val error = MutableStateFlow("")
+    val loading = MutableStateFlow(false)
+    private var generation = 0L
+    private var started = 0L
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { if (it < 0) pause() }
+    fun pause() {
+        if (loading.value) { stop(); return }
+        if (_isPlaying.value) player?.pause()
         _isPlaying.value = false
+        listenId = null
+    }
+    fun resume() {
+        val mp = player ?: return
+        started = android.os.SystemClock.elapsedRealtime()
+        if (started >= minOf(deadline,smartDeadline)) { stop(); return }
+        if (audioManager?.requestAudioFocus(focusRequest ?: return) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            error.value = "暂时无法获得音频焦点"; return
+        }
+        mp.setVolume(0f,0f)
+        mp.start()
+        _isPlaying.value = true
+        error.value = ""
+    }
+    fun changeDuration(minutes: Int) {
+        if (player == null) { _duration.value = minutes; return }
+        val previous = smartDeadline
+        resetTimer(minutes)
+        smartDeadline = previous
+    }
+    fun start(context: Context, minutes: Int?, id: Int = selected.value) {
+        stop()
+        val token = generation
+        selected.value = id
+        loading.value = true
+        error.value = ""
+        val app = context.applicationContext
         scope.launch {
             try {
-                val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                audioManager = manager
-                if (android.os.Build.VERSION.SDK_INT >= 26) {
-                    val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build(),
-                        )
-                        .setOnAudioFocusChangeListener(focusListener)
-                        .build()
-                    focusRequest = request
-                    manager.requestAudioFocus(request)
-                } else {
-                    @Suppress("DEPRECATION")
-                    manager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                }
+                val wave = if (id >= 22) kotlinx.coroutines.withContext(Dispatchers.IO) { waveFile(app,id) } else null
+                if (token != generation) return@launch
+                val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+                audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs).setOnAudioFocusChangeListener(focusListener).build()
                 val mp = MediaPlayer()
                 player = mp
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                mp.setDataSource(waveFile(appContext).absolutePath)
+                mp.setAudioAttributes(attrs)
+                if (wave != null) mp.setDataSource(wave.absolutePath)
+                else app.assets.openFd("SleepAudio/sleep-" + id.toString().padStart(2,'0') + ".m4a").use {
+                    mp.setDataSource(it.fileDescriptor,it.startOffset,it.length)
+                }
                 mp.isLooping = true
-                mp.prepare()
-                mp.setOnCompletionListener { stop() }
-                mp.start()
-                resetTimer(minutes)
-                _isPlaying.value = true
-                handler.removeCallbacks(tick)
-                handler.post(tick)
-            } catch (_: Exception) {
-                releasePlayer()
-            }
+                mp.setOnErrorListener { _,_,_ -> if (token == generation) fail(); true }
+                mp.setOnPreparedListener {
+                    if (token == generation) {
+                        loading.value = false
+                        resetTimer(minutes)
+                        runCatching { resume(); handler.post(tick) }.onFailure { fail() }
+                    }
+                }
+                mp.prepareAsync()
+            } catch (_: Exception) { if (token == generation) fail() }
         }
     }
-
-    private fun restartTimer(context: Context, minutes: Int?) {
-        resetTimer(minutes)
-        elapsedMs = 0.0
-        fading = false
-        _remainingSeconds.value = totalSeconds
-        player?.setVolume(1f, 1f)
-        handler.removeCallbacks(tick)
-        handler.post(tick)
-    }
-
+    private fun fail() { stop(); error.value = "声音加载失败，请重试" }
     fun stop() {
+        generation++
+        loading.value = false
         releasePlayer()
     }
 
@@ -217,15 +213,12 @@ object WhiteNoisePlayer {
         _remainingSeconds.value = null
     }
 
-    /** 生成（或复用）6 秒白噪 wav 文件。 */
-    private fun waveFile(context: Context): File {
-        val file = File(context.cacheDir, "tongshu-white-noise.wav")
-        if (file.exists() && file.length() > SAMPLE_RATE * WAVE_SECONDS) return file
-        writeWave(file)
+    @Synchronized private fun waveFile(context: Context, id: Int): File {
+        val file = File(context.cacheDir, "grove-$id.wav")
+        if (file.length() != 44L + SAMPLE_RATE * WAVE_SECONDS * 2) writeWave(file,id)
         return file
     }
-
-    private fun writeWave(file: File) {
+    private fun writeWave(file: File, id: Int) {
         val samples = SAMPLE_RATE * WAVE_SECONDS
         val dataSize = samples * 2 // 16-bit mono
         DataOutputStream(FileOutputStream(file)).use { out ->
@@ -243,11 +236,24 @@ object WhiteNoisePlayer {
             out.writeShortLe(16) // bits per sample
             out.writeBytes("data")
             out.writeIntLe(dataSize)
-            var seed = 0x2A5F1E3D
-            repeat(samples) {
-                seed = seed * 1103515245 + 12345
-                val value = (seed shr 16).toShort()
-                out.writeShortLe(value.toInt() and 0xFFFF)
+            val rng = java.util.Random(id.toLong())
+            val poles = doubleArrayOf(.99886,.99332,.969,.8665,.55,-.7616)
+            val weights = doubleArrayOf(.0555179,.0750759,.153852,.3104856,.5329522,-.016898)
+            val pink = DoubleArray(7)
+            var deep = 0.0
+            var mid = 0.0
+            repeat(samples) { i ->
+                val w = rng.nextDouble()*2-1
+                deep += .021*(w-deep)
+                mid += .14*(w-mid)
+                val value = if (id == 22) {
+                    for (j in poles.indices) pink[j] = poles[j]*pink[j]+w*weights[j]
+                    val mix = pink.sum()+w*.5362
+                    pink[6] = w*.115926
+                    mix*.08 + mid*.12
+                } else deep*2
+                val edge = minOf(i,samples-1-i,220)/220.0
+                out.writeShortLe((value * 16000 * edge).toInt().coerceIn(-32768,32767) and 65535)
             }
         }
     }

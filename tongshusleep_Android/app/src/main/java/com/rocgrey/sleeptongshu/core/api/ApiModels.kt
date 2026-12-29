@@ -252,12 +252,12 @@ data class ClassroomItem(
     val cover: String? = null,
     @SerialName("media_url") val mediaUrl: String? = null,
     val duration: Double? = null,
-    @SerialName("preview_seconds") val previewSeconds: Int? = null,
+    @SerialName("preview_seconds") val previewSeconds: Double? = null,
     @SerialName("parent_id") val parentId: String? = null,
     @SerialName("sort_order") val sortOrder: Int = 0,
     val route: String? = null,
     val featured: Boolean = false,
-    @SerialName("updated_at") val updatedAt: Long? = null,
+    @SerialName("updated_at") val updatedAt: Double? = null,
     @SerialName("external_url") val externalUrl: String? = null,
 )
 

@@ -6,7 +6,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val syncSleepAudio by tasks.registering(Sync::class) {
+    from("../../sleeptongshu") { include("SleepAudio/*.m4a", "SleepAudioCatalog.json") }
+    into(layout.buildDirectory.dir("generated/sleepLibrary"))
+}
 android {
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/sleepLibrary"))
+    tasks.named("preBuild").configure { dependsOn(syncSleepAudio) }
+    androidResources { noCompress += "m4a" }
     namespace = "com.rocgrey.sleeptongshu"
     compileSdk = 35
 
@@ -14,8 +21,8 @@ android {
         applicationId = "com.rocgrey.sleeptongshu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.6.36.1"
+        versionCode = 31
+        versionName = "0.6.36.2"
 
         // 与 iOS Configuration/Service.xcconfig 同口径：
         // 只放 API 前缀；网关 sharecode 按仓库约定不提交，见 README。

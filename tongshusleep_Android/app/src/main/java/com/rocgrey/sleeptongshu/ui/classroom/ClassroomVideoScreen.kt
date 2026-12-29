@@ -1,6 +1,9 @@
 package com.rocgrey.sleeptongshu.ui.classroom
 
 import android.app.Activity
+import com.rocgrey.sleeptongshu.ui.center.currentMembership
+import com.rocgrey.sleeptongshu.ui.center.validNow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
@@ -74,7 +77,37 @@ fun ClassroomVideoScreen(itemId: String) {
     val baseItem = remember(itemId) { container.contentStore.byId(itemId) }
     var activeId by remember(itemId) { mutableStateOf(resolvePlayableId(container, baseItem, itemId)) }
     val activeItem = remember(activeId) { activeId?.let { container.contentStore.byId(it) } }
-    val mediaUrl = activeItem?.mediaUrl?.takeIf { it.startsWith("https://") }
+    val account by container.accountStore.state.collectAsStateWithLifecycle()
+    var foreground by remember { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    var mediaUrl by remember(activeId, account, retry) { mutableStateOf<String?>(null) }
+    var notice by remember(activeId, account, retry) { mutableStateOf("正在核对课程与权益…") }
+    var locked by remember(activeId, account, retry) { mutableStateOf(false) }
+    LaunchedEffect(activeId, account, retry, foreground) {
+        if (!foreground) return@LaunchedEffect
+        val id = activeId ?: return@LaunchedEffect
+        try {
+            val fresh = container.apiClient.get<ClassroomItem>("content/items/" + android.net.Uri.encode(id))
+            check(fresh.id == id)
+            val paid = fresh.requiresMembership()
+            do {
+                val status = if (paid) currentMembership(container.accountStore) else null
+                if (status != null && !status.validNow()) {
+                    mediaUrl = null
+                    locked = true
+                    notice = status.syncMessage ?: "此课程需要有效会员，首讲仍可完整观看。"
+                    break
+                }
+                mediaUrl = fresh.mediaUrl?.takeIf { it.startsWith("https://") }
+                if (mediaUrl == null) { notice = "暂未提供可播放地址"; break }
+                if (!paid) break
+                val remaining = status?.expiresAt?.let { (it * 1000).toLong() - System.currentTimeMillis() }
+                kotlinx.coroutines.delay((remaining ?: 60000L).coerceIn(1L, 60000L))
+                if (status?.validNow() != true) mediaUrl = null
+            } while (isActive)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { mediaUrl = null; notice = "课程或权益暂时无法加载，请联网重试。" }
+    }
 
     var isLandscape by remember { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
@@ -109,8 +142,12 @@ fun ClassroomVideoScreen(itemId: String) {
     val player = remember { ExoPlayer.Builder(context).build() }
 
     // 装载媒体与播放状态
-    DisposableEffect(mediaUrl) {
+    DisposableEffect(activeId, mediaUrl) {
+        player.stop()
+        player.clearMediaItems()
+        val mediaUrl = mediaUrl
         if (mediaUrl != null) {
+            com.rocgrey.sleeptongshu.core.audio.WhiteNoisePlayer.stop()
             player.setMediaItem(MediaItem.fromUri(mediaUrl))
             player.prepare()
             player.playWhenReady = true
@@ -164,10 +201,15 @@ fun ClassroomVideoScreen(itemId: String) {
     }
 
     // 生命周期暂停/停止时保存
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, activeId, account, retry) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 saveProgress(activeId ?: itemId, player)
+                player.pause()
+                foreground = false
+                mediaUrl = null
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                foreground = true
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -182,7 +224,7 @@ fun ClassroomVideoScreen(itemId: String) {
         onDispose { player.release() }
     }
 
-    if (isLandscape) {
+    if (isLandscape && mediaUrl != null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -242,12 +284,13 @@ fun ClassroomVideoScreen(itemId: String) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (baseItem == null) "内容不存在或已被移除" else "该章节暂无可播放的视频",
+                        if (baseItem == null) "内容不存在或已被移除" else notice,
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.muted,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("仅支持 HTTPS 视频源", style = MaterialTheme.typography.bodySmall, color = palette.muted)
+                    if (locked) androidx.compose.material3.Button(onClick = { nav.navigate("membership") }) { Text("睡眠会员") }
+                    androidx.compose.material3.TextButton(onClick = { retry++ }) { Text("重新加载") }
                 }
             }
             return
@@ -351,4 +394,10 @@ private fun findActivity(context: Context): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+internal fun ClassroomItem.requiresMembership(): Boolean {
+    if (id == "course-l1" || mediaUrl?.let { runCatching { java.net.URI(it).path }.getOrNull() } == "/video/course-l1.mp4") return false
+    return id in setOf("course-l2", "course-l3", "course-l4", "course-l5", "cbti-video", "sleep-harm-video") ||
+        (kind == "chapter" && parentId in setOf("insomnia-course", "cbti", "sleep-harm"))
 }
