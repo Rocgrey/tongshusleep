@@ -87,14 +87,26 @@ enum QCBandSleep {
         let origin = vitalOrigin(for: name)
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
+        var primaryPressure = Set<Date>()
         for row in rows {
-            guard let raw = row["kind"] as? String, let kind = VitalKind(rawValue: raw),
+            guard let raw = row["kind"] as? String,
+                  let kind = raw == "timedStress" ? VitalKind.stress : VitalKind(rawValue: raw),
                   metricKinds.contains(kind),
                   let date = row["date"] as? Date, date >= earliest, date <= now,
                   let number = row["value"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { continue }
             let value = number.doubleValue
             guard accepts(kind, value) else { continue }
             let sample = WearableVital(device: key, deviceLabel: label, date: date, kind: kind, value: value, origin: origin)
+            // Prefer the SDK's absolute timestamp over the interval grid at the same instant.
+            if kind == .stress {
+                if raw == "timedStress" {
+                    if primaryPressure.contains(date) { continue }
+                } else if primaryPressure.insert(date).inserted {
+                    conflicts.remove(sample.id)
+                    samples[sample.id] = sample
+                    continue
+                }
+            }
             if let prior = samples[sample.id], prior.value != value { conflicts.insert(sample.id) }
             samples[sample.id] = sample
         }

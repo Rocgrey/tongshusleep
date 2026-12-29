@@ -679,7 +679,7 @@ final class RingScanner: NSObject, ObservableObject {
             case .failure(let error):
                 self.qcBandSummary = error.localizedDescription
             }
-            self.qcBand.readVitals(peripheral: peripheral) { [weak self] rows, issues in
+            self.qcBand.readVitals(peripheral: peripheral, hkBand: DevicePresentation.family(name).isHKBand) { [weak self] rows, issues in
                 guard let self, self.connected === peripheral else { return }
                 self.isReadingQCBand = false
                 let samples = QCBandSleep.decodeVitals(rows, deviceID: peripheral.identifier, name: name, calendar: calendar)

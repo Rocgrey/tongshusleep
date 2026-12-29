@@ -269,7 +269,7 @@ static NSArray *STScheduledPoints(NSArray *models, NSCalendar *calendar, BOOL mi
         NSDate *end = [calendar dateByAddingUnit:NSCalendarUnitDay value:1 toDate:day options:0];
         if (stress) {
             QCStressModel *sample = model;
-            STAddVitalGrid(points, @"stress", day, end, sample.secondInterval, sample.stresses);
+            STAddVitalGrid(points, @"timedStress", day, end, sample.secondInterval, sample.stresses);
         } else {
             QCSchedualHeartRateModel *sample = model;
             STAddVitalGrid(points, @"heart", day, end, minuteHistory ? 60 : sample.secondInterval, sample.heartRates);
@@ -301,6 +301,7 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
 #endif
 
 - (void)readVitalsForPeripheral:(CBPeripheral *)peripheral
+                         hkBand:(BOOL)hkBand
                       completed:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSArray<NSString *> *))completed {
 #if SLEEP_QCBAND
     if (self.operation || peripheral.state != CBPeripheralStateConnected) {
@@ -469,18 +470,12 @@ typedef void (^STQCVitalStep)(void (^)(NSArray * _Nullable));
                     }];
                 }
             }
-            // Some firmware separates timed stress and manual SpO2 from the primary histories.
+            // HK50/HK90 may report no stress feature and still return timed samples.
+            // A single primary reading must not suppress the rest of that day's history.
             [labels addObject:@"定时压力"];
             [steps addObject:^(void (^next)(NSArray *)) {
-                if (!supportsStress) { next(@[]); return; }
-                NSMutableArray *missing = [days mutableCopy];
-                for (NSDictionary *row in rows) {
-                    if (![row[@"kind"] isEqual:@"stress"]) continue;
-                    NSDate *day = [calendar startOfDayForDate:row[@"date"]];
-                    [missing removeObject:@([calendar components:NSCalendarUnitDay fromDate:day toDate:today options:0].day)];
-                }
-                if (!missing.count) { next(@[]); return; }
-                [QCSDKCmdCreator getSchedualStressDataWithDates:missing finished:^(NSArray *models, NSError *error) {
+                if (!hkBand && !supportsStress) { next(@[]); return; }
+                [QCSDKCmdCreator getSchedualStressDataWithDates:days finished:^(NSArray *models, NSError *error) {
                     NSArray *points = error ? @[] : STScheduledPoints(models, calendar, NO, YES);
 #if DEBUG
                     printf("HKSync timedStress=%lu points=%lu error=%d\n", (unsigned long)models.count, (unsigned long)points.count, error != nil);

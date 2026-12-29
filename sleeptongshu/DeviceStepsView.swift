@@ -58,6 +58,13 @@ struct HKBandSignals: View {
             $0.device == deviceKey && (selectedDay == nil || StepDates.format($0.date) == selectedDay)
         }
         let samples = QCBandSleep.latestReadings(readings, device: deviceKey)
+        let pressureCount = samples.first { $0.kind == .stress }.map { latest in
+            let day = StepDates.calendar.dateInterval(of: .day, for: latest.date)
+            return readings.lazy.filter {
+                $0.kind == .stress && $0.date <= latest.date && day?.contains($0.date) == true &&
+                    QCBandSleep.accepts(.stress, $0.value)
+            }.count
+        } ?? 0
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(model + (selectedDay == nil ? " · 最近采样" : " · 当日采样")).font(.subheadline.weight(.semibold))
@@ -72,7 +79,7 @@ struct HKBandSignals: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 126), spacing: 12)], spacing: 12) {
                     ForEach(samples) { sample in
                         NavigationLink { HKBandSignalDetail(sample: sample) } label: {
-                            reading(sample)
+                            reading(sample, pressureCount: pressureCount)
                         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier(model.lowercased() + "Open-" + sample.kind.rawValue)
                     }
                 }
@@ -84,13 +91,17 @@ struct HKBandSignals: View {
         }
     }
 
-    private func reading(_ sample: WearableVital) -> some View {
+    private func reading(_ sample: WearableVital, pressureCount: Int) -> some View {
         let kind = sample.kind
         let suffix = kind == .stress ? QCBandSleep.pressureBand(sample.value).map { QCBandSleep.pressureBands[$0].label } ?? "" : sample.displayUnit
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(kind.title, systemImage: kind.nightSymbol).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
+                if kind == .stress {
+                    Text("当日\(pressureCount)次").font(.caption2).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
                 Image(systemName: "chevron.right").font(.caption)
             }.foregroundStyle(kind.nightTint)
             HStack(alignment: .firstTextBaseline, spacing: 4) {

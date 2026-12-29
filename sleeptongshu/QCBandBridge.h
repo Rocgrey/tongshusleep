@@ -19,7 +19,8 @@ typedef NS_ENUM(NSInteger, STQCMeasurement) {
 - (void)readPeripheral:(CBPeripheral *)peripheral
               completed:(void (^)(NSArray<NSArray<NSDictionary<NSString *, id> *> *> * _Nullable, NSString * _Nullable))completed NS_SWIFT_NAME(read(peripheral:completed:));
 - (void)readVitalsForPeripheral:(CBPeripheral *)peripheral
-                      completed:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSArray<NSString *> *))completed NS_SWIFT_NAME(readVitals(peripheral:completed:));
+                         hkBand:(BOOL)hkBand
+                      completed:(void (^)(NSArray<NSDictionary<NSString *, id> *> *, NSArray<NSString *> *))completed NS_SWIFT_NAME(readVitals(peripheral:hkBand:completed:));
 - (void)cancel;
 @end
 NS_ASSUME_NONNULL_END

@@ -30,6 +30,29 @@ final class QCBandSleepTests: XCTestCase {
         XCTAssertTrue(source.records([other], connectedKB09: nil, connectedHKBand: key).isEmpty)
     }
 
+    func testScheduledPressureFillsGapsWithoutReplacingOrDuplicatingAbsoluteSamples() throws {
+        let time = Date.now.addingTimeInterval(-60)
+        let rows: [[String: Any]] = [
+            ["kind": "stress", "date": time, "value": 42],
+            ["kind": "timedStress", "date": time, "value": 43],
+            ["kind": "timedStress", "date": time.addingTimeInterval(-1800), "value": 37],
+            ["kind": "timedStress", "date": time.addingTimeInterval(-3600), "value": 38],
+            ["kind": "timedStress", "date": time.addingTimeInterval(-5400), "value": 0],
+            ["kind": "timedStress", "date": time.addingTimeInterval(-7200), "value": 101],
+            ["kind": "timedStress", "date": time.addingTimeInterval(1800), "value": 39]
+        ]
+        for model in ["HK50", "HK90"] {
+            let device = UUID()
+            let points = QCBandSleep.decodeVitals(rows + rows, deviceID: device, name: model, now: time)
+            XCTAssertEqual(points.map(\.value), [38, 37, 42])
+            XCTAssertTrue(points.allSatisfy { $0.kind == .stress })
+            XCTAssertEqual(points, QCBandSleep.decodeVitals(rows.reversed(), deviceID: device, name: model, now: time))
+            XCTAssertEqual(DeviceSyncRequest.vitalDays(points).flatMap(\.vitals).count, 3)
+            let onlyTimed = QCBandSleep.decodeVitals(Array(rows.dropFirst()), deviceID: device, name: model, now: time)
+            XCTAssertEqual(onlyTimed.map(\.value), [38, 37, 43])
+        }
+    }
+
     func testHK90PressureBandsAndHRVExcludeMissingAndForeignReadings() {
         XCTAssertEqual([0, 1, 29, 30, 59, 60, 79, 80, 100, 101, 255].map { QCBandSleep.pressureBand(Double($0)) },
                        [nil, 0, 0, 1, 1, 2, 2, 3, 3, nil, nil])

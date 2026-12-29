@@ -155,6 +155,7 @@ final class SleepRefinementsUITests: XCTestCase {
         }
         let stress = app.buttons["\(prefix)Open-stress"]
         app.revealSleepHomeElement(stress)
+        XCTAssertTrue(stress.label.contains("当日1次"))
         stress.tap()
         XCTAssertTrue(app.navigationBars["压力"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["最小值"].exists)
