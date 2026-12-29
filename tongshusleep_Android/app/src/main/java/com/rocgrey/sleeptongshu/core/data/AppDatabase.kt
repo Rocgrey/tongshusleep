@@ -111,6 +111,12 @@ interface DeviceStepDao {
 
 @Dao
 interface WearableVitalDao {
+    @Query("SELECT * FROM wearable_vitals WHERE kind IN ('heart_rate','oxygen_saturation','stress','hrv','hrv_sdnn') ORDER BY recordAt DESC")
+    fun observeSignals(): kotlinx.coroutines.flow.Flow<List<WearableVitalEntity>>
+
+    @Query("SELECT * FROM wearable_vitals ORDER BY recordAt DESC")
+    fun observeAllVitals(): kotlinx.coroutines.flow.Flow<List<WearableVitalEntity>>
+
     @Query("SELECT * FROM wearable_vitals ORDER BY recordAt DESC")
     suspend fun all(): List<WearableVitalEntity>
 

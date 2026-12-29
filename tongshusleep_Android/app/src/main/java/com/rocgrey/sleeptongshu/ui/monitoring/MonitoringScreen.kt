@@ -85,15 +85,9 @@ fun MonitoringScreen() {
     }
 
     // ---------- BLE 设备 ----------
-    var vitals by remember { mutableStateOf(listOf<com.rocgrey.sleeptongshu.core.data.WearableVitalEntity>()) }
-    val bleClient = remember {
-        GattVitalsClient(context) { entity ->
-            scope.launch {
-                db.wearableVitalDao().insertAll(listOf(entity))
-                vitals = db.wearableVitalDao().all()
-            }
-        }
-    }
+    val band = container.band
+    val bleClient = band.client
+    val vitals by remember(db) { db.wearableVitalDao().observeAllVitals() }.collectAsStateWithLifecycle(initialValue = emptyList())
     val gattStatus by bleClient.status.collectAsStateWithLifecycle()
     val scanned by bleClient.devices.collectAsStateWithLifecycle()
     val scanning by bleClient.scanning.collectAsStateWithLifecycle()
@@ -151,18 +145,11 @@ fun MonitoringScreen() {
 
     var mode by remember { mutableStateOf(if (running || phoneNight != null) 1 else 0) }
     var pending by remember { mutableStateOf<com.rocgrey.sleeptongshu.core.ble.RememberedDevice?>(null) }
-    var focus by remember { mutableStateOf<String?>(null) }
-    val storage = remember { context.getSharedPreferences("known_wearables", 0) }
-    var known by remember { mutableStateOf(storage.all.keys.sorted()) }
-    LaunchedEffect(gattStatus.connected, focus) {
-        val id = focus
-        if (gattStatus.connected && id != null && scanned.any { it.address == id }) {
-            storage.edit().putString(id, scanned.first { it.address == id }.name).apply()
-            known = storage.all.keys.sorted()
-        }
-    }
+    val focus by band.active.collectAsStateWithLifecycle()
+    val storage = band.store
+    val known by band.known.collectAsStateWithLifecycle()
     androidx.compose.runtime.DisposableEffect(bleClient) {
-        onDispose { bleClient.stopScan(); bleClient.disconnect() }
+        onDispose { bleClient.stopScan() }
     }
     pending?.let { device ->
         androidx.compose.material3.AlertDialog(onDismissRequest = { pending = null },
@@ -171,7 +158,7 @@ fun MonitoringScreen() {
             confirmButton = { TextButton(onClick = {
                 pending = null
                 if (blePermissions().all { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
-                    bleClient.stopScan(); bleClient.disconnect(); focus = device.address; bleClient.connect(device.address)
+                    band.select(device)
                 } else message = "请先点击扫描设备，授予蓝牙权限"
             }) { Text("确认连接") } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("取消") } })
@@ -180,10 +167,6 @@ fun MonitoringScreen() {
     // ---------- 睡眠目标 ----------
     val goalHours by prefs.sleepGoalHours.collectAsStateWithLifecycle(initialValue = 8f)
     var goalText by remember(goalHours) { mutableStateOf(goalHours.toString()) }
-
-    LaunchedEffect(Unit) {
-        vitals = db.wearableVitalDao().all()
-    }
 
     Column(
         modifier = Modifier
@@ -314,12 +297,11 @@ fun MonitoringScreen() {
                     val name = storage.getString(address, null) ?: "设备"
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$name · ${address.takeLast(5)}", Modifier.weight(1f))
-                        if (focus == address && gattStatus.connected) {
-                            TextButton(onClick = { bleClient.disconnect(); focus = null }) { Text("断开") }
+                        if (focus == address) {
+                            TextButton(onClick = { band.pause() }) { Text("断开") }
                         } else TextButton(onClick = { pending = com.rocgrey.sleeptongshu.core.ble.RememberedDevice(address, name, address) }) { Text("重连") }
                         TextButton(onClick = {
-                            if (focus == address) { bleClient.disconnect(); focus = null }
-                            storage.edit().remove(address).apply(); known = known - address
+                            band.forget(address)
                         }) { Text("忘记") }
                     }
                 }
@@ -348,6 +330,7 @@ fun MonitoringScreen() {
                         }
                     }
                 }
+                Text("前台自动重连上次成功连接的标准蓝牙设备，手动断开后暂停。", style = MaterialTheme.typography.bodySmall, color = palette.muted)
                 Text(gattStatus.message, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -633,6 +616,8 @@ private fun vitalLabel(kind: String): String = when (kind) {
     "blood_pressure_systolic" -> "收缩压"
     "blood_pressure_diastolic" -> "舒张压"
     "oxygen_saturation" -> "血氧"
+    "stress" -> "压力"
+    "hrv_sdnn" -> "HRV · SDNN"
     "pulse" -> "脉率"
     else -> kind
 }

@@ -49,6 +49,14 @@ enum class SleepTab(val route: String, val labelRes: Int, val icon: ImageVector)
 }
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as TongshuApplication).container.band.resume()
+    }
+    override fun onStop() {
+        (application as TongshuApplication).container.band.stop()
+        super.onStop()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

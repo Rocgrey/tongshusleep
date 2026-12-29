@@ -143,7 +143,7 @@ class GattVitalsClient(
         get() = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
     private var scanCallback: ScanCallback? = null
-    private var gatt: BluetoothGatt? = null
+    @Volatile private var gatt: BluetoothGatt? = null
     private var deviceId: String = "unknown"
     private val pendingReads = ArrayDeque<Pair<UUID, UUID>>()
 
@@ -206,7 +206,7 @@ class GattVitalsClient(
     /** 连接并读取标准 GATT 体征（需要 BLUETOOTH_CONNECT）。 */
     @SuppressLint("MissingPermission")
     fun connect(address: String) {
-        if (!hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
             _status.value = BandStatus(false, "缺少 BLUETOOTH_CONNECT 权限，请先授权")
             return
         }
@@ -242,6 +242,7 @@ class GattVitalsClient(
     private val callback = object : BluetoothGattCallback() {
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (g !== gatt) return
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     _status.value = BandStatus(true, "已连接，正在发现服务")
@@ -256,6 +257,7 @@ class GattVitalsClient(
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 _status.value = BandStatus(false, "服务发现失败：错误码 $status")
                 return
@@ -268,11 +270,11 @@ class GattVitalsClient(
             pendingReads.addLast(SERVICE_PLX to CHAR_PLX_SPOT_CHECK)
             enableNotify(g, SERVICE_HEART_RATE, CHAR_HEART_RATE_MEASUREMENT)
             enableNotify(g, SERVICE_PLX, CHAR_PLX_CONTINUOUS)
-            readNext(g)
+            if (g === gatt) readNext(g)
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            readNext(g)
+            if (g === gatt) readNext(g)
         }
 
         // API 33+ 新签名
@@ -296,11 +298,13 @@ class GattVitalsClient(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
+            if (g !== gatt) return
             handleNotify(characteristic, value)
         }
 
         // API 32 及以下旧签名
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (g !== gatt) return
             handleNotify(characteristic, characteristic.value)
         }
 
@@ -310,10 +314,11 @@ class GattVitalsClient(
             value: ByteArray?,
             status: Int,
         ) {
+            if (g !== gatt) return
             if (status == BluetoothGatt.GATT_SUCCESS && value != null) {
                 parseReading(characteristic.uuid, value)
             }
-            readNext(g)
+            if (g === gatt) readNext(g)
         }
 
         private fun handleNotify(characteristic: BluetoothGattCharacteristic, value: ByteArray?) {
@@ -390,7 +395,7 @@ class GattVitalsClient(
         val next = pendingReads.pollFirst() ?: return
         val characteristic = g.getService(next.first)?.getCharacteristic(next.second)
         if (characteristic == null) {
-            readNext(g)
+            if (g === gatt) readNext(g)
             return
         }
         val ok = runCatching {

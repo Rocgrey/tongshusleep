@@ -11,6 +11,7 @@ import com.rocgrey.sleeptongshu.core.data.AppPreferences
 /** 全局服务定位器：替代 iOS 的环境对象注入。 */
 class AppContainer(app: Application) {
     val database: AppDatabase = AppDatabase.get(app)
+    val band by lazy { com.rocgrey.sleeptongshu.core.ble.ForegroundBand(app.applicationContext, database) }
     val preferences: AppPreferences = AppPreferences(app)
     val sessionStore: SessionStore = SessionStore(app)
     val accountStore: AccountStore = AccountStore(sessionStore)

@@ -97,8 +97,8 @@ fun SleepDashboardScreen() {
     val palette = LocalSleepPalette.current
     val dao = container.database.sleepRecordDao()
 
-    val allRecords by dao.observeAll()
-        .map { list -> list.map(SleepRecordMapper::toDomain) }
+    val allRecords by remember(dao) { dao.observeAll()
+        .map { list -> list.map(SleepRecordMapper::toDomain) } }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val goalHours by container.preferences.sleepGoalHours.collectAsStateWithLifecycle(initialValue = 8f)
     val accountState by container.accountStore.state.collectAsStateWithLifecycle()
@@ -330,11 +330,7 @@ fun SleepDashboardScreen() {
                 if (primary != null && primary.heartSamples.isNotEmpty()) {
                     HeartRateChart(samples = primary.heartSamples, average = primary.averageHeartRate)
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    StatCell("平均心率", primary?.averageHeartRate?.let { "${it.roundToInt()} 次/分" } ?: "—", Modifier.weight(1f))
-                    StatCell("平均血氧", primary?.averageSpO2?.let { "%.1f%%".format(it) } ?: "—", Modifier.weight(1f))
-                    StatCell("呼吸率", primary?.averageRespiratoryRate?.let { "%.1f 次/分".format(it) } ?: "—", Modifier.weight(1f))
-                }
+                SignalHistory(primary, selectedDate)
             }
             NightCard("睡眠趋势") {
                 TongshuSegmented(listOf("近 7 天", "近 30 天"), period, { period = it })
