@@ -214,6 +214,6 @@ struct CanopyAppearanceView: View {
             .onDisappear { audioPreview.stop() }
             .onChange(of: scenePhase) { _, phase in if phase != .active { audioPreview.stop() } }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in audioPreview.stop() }
-            .fullScreenCover(isPresented: $replay) { CanopyOpeningView(needsOnboarding: true) { route in replay = false; if let route { routes.receive(route) } } }
+            .fullScreenCover(isPresented: $replay) { CanopyOpeningView { route in replay = false; if let route { routes.receive(route) } } }
     }
 }

@@ -44,6 +44,12 @@ final class CanopyUITests: XCTestCase {
         setting.coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap()
         XCTAssertEqual(setting.value as? String, "1")
         capture(app, "v0610-opening-audio-settings")
+        let replay = app.buttons["canopyReplay"]
+        reveal(app, replay); replay.tap()
+        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["继续"].exists)
+        app.buttons["skipOpening"].tap()
+        XCTAssertTrue(replay.waitForExistence(timeout: 5))
         app.terminate(); app.launch()
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "已开启")
@@ -73,9 +79,8 @@ final class CanopyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing","-ui-testing-opening","-ui-testing-reset-theme","-ui-testing-reduce-motion","-canopyOnboardedV061","NO","-UIPreferredContentSizeCategoryName","UICTContentSizeCategoryAccessibilityL"]
         app.launch()
-        let next = app.buttons["canopyOnboardNext"]
-        XCTAssertTrue(next.waitForExistence(timeout: 5)); reveal(app,next); next.tap()
-        reveal(app,next); next.tap()
+        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["继续"].exists)
         let choice = app.buttons["睡眠自测"]; reveal(app,choice)
         capture(app,"canopy-reduced-motion-large-onboard")
         choice.tap(); XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
@@ -94,7 +99,7 @@ final class CanopyUITests: XCTestCase {
                 XCTAssertTrue(app.tabBars.buttons["睡眠学堂"].isSelected)
             } else {
                 app.buttons["skipOpening"].tap()
-                XCTAssertTrue(app.buttons["homeAssessment"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.descendants(matching: .any)["sleepDashboardSource"].waitForExistence(timeout: 5))
             }
             app.terminate()
         }

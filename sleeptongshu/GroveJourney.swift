@@ -57,7 +57,6 @@ struct GroveAssessmentRecommendation: View {
 
 struct GroveOpeningPresentation: ViewModifier {
     @EnvironmentObject private var routes: AppRoutes
-    @AppStorage("canopyOnboardedV061") private var hasChosen = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.canopyForceStill) private var forceStill
     private var reduceMotion: Bool { systemReduceMotion || forceStill }
@@ -65,8 +64,8 @@ struct GroveOpeningPresentation: ViewModifier {
     func body(content: Content) -> some View {
         content.allowsHitTesting(!visible).accessibilityHidden(visible).overlay {
             if visible {
-                CanopyOpeningView(needsOnboarding: !hasChosen) { route in
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { hasChosen = true; visible = false }
+                CanopyOpeningView { route in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { visible = false }
                     if let route { routes.receive(route) }
                 }.transition(.opacity).zIndex(1)
                     .onAppear { if routes.target != nil { visible = false } }

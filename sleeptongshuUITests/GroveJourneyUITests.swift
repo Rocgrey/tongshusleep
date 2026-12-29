@@ -8,10 +8,10 @@ final class GroveJourneyUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["canopyEnter"].waitForExistence(timeout: 5))
         app.buttons["canopyEnter"].tap()
-        app.buttons["canopyOnboardNext"].tap()
-        app.buttons["canopyOnboardNext"].tap()
         XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 5))
-        capture(app, "v060-opening")
+        XCTAssertFalse(app.buttons["继续"].exists)
+        XCTAssertFalse(app.staticTexts["选一份今晚的声音"].exists)
+        capture(app, "opening-choices")
         app.buttons["睡眠自测"].tap()
         XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.tabBars.buttons.element(boundBy: 2).label, "测睡眠")
@@ -23,17 +23,29 @@ final class GroveJourneyUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.70 : 0.30)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: up ? 0.49 : 0.51)))
         }
         XCTAssertTrue(breathing.isHittable)
-        XCTAssertFalse(app.buttons["homeAssessment"].exists)
-        app.tabBars.buttons["睡眠"].tap()
-        app.buttons["homeAssessment"].tap()
+        app.tabBars.buttons["测睡眠"].tap()
         XCTAssertTrue(app.buttons["startPSQI"].waitForExistence(timeout: 5))
         app.terminate()
         app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-ui-testing-light"]
         app.launch()
-        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 12))
         app.buttons["改善睡眠"].tap()
         XCTAssertTrue(app.tabBars.buttons["助眠工具"].isSelected)
         XCTAssertFalse(app.navigationBars["晚安"].exists)
+    }
+    func testFirstLaunchGoesStraightFromStoryToChoicesBeforeLogin() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-opening", "-ui-testing-account", "-ui-testing-account-service", "-canopyOnboardedV061", "NO", "-canopyStory", "breathing", "-ui-testing-dark"]
+        app.launch()
+        XCTAssertTrue(app.otherElements["openingPurposes"].waitForExistence(timeout: 9))
+        XCTAssertFalse(app.buttons["继续"].exists)
+        for title in ["了解睡眠", "改善睡眠", "睡眠自测"] {
+            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 3))
+        }
+        capture(app, "opening-first-install")
+        app.buttons["改善睡眠"].tap()
+        XCTAssertTrue(app.segmentedControls["accountMode"].waitForExistence(timeout: 5))
     }
     func testNotificationBypassesPurposeSelection() {
         let app = XCUIApplication()

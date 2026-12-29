@@ -194,65 +194,52 @@ enum CanopyOpeningTone {
 }
 
 struct CanopyOpeningView: View {
-    let needsOnboarding: Bool
     let finish: (String?) -> Void
     @AppStorage("canopyStory") private var storyID = "breathing"
-    @AppStorage("canopyPreferredSound") private var sound = 0
     @AppStorage("canopyOpeningSoundEnabled") private var openingSound = true
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.canopyForceStill) private var forceStill
     private var reduceMotion: Bool { systemReduceMotion || forceStill }
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var audio = CanopyOpeningAudio()
-    @State private var step = -1
+    @State private var showsPurposes = false
+    @State private var replayID = UUID()
     @State private var start = Date.now
     private var story: CanopyStory { CanopyStory(rawValue: storyID) ?? .breathing }
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: 14) {
                     HStack {
                         Menu {
-                            ForEach(CanopyStory.allCases) { item in Button(item.title) { audio.stop(); step = -1; storyID = item.id; start = .now } }
+                            ForEach(CanopyStory.allCases) { item in
+                                Button(item.title) {
+                                    audio.stop()
+                                    storyID = item.id
+                                    showsPurposes = false
+                                    replayID = UUID()
+                                }
+                            }
                         } label: { Label(story.title, systemImage: "square.stack.fill").font(.subheadline).frame(minHeight: 44) }.accessibilityIdentifier("canopyStoryPicker")
                         Spacer()
                         Button("跳过") { audio.stop(); finish(nil) }.frame(minWidth: 44,minHeight: 44).accessibilityIdentifier("skipOpening")
                     }
                     Spacer(minLength: 0)
-                    if step < 0 {
-                        CanopyStoryScene(story: story,start: start).frame(height: min(350,geometry.size.height*0.46))
-                            .id(storyID)
-                    } else if step == 0 {
-                        CanopyBlockIcon(kind: 2).frame(width: 150,height: 150).padding(.vertical,36)
-                    } else if step == 1 {
-                        CanopyBlockIcon(kind: 3).frame(width: 100,height: 100).padding(.top,12)
-                    }
+                    CanopyStoryScene(story: story, start: start, still: showsPurposes)
+                        .frame(height: showsPurposes ? min(180, geometry.size.height * 0.21) : min(350, geometry.size.height * 0.46))
+                        .id(replayID)
                     VStack(spacing: 10) {
                         Text("晚上好").font(.largeTitle.weight(.semibold)).foregroundStyle(SleepPalette.ink)
-                        Text(step == 1 ? "选一份今晚的声音" : step == 2 ? "你今天，想从哪里开始？" : "让每个夜晚，都被温柔接住")
+                        Text(showsPurposes ? "今天想从哪里开始？" : "让每个夜晚，都被温柔接住")
                             .font(.headline).foregroundStyle(SleepPalette.muted).multilineTextAlignment(.center)
                     }
-                    if step >= 0 {
-                        HStack(spacing: 8) { ForEach(0..<3) { i in Capsule().fill(i == step ? SleepPalette.teal : SleepPalette.line).frame(width: i == step ? 28 : 8,height: 5) } }.padding(8).accessibilityLabel("引导第 \(step+1) 步，共 3 步")
-                        if step == 0 {
-                            Text("每天留一点时间，认识睡眠，也放松自己。")
-                                .foregroundStyle(SleepPalette.muted).multilineTextAlignment(.center)
-                        } else if step == 1 {
-                            VStack(spacing: 10) {
-                                ForEach([0,18,19],id: \.self) { id in
-                                    Button { sound = id } label: {
-                                        HStack { CanopyBlockIcon(kind: id).frame(width: 36,height: 36); Text(GroveNoise.library[id].title); Spacer(); Image(systemName: sound == id ? "checkmark.circle.fill" : "circle") }.frame(maxWidth: .infinity)
-                                    }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("canopySound-\(id)")
-                                }
-                            }
-                        } else {
-                            VStack(spacing: 12) {
-                                purpose("了解睡眠",route: "classroom",kind: 1)
-                                purpose("改善睡眠",route: "relax",kind: 3)
-                                purpose("睡眠自测",route: "assessment",kind: 2)
-                            }.accessibilityElement(children: .contain).accessibilityIdentifier("openingPurposes")
-                        }
-                        if step < 2 { Button("继续") { withAnimation(.easeOut(duration: 0.25)) { step += 1 } }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("canopyOnboardNext") }
+                    if showsPurposes {
+                        VStack(spacing: 12) {
+                            purpose("了解睡眠",route: "classroom",kind: 1)
+                            purpose("改善睡眠",route: "relax",kind: 3)
+                            purpose("睡眠自测",route: "assessment",kind: 2)
+                        }.accessibilityElement(children: .contain).accessibilityIdentifier("openingPurposes")
+                            .transition(.opacity)
                     }
                     Spacer(minLength: 12)
                     HStack {
@@ -261,26 +248,28 @@ struct CanopyOpeningView: View {
                         }.font(.caption).frame(minHeight: 44).accessibilityIdentifier("openingAudioToggle")
                             .accessibilityValue(openingSound ? "已开启" : "已关闭")
                         Spacer()
-                        if step < 0 { Button("进入") { advance() }.frame(minHeight: 44).accessibilityIdentifier("canopyEnter") }
+                        if !showsPurposes { Button("选择起点") { advance() }.frame(minHeight: 44).accessibilityIdentifier("canopyEnter") }
                     }
                     if let message = audio.message { Text(message).font(.caption).foregroundStyle(SleepPalette.muted) }
                 }.padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity,minHeight: geometry.size.height)
             }.background { CanopyBackdrop() }
         }.foregroundStyle(SleepPalette.ink).accessibilityIdentifier("groveOpening")
-            .task(id: "\(storyID)|\(scenePhase)") {
-                guard step < 0, scenePhase == .active else { return }; start = .now
+            .task(id: "\(replayID)|\(scenePhase)") {
+                guard !showsPurposes, scenePhase == .active else { return }
+                start = .now
+                if openingSound { audio.play(story: story) }
                 do { try await Task.sleep(for: .seconds(reduceMotion ? 0.35 : story.duration)) } catch { return }
-                guard !Task.isCancelled, step < 0 else { return }; advance()
+                guard !Task.isCancelled, !showsPurposes else { return }
+                advance()
             }.onChange(of: scenePhase) { _, phase in if phase != .active { audio.stop() } }
-            .task(id: "\(storyID)|\(scenePhase)|\(openingSound)") {
-                guard scenePhase == .active, openingSound else { audio.stop(); return }
-                audio.play(story: story)
+            .onChange(of: openingSound) { _, enabled in
+                if enabled && scenePhase == .active { audio.play(story: story) } else { audio.stop() }
             }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in audio.stop() }
             .onDisappear { audio.stop() }
     }
     private func advance() {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { step = needsOnboarding ? 0 : 2 }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { showsPurposes = true }
     }
     private func purpose(_ title: String, route: String, kind: Int) -> some View {
         Button { audio.stop(); finish(route) } label: {
