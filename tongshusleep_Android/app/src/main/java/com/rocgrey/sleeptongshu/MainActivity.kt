@@ -10,8 +10,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -146,24 +152,25 @@ fun RootTabView(initialTabRoute: String? = null, consumed: () -> Unit = {}) {
         },
         bottomBar = {
             if (isMainTab) {
-                NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
-                    SleepTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                                selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                                indicatorColor = androidx.compose.ui.graphics.Color.Transparent),
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { com.rocgrey.sleeptongshu.ui.opening.CanopyIcon(tab.ordinal, selected = currentRoute == tab.route) },
-                            label = { Text(LocalContext.current.getString(tab.labelRes), maxLines = 1, fontSize = 11.sp) },
-                        )
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
+                        SleepTab.entries.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            Column(
+                                modifier = Modifier.weight(1f).selectable(
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = { navController.openMainTab(tab) },
+                                ).heightIn(min = 68.dp).padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                            ) {
+                                com.rocgrey.sleeptongshu.ui.opening.CanopyIcon(tab.ordinal, selected = selected)
+                                Text(LocalContext.current.getString(tab.labelRes), maxLines = 1,
+                                    fontSize = 11.sp, lineHeight = 15.sp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
@@ -225,4 +232,26 @@ private fun subPageTitle(route: String): String = when {
     route.startsWith("classroom/video") -> "课程播放"
     route.startsWith("health/metric") -> "指标详情"
     else -> "晚上好"
+}
+
+// The sleep destination is the permanent root. Restoring state for the root can
+// reinstate the child just popped (e.g. classroom) rather than showing sleep.
+private fun NavHostController.openMainTab(tab: SleepTab) {
+    if (currentDestination?.route == tab.route) return
+    if (tab == SleepTab.SLEEP) {
+        popBackStack(SleepTab.SLEEP.route, inclusive = false, saveState = true)
+        if (currentDestination?.route != SleepTab.SLEEP.route) {
+            navigate(SleepTab.SLEEP.route) {
+                popUpTo(graph.id) { inclusive = false }
+                launchSingleTop = true
+                restoreState = false
+            }
+        }
+        return
+    }
+    navigate(tab.route) {
+        popUpTo(SleepTab.SLEEP.route) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
