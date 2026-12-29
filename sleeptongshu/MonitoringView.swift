@@ -11,7 +11,6 @@ struct MonitoringView: View {
     @Query private var records: [SleepRecord]
     // Keep the SDK client alive when this module is dismissed during a read.
     @EnvironmentObject private var ring: VeepooRingClient
-    @State private var ringTask: Task<Void, Never>?
     @AppStorage("phoneTrackingEnabled") private var trackingEnabled = false
     enum Mode { case phone, wearable }
     let mode: Mode?
@@ -20,8 +19,6 @@ struct MonitoringView: View {
     @State private var message: String?
     @State private var showsLocalData = false
     @State private var showsVitals = false
-    @State private var syncSummary: String?
-    @State private var validationEnabled = false
     @State private var showsDiagnostics = false
     @State private var showsValidation = false
     @State private var showsWearableReport = false
@@ -88,18 +85,17 @@ struct MonitoringView: View {
             }
             .onDisappear {
                 if mode == .wearable {
+                    ring.validationEnabled = false
                     scanner.stopScan(userInitiated: false)
                 }
             }
             .confirmationDialog("同意本机保存候选语音？", isPresented: $confirmsVoice, titleVisibility: .visible) {
                 Button("同意保存") { saveVoice = true }
             } message: { Text("仅在主动开始手机监测后分段录音。候选语音可能来自他人或环境，不保证是梦话；默认保留7天、上限200MB，不自动上传。可随时结束监测并删除音频。") }
-            .onChange(of: scanner.veepooChannelDetected) { _, _ in
-                if mode == .wearable { autoSyncIfReady() }
+            .onChange(of: ring.syncFailure) { _, failure in
+                if mode == .wearable, let failure { message = failure }
             }
-            .onChange(of: scanner.isInspecting) { _, _ in if mode == .wearable { autoSyncIfReady() } }
             .onAppear {
-                if mode == .wearable { autoSyncIfReady() }
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-preview-phone-report") { showPreview = true }
                 if ProcessInfo.processInfo.arguments.contains("-preview-local-data") { showsLocalData = true }
@@ -268,7 +264,7 @@ struct MonitoringView: View {
                 if let value = scanner.liveHeartRate { Label("实时心率 \(value) 次/分", systemImage: "heart.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.pink) }
             }
             if ring.isBusy {
-                Button("取消戒指同步", role: .cancel) { ringTask?.cancel(); ring.cancel() }
+                Button("取消戒指同步", role: .cancel) { ring.cancelSync() }
             } else if encryptedBand.isBusy || scanner.isHandingOff {
                 ProgressView("正在读取设备，请保持 App 打开")
             } else if scanner.connectedName != nil {
@@ -340,7 +336,7 @@ struct MonitoringView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("日常同步无需开启验证。遇到读取问题时，可在这里检查数据与分享报告。")
                     .font(.system(size: 12)).foregroundStyle(SleepPalette.muted).lineSpacing(4)
-                Toggle(isOn: $validationEnabled) {
+                Toggle(isOn: $ring.validationEnabled) {
                     Label("下次连接时验证原始信号", systemImage: "waveform.path.ecg")
                         .font(.system(size: 13, weight: .medium))
                 }.disabled(ring.isBusy || scanner.connectingID != nil || scanner.connectedName != nil)
@@ -425,48 +421,12 @@ struct MonitoringView: View {
                 Text("已识别设备通道，当前安装包尚未启用此通道的数据读取。")
                     .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
             }
-            if let syncSummary {
+            if let syncSummary = ring.syncSummary {
                 Text(syncSummary).font(.system(size: 12)).foregroundStyle(SleepPalette.teal).lineSpacing(4)
             }
         }
     }
 
-    private func autoSyncIfReady() {
-        guard VeepooRingClient.enabled, scanner.veepooChannelDetected,
-              !scanner.isInspecting, scanner.connectedName != nil, !ring.isBusy else { return }
-        syncRing()
-    }
-
-    private func syncRing() {
-        guard !ring.isBusy else { return }
-        syncSummary = nil
-        let services = scanner.discoveredCharacteristics
-        let shouldValidate = validationEnabled
-        validationEnabled = false
-        ring.preparing(name: scanner.connectedName ?? "戒指", battery: scanner.battery)
-        ringTask = Task {
-            do {
-                let peripheral = try await scanner.releaseForVendorSync()
-                let download = try await ring.sync(peripheral: peripheral, validateSignals: shouldValidate, services: services)
-                let payloads = download.records
-                let added = try vitals.merge(download.vitals)
-                for payload in payloads {
-                    try payload.validate()
-                    if let existing = records.first(where: { $0.id == payload.id }) { existing.replace(with: payload) }
-                    else { context.insert(SleepRecord(payload)) }
-                }
-                try context.save()
-                ring.saved(count: payloads.count, vitals: download.vitals.count)
-                syncSummary = "本次已保存睡眠 \(payloads.count) 段，新增或更新体征 \(added) 条。\(payloads.isEmpty ? "暂无睡眠记录，请佩戴过夜后重新连接，届时会自动同步。" : "")\(download.vitals.isEmpty ? "本次没有有效体征，请贴合佩戴并完成测量后重新连接。" : "体征可在“体征记录”中查看。")\(download.rejected > 0 ? "部分睡眠格式尚未验证，未保存。" : "")"
-            } catch is CancellationError {
-                ring.cancel()
-            } catch {
-                context.rollback()
-                ring.reportFailure(error)
-                message = error.localizedDescription
-            }
-        }
-    }
     private var deviceReadout: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeading(title: "连接后的数据状态", subtitle: scanner.isInspecting ? "正在检查设备开放的数据…" : "连接成功后，仍需设备开放对应的数据")

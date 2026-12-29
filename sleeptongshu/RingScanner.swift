@@ -228,7 +228,7 @@ final class RingScanner: NSObject, ObservableObject {
         if pendingReconnect?.id == device.id { pendingReconnect = nil }
         automaticConnection.excluded.insert(device.id)
         rememberedStorage.saveBIOAutoExclusions(automaticConnection.excluded)
-        if connected?.identifier == device.id { disconnect() }
+        if connected?.identifier == device.id || connectingID == device.id { disconnect() }
         rememberedDevices.removeAll { $0.id == device.id }
         rememberedStorage.save(rememberedDevices)
     }
@@ -403,6 +403,9 @@ final class RingScanner: NSObject, ObservableObject {
         connectingID = device.id
         automaticSearchTask?.cancel()
         isAutomaticConnection = automatically
+        #if DEBUG
+        if automatically { print("BandAuto connecting=\(DevicePresentation.family(device.name).title)") }
+        #endif
         stopScan(userInitiated: false)
         connected = device.peripheral
         selectedName = device.name
@@ -791,7 +794,7 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
             previous: devices.first(where: { $0.id == peripheral.identifier })?.name,
             id: peripheral.identifier)
         let automaticallyConnect = canAutomaticallyConnect &&
-            automaticConnection.accepts(id: peripheral.identifier, name: name, remembered: rememberedDevices)
+            automaticConnection.accepts(id: peripheral.identifier, name: name, remembered: rememberedDevices, manualSearch: !isAutomaticScan)
         if isAutomaticScan && !automaticallyConnect { return }
         let saved = automaticallyConnect ? automaticConnection.preferred(in: rememberedDevices) : nil
         let device = NearbyRing(peripheral: peripheral, name: saved?.name ?? name, rssi: RSSI.intValue)

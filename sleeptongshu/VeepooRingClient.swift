@@ -1,6 +1,7 @@
 import Foundation
 import CoreBluetooth
 import Combine
+import SwiftData
 
 @MainActor
 final class VeepooRingClient: ObservableObject {
@@ -17,6 +18,10 @@ final class VeepooRingClient: ObservableObject {
     @Published private(set) var events: [String] = []
     @Published private(set) var battery: DeviceBatteryReading?
     @Published private(set) var deviceName: String?
+    @Published var validationEnabled = false
+    @Published private(set) var syncSummary: String?
+    @Published private(set) var syncFailure: String?
+    private var ringTask: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var continuation: CheckedContinuation<VeepooDecodedSleep, Error>?
     private var attempt = UUID()
@@ -39,6 +44,51 @@ final class VeepooRingClient: ObservableObject {
                                            isPercentage: !arguments.contains("-battery-grid"))
         }
         #endif
+    }
+
+    func cancelSync() {
+        ringTask?.cancel()
+        cancel()
+    }
+
+    func syncIfReady(scanner: RingScanner, context: ModelContext, vitals: WearableVitalsStore) {
+        guard Self.enabled, scanner.veepooChannelDetected, !scanner.isInspecting,
+              scanner.connectedName != nil, !isBusy, ringTask == nil else { return }
+        syncFailure = nil
+        syncSummary = nil
+        let services = scanner.discoveredCharacteristics
+        let shouldValidate = validationEnabled
+        validationEnabled = false
+        preparing(name: scanner.connectedName ?? "戒指", battery: scanner.battery)
+        ringTask = Task {
+            defer { ringTask = nil }
+            do {
+                try Task.checkCancellation()
+                let peripheral = try await scanner.releaseForVendorSync()
+                try Task.checkCancellation()
+                let download = try await sync(peripheral: peripheral, validateSignals: shouldValidate, services: services)
+                try Task.checkCancellation()
+                let payloads = download.records
+                let added = try vitals.merge(download.vitals)
+                for payload in payloads {
+                    try payload.validate()
+                    let id = payload.id
+                    var query = FetchDescriptor<SleepRecord>(predicate: #Predicate { $0.id == id })
+                    query.fetchLimit = 1
+                    if let existing = try context.fetch(query).first { existing.replace(with: payload) }
+                    else { context.insert(SleepRecord(payload)) }
+                }
+                try context.save()
+                saved(count: payloads.count, vitals: download.vitals.count)
+                syncSummary = "本次已保存睡眠 \(payloads.count) 段，新增或更新体征 \(added) 条。\(payloads.isEmpty ? "暂无睡眠记录，请佩戴过夜后重新连接，届时会自动同步。" : "")\(download.vitals.isEmpty ? "本次没有有效体征，请贴合佩戴并完成测量后重新连接。" : "体征可在“体征记录”中查看。")\(download.rejected > 0 ? "部分睡眠格式尚未验证，未保存。" : "")"
+            } catch is CancellationError {
+                cancel()
+            } catch {
+                context.rollback()
+                reportFailure(error)
+                syncFailure = error.localizedDescription
+            }
+        }
     }
 
     func preparing(name: String, battery: Int?) {

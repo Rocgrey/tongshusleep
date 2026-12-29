@@ -18,15 +18,22 @@ struct BIOAutoConnectionPolicy {
 
     func preferred(in devices: [RememberedDevice]) -> RememberedDevice? {
         devices.filter {
-            !excluded.contains($0.id) && (Self.recognizes($0.name) || DevicePresentation.family($0.name) == .kb09) &&
-            ($0.verifiedConnection == true || $0.verifiedWearable == true)
+            guard !excluded.contains($0.id) else { return false }
+            switch DevicePresentation.family($0.name) {
+            case .bio7349, .kb09, .hk50, .hk90:
+                return $0.verifiedConnection == true || $0.verifiedWearable == true
+            case .e910:
+                return $0.verifiedRing == true || $0.verifiedConnection == true
+            case .other:
+                return false
+            }
         }.max { $0.lastConnected < $1.lastConnected }
     }
 
-    func accepts(id: UUID, name: String, remembered: [RememberedDevice], now: Date = .now) -> Bool {
+    func accepts(id: UUID, name: String, remembered: [RememberedDevice], manualSearch: Bool = false, now: Date = .now) -> Bool {
         guard !isPaused, !excluded.contains(id), retryDates[id].map({ $0 <= now }) ?? true else { return false }
-        // A saved CoreBluetooth identifier wins over another same-name device.
-        if let saved = preferred(in: remembered) { return saved.id == id }
+        // Manual searches must leave the user free to switch bands, even if the old one advertises first.
+        if let saved = preferred(in: remembered) { return !manualSearch && saved.id == id }
         return Self.recognizes(name)
     }
 
