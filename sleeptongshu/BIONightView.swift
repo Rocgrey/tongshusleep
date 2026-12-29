@@ -168,7 +168,7 @@ private struct BIONightSampleChart: View {
     }
 }
 
-private struct BIONightMetricDetail: View {
+struct BIONightMetricDetail: View {
     let record: SleepRecord
     let kind: VitalKind
     let series: BIONightPresentation.Series

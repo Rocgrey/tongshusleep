@@ -587,8 +587,7 @@ final class RingScanner: NSObject, ObservableObject {
         hkBandLocationMessage = nil
         qcBandSummary = nil
         var messages: [String] = []
-        var sequence: [(VitalKind, STQCMeasurement)] = [(.heart, .heart), (.oxygen, .oxygen)]
-        if DevicePresentation.family(name) == .hk50 { sequence.append((.stress, .stress)) }
+        var sequence: [(VitalKind, STQCMeasurement)] = [(.heart, .heart), (.oxygen, .oxygen), (.stress, .stress)]
         func readNext() {
             let (kind, command) = sequence.removeFirst()
             hkBandMeasuring = kind

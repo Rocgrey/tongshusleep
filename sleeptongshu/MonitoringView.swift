@@ -382,8 +382,9 @@ struct MonitoringView: View {
             if !scanner.isReadingQCBand && !scanner.isLocatingHKBand {
                 Button { scanner.measureHKBand() } label: {
                     Label("佩戴测量", systemImage: "waveform.path.ecg")
-                        .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                }.accessibilityHint(DevicePresentation.family(scanner.connectedName) == .hk50 ? "依次测量心率、血氧和压力" : "依次测量心率和血氧")
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(GroveButtonStyle(.secondary))
+                    .accessibilityHint("依次测量心率、血氧和压力")
                     .accessibilityIdentifier("measure" + scanner.hkModel)
             }
             Button { scanner.locateHKBand() } label: {

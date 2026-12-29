@@ -136,10 +136,23 @@ final class SleepRefinementsUITests: XCTestCase {
                                "-ui-testing-reset-theme", "-ui-testing-light"]
         app.launch()
         app.revealSleepHomeElement(app.buttons["openDeviceSteps"])
-        XCTAssertTrue(app.staticTexts["\(prefix)Latest-heart"].label.contains("63"))
-        XCTAssertTrue(app.staticTexts["\(prefix)Latest-oxygen"].label.contains("98"))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "呼吸率")).firstMatch.exists)
         shot(app, "\(prefix)-sleep-signals")
+        for (kind, title, reading, unit) in [("heart", "心率", "63", "次/分"), ("oxygen", "血氧", "98", "%")] {
+            let button = app.buttons["\(prefix)Open-\(kind)"]
+            app.revealSleepHomeElement(button)
+            XCTAssertTrue(button.label.contains(reading))
+            button.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts[unit].exists)
+            XCTAssertTrue(app.staticTexts["平均值"].exists)
+            shot(app, "\(prefix)-\(kind)-day")
+            app.segmentedControls.buttons["周"].tap()
+            XCTAssertTrue(app.staticTexts["最小值"].exists)
+            app.segmentedControls.buttons["月"].tap()
+            XCTAssertTrue(app.staticTexts["最大值"].exists)
+            app.navigationBars[title].buttons.firstMatch.tap()
+        }
         let stress = app.buttons["\(prefix)Open-stress"]
         app.revealSleepHomeElement(stress)
         stress.tap()
@@ -166,8 +179,8 @@ final class SleepRefinementsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["measure\(model)"].isEnabled)
         XCTAssertTrue(app.buttons["sync\(model)"].isEnabled)
         XCTAssertEqual(app.staticTexts["deviceBatteryValue"].label, "72%")
-        XCTAssertFalse(app.staticTexts["\(prefix)Latest-heart"].exists)
-        XCTAssertFalse(app.staticTexts["\(prefix)Latest-oxygen"].exists)
+        XCTAssertFalse(app.buttons["\(prefix)Open-heart"].exists)
+        XCTAssertFalse(app.buttons["\(prefix)Open-oxygen"].exists)
         XCTAssertFalse(app.buttons["wearableVitals"].exists)
         shot(app, "\(prefix)-controls")
     }
@@ -181,7 +194,8 @@ final class SleepRefinementsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["hk90VitalHistory"].exists)
         XCTAssertFalse(app.buttons["hk90Open-stress"].exists)
         XCTAssertFalse(app.buttons["hk90Open-hrv"].exists)
-        XCTAssertFalse(app.staticTexts["hk90Latest-heart"].exists)
+        XCTAssertFalse(app.buttons["hk90Open-heart"].exists)
+        XCTAssertFalse(app.buttons["hk90Open-oxygen"].exists)
         app.buttons["openDeviceSteps"].tap()
         XCTAssertTrue(app.navigationBars["设备步数"].waitForExistence(timeout: 5))
     }
@@ -209,6 +223,14 @@ final class SleepRefinementsUITests: XCTestCase {
         app.launch()
         app.revealSleepHomeElement(more)
         XCTAssertTrue(oxygenSummary.exists)
+        for title in ["平均心率", "平均血氧"] {
+            let summary = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            app.revealSleepHomeElement(summary)
+            summary.tap()
+            XCTAssertTrue(app.navigationBars[String(title.dropFirst(2))].waitForExistence(timeout: 5))
+            app.buttons["关闭"].tap()
+        }
+        app.revealSleepHomeElement(more)
         more.tap()
         for kind in ["oxygen", "stress", "temperature"] {
             app.revealSleepHomeElement(app.buttons["nightMetric-" + kind])

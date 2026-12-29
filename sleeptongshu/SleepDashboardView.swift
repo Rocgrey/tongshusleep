@@ -22,6 +22,7 @@ struct SleepDashboardView: View {
     @State private var showsHistory = false
     @State private var showsEditor = false
     @State private var help: MetricHelp?
+    @State private var nightMetric: VitalKind?
     @State private var interpretation: SleepRecord?
     @State private var module: GroveModule?
     @State private var trendDays = 7
@@ -370,27 +371,39 @@ struct SleepDashboardView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 240 : 80), alignment: .leading)], alignment: .leading, spacing: 14) {
                 if !hkBand || !heart.isEmpty {
                     metric("平均心率", value: (signals.series[.heart]?.mean ?? record.averageHeartRate).map { String(format: "%.0f", $0) } ?? "—", unit: "次/分", icon: "heart.fill", color: SleepPalette.rose,
-                        explanation: "来自本晚实际采样。已确认分期时仅统计睡着区间；只有夜间观测时为观测区间采样均值，不代表持续睡眠监测。未记录的时段不补值。")
+                        explanation: "来自本晚实际采样。已确认分期时仅统计睡着区间；只有夜间观测时为观测区间采样均值，不代表持续睡眠监测。未记录的时段不补值。",
+                        detail: hkBand && signals.series[.heart] != nil ? .heart : nil)
                 }
                 if !hasDeviceHistory || signals.series[.oxygen] != nil {
                     metric("平均血氧", value: (signals.series[.oxygen]?.mean ?? record.averageSpO2).map { String(format: "%.1f", $0) } ?? "—", unit: "%", icon: "drop.fill", color: VitalKind.oxygen.nightTint,
-                        explanation: "来自本晚实际采样，只有夜间观测时不是睡眠期间均值。佩戴、动作和传感器贴合会影响结果，均值不代表所有瞬时波动。")
+                        explanation: "来自本晚实际采样，只有夜间观测时不是睡眠期间均值。佩戴、动作和传感器贴合会影响结果，均值不代表所有瞬时波动。",
+                        detail: hkBand && signals.series[.oxygen] != nil ? .oxygen : nil)
                 }
                 if !hkBand {
                     metric("呼吸率", value: (signals.series[.respiration]?.mean ?? record.averageRespiratoryRate).map { String(format: "%.1f", $0) } ?? "—", unit: "次/分", icon: "lungs.fill", color: VitalKind.respiration.nightTint,
                         explanation: "来自本晚实际呼吸率记录。已确认分期时按睡着区间统计；仅有夜间观测时为观测区间均值。缺失数据不补值，不从心率推算呼吸率。")
                 }
             }
+        }.sheet(item: $nightMetric) { kind in
+            if let series = signals.series[kind] {
+                BIONightMetricDetail(record: record, kind: kind, series: series)
+            }
         }
     }
 
-    private func metric(_ title: String, value: String, unit: String, icon: String, color: Color, explanation: String) -> some View {
-        Button { help = MetricHelp(title: title, body: explanation) } label: {
+    private func metric(_ title: String, value: String, unit: String, icon: String, color: Color, explanation: String, detail: VitalKind? = nil) -> some View {
+        Button {
+            if let detail { nightMetric = detail }
+            else { help = MetricHelp(title: title, body: explanation) }
+        } label: {
             VStack(alignment: .leading, spacing: 7) {
-                Label(title, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(color)
+                HStack(spacing: 4) {
+                    Label(title, systemImage: icon)
+                    if detail != nil { Image(systemName: "chevron.right").font(.caption2) }
+                }.font(.caption.weight(.semibold)).foregroundStyle(color)
                 Text(value + (value == "—" ? "" : " " + unit)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(SleepPalette.ink)
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        }.buttonStyle(GrovePressStyle()).accessibilityLabel("\(title)，\(value)\(unit)，查看说明")
+        }.buttonStyle(GrovePressStyle()).accessibilityLabel("\(title)，\(value)\(unit)，" + (detail == nil ? "查看说明" : "查看本晚记录"))
     }
 
     private func trendCard(_ record: SleepRecord?, records: [SleepRecord]) -> some View {

@@ -71,13 +71,9 @@ struct HKBandSignals: View {
             if !samples.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 126), spacing: 12)], spacing: 12) {
                     ForEach(samples) { sample in
-                        if sample.kind == .stress || sample.kind == .hrv {
-                            NavigationLink { HKBandSignalDetail(sample: sample) } label: {
-                                reading(sample, opensDetail: true)
-                            }.buttonStyle(GrovePressStyle()).accessibilityIdentifier(model.lowercased() + "Open-" + sample.kind.rawValue)
-                        } else {
-                            reading(sample, opensDetail: false)
-                        }
+                        NavigationLink { HKBandSignalDetail(sample: sample) } label: {
+                            reading(sample)
+                        }.buttonStyle(GrovePressStyle()).accessibilityIdentifier(model.lowercased() + "Open-" + sample.kind.rawValue)
                     }
                 }
             }
@@ -88,14 +84,14 @@ struct HKBandSignals: View {
         }
     }
 
-    private func reading(_ sample: WearableVital, opensDetail: Bool) -> some View {
+    private func reading(_ sample: WearableVital) -> some View {
         let kind = sample.kind
         let suffix = kind == .stress ? QCBandSleep.pressureBand(sample.value).map { QCBandSleep.pressureBands[$0].label } ?? "" : sample.displayUnit
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(kind.title, systemImage: kind.nightSymbol).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
-                if opensDetail { Image(systemName: "chevron.right").font(.caption) }
+                Image(systemName: "chevron.right").font(.caption)
             }.foregroundStyle(kind.nightTint)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(VitalInsights.number(sample.value)).font(.system(size: 24, weight: .semibold, design: .rounded))
@@ -166,7 +162,7 @@ private struct HKBandSignalDetail: View {
                                 .foregroundStyle(tint)
                             if stress, let band = QCBandSleep.pressureBand(focus.value) {
                                 Text(QCBandSleep.pressureBands[band].label)
-                            } else { Text("毫秒") }
+                            } else { Text(focus.displayUnit) }
                         }
                         plot(points, interval: interval)
                         HStack {
@@ -200,19 +196,26 @@ private struct HKBandSignalDetail: View {
     }
 
     private func plot(_ points: [WearableVital], interval: DateInterval) -> some View {
-        Chart {
+        let pulseOrOxygen = sample.kind == .heart || sample.kind == .oxygen
+        let values = points.map(\.value)
+        let upper = values.max() ?? 1
+        let margin: Double = sample.kind == .oxygen ? 3 : 10
+        let range = pulseOrOxygen
+            ? max(0, (values.min() ?? 0) - margin)...min(sample.kind == .oxygen ? 100 : 250, upper + margin)
+            : 0...(stress ? 100 : upper * 1.1)
+        return Chart {
             ForEach(points) { point in
-                if period == .day {
+                if period == .day && !pulseOrOxygen {
                     BarMark(x: .value("时间", point.date), y: .value(sample.kind.title, point.value), width: .fixed(4))
                         .cornerRadius(2).foregroundStyle(tint.gradient)
                 } else {
                     PointMark(x: .value("时间", point.date), y: .value(sample.kind.title, point.value))
-                        .symbolSize(15).foregroundStyle(tint)
+                        .symbolSize(period == .day ? 30 : 15).foregroundStyle(tint)
                 }
             }
             if let selected { RuleMark(x: .value("时间", selected)).foregroundStyle(tint.opacity(0.5)) }
         }.chartXScale(domain: interval.start...interval.end)
-            .chartYScale(domain: 0...(stress ? 100 : (points.map(\.value).max() ?? 1) * 1.1))
+            .chartYScale(domain: range)
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                     if period == .day { AxisValueLabel(format: .dateTime.hour().minute()) }
