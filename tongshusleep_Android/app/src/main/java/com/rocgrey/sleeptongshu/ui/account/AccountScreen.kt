@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,7 +122,12 @@ private fun SignedInPanel(session: com.rocgrey.sleeptongshu.core.auth.SavedSessi
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("账号", style = MaterialTheme.typography.titleLarge, color = palette.ink)
+        Row(Modifier.fillMaxWidth().padding(top=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+            com.rocgrey.sleeptongshu.ui.opening.CanopyIcon(0)
+            Text("让夜晚，慢慢安静下来",fontSize=14.sp,color=palette.muted)
+        }
+        Text("晚上好", fontSize=32.sp, lineHeight=40.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=palette.ink)
+        Text(when(mode) { 1 -> "创建账号，记录每一晚的自己";2 -> "找回密码";else -> "欢迎回来，今晚也好好休息" },color=palette.muted,fontSize=15.sp)
         Surface(shape = RoundedCornerShape(16.dp), color = palette.surface, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(user.username, style = MaterialTheme.typography.titleMedium, color = palette.ink)
@@ -401,7 +407,12 @@ private fun AuthPanel(expiredReason: String?) {
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("账号", style = MaterialTheme.typography.titleLarge, color = palette.ink)
+        Row(Modifier.fillMaxWidth().padding(top=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+            com.rocgrey.sleeptongshu.ui.opening.CanopyIcon(0)
+            Text("让夜晚，慢慢安静下来",fontSize=14.sp,color=palette.muted)
+        }
+        Text("晚上好", fontSize=32.sp, lineHeight=40.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=palette.ink)
+        Text(when(mode) { 1 -> "创建账号，记录每一晚的自己";2 -> "找回密码";else -> "欢迎回来，今晚也好好休息" },color=palette.muted,fontSize=15.sp)
         expiredReason?.let {
             Text(
                 text = "登录已过期：$it",
@@ -414,23 +425,7 @@ private fun AuthPanel(expiredReason: String?) {
                     .padding(12.dp),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = mode == 0,
-                onClick = { mode = 0 },
-                label = { Text("登录") },
-            )
-            FilterChip(
-                selected = mode == 1,
-                onClick = { mode = 1 },
-                label = { Text("注册") },
-            )
-            FilterChip(
-                selected = mode == 2,
-                onClick = { mode = 2 },
-                label = { Text("找回密码") },
-            )
-        }
+        com.rocgrey.sleeptongshu.ui.sleep.TongshuSegmented(listOf("登录","注册"),mode,{ mode=it })
         when (mode) {
             0 -> LoginSection(onSwitch = { mode = 2 })
             1 -> RegisterSection()
@@ -448,23 +443,12 @@ private fun LoginSection(onSwitch: () -> Unit) {
 
     var usePhone by rememberSaveable { mutableStateOf(true) }
     var account by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = usePhone,
-                onClick = { usePhone = true },
-                label = { Text("手机号") },
-            )
-            FilterChip(
-                selected = !usePhone,
-                onClick = { usePhone = false },
-                label = { Text("邮箱") },
-            )
-        }
+        com.rocgrey.sleeptongshu.ui.sleep.TongshuSegmented(listOf("手机号","邮箱"),if (usePhone) 0 else 1,{ usePhone=it==0 })
         OutlinedTextField(
             value = account,
             onValueChange = { account = it },
@@ -515,7 +499,7 @@ private fun LoginSection(onSwitch: () -> Unit) {
             Text("登录")
         }
         Text(
-            text = "忘记密码？切换到「找回密码」",
+            text = "忘记密码？",
             style = MaterialTheme.typography.bodySmall,
             color = palette.teal,
             modifier = Modifier.clickable { onSwitch() },
@@ -532,7 +516,7 @@ private fun RegisterSection() {
     var usePhone by rememberSaveable { mutableStateOf(true) }
     var username by rememberSaveable { mutableStateOf("") }
     var account by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

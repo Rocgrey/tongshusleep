@@ -14,8 +14,8 @@ android {
         applicationId = "com.rocgrey.sleeptongshu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.6.34"
+        versionCode = 29
+        versionName = "0.6.36"
 
         // 与 iOS Configuration/Service.xcconfig 同口径：
         // 只放 API 前缀；网关 sharecode 按仓库约定不提交，见 README。

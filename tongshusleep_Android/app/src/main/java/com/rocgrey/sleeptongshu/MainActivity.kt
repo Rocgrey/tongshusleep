@@ -1,6 +1,9 @@
 package com.rocgrey.sleeptongshu
 
 import android.os.Bundle
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -75,23 +78,25 @@ fun RootView() {
     val appearance by container.preferences.appearance.collectAsStateWithLifecycle(
         initialValue = com.rocgrey.sleeptongshu.ui.theme.AppAppearance.FRESH,
     )
-    val onboarded by container.preferences.canopyOnboarded.collectAsStateWithLifecycle(initialValue = false)
-    var openingTarget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    var showOpening by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val account by container.accountStore.state.collectAsStateWithLifecycle()
+    var openingTarget by rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var showOpening by rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     com.rocgrey.sleeptongshu.ui.theme.TongshuTheme(appearance = appearance, darkTheme = dark) {
         if (showOpening) {
             com.rocgrey.sleeptongshu.ui.opening.CanopyOpeningScreen(
-                needsOnboarding = !onboarded,
                 onFinish = { route ->
                     openingTarget = route
                     showOpening = false
-                    scope.launch { container.preferences.setCanopyOnboarded(true) }
                 },
             )
+        } else if (account !is com.rocgrey.sleeptongshu.core.auth.AccountState.SignedIn) {
+            androidx.compose.activity.compose.BackHandler { showOpening = true }
+            androidx.compose.foundation.layout.Box(Modifier.safeDrawingPadding().imePadding()) {
+                com.rocgrey.sleeptongshu.ui.account.AccountScreen()
+            }
         } else {
-            RootTabView(initialTabRoute = openingTarget)
+            RootTabView(initialTabRoute = openingTarget, consumed = { openingTarget = null })
         }
     }
 }
@@ -103,15 +108,17 @@ val LocalRootNav = androidx.compose.runtime.staticCompositionLocalOf<NavHostCont
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RootTabView(initialTabRoute: String? = null) {
+fun RootTabView(initialTabRoute: String? = null, consumed: () -> Unit = {}) {
     val container = LocalAppContainer.current
     val navController = rememberNavController()
     androidx.compose.runtime.LaunchedEffect(initialTabRoute) {
         val target = initialTabRoute ?: return@LaunchedEffect
         if (SleepTab.entries.any { it.route == target }) {
             navController.navigate(target) {
-                popUpTo(SleepTab.SLEEP.route) { inclusive = true }
+                popUpTo(SleepTab.SLEEP.route) { inclusive = false }
+                launchSingleTop = true
             }
+            consumed()
         }
     }
     val backStack by navController.currentBackStackEntryAsState()
@@ -154,7 +161,7 @@ fun RootTabView(initialTabRoute: String? = null) {
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = null) },
+                            icon = { com.rocgrey.sleeptongshu.ui.opening.CanopyIcon(tab.ordinal, selected = currentRoute == tab.route) },
                             label = { Text(LocalContext.current.getString(tab.labelRes), maxLines = 1, fontSize = 11.sp) },
                         )
                     }

@@ -36,7 +36,7 @@ object JsonCodec {
 class ApiClient(
     baseUrl: String = BuildConfig.SLEEP_API_BASE_URL,
     private val gatewayCode: String = BuildConfig.SLEEP_GATEWAY_SHARE_CODE,
-    private var accessToken: String? = null,
+    @Volatile private var accessToken: String? = null,
     private val onUnauthorized: (token: String?, message: String) -> Unit = { _, _ -> },
 ) {
     var baseUrl: String = baseUrl.trimEnd('/')
@@ -129,12 +129,12 @@ class ApiClient(
     }
 
     /** 发起请求并返回原始文本；401 触发回调。 */
-    suspend fun request(method: String, path: String, bodyJson: String? = null): String {
+    suspend fun request(method: String, path: String, bodyJson: String? = null): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         prepareGateway()
         client.newCall(buildRequest(method, path, bodyJson)).execute().use { response ->
             val raw = response.body?.string()
             when {
-                response.isSuccessful -> return raw ?: "{}"
+                response.isSuccessful -> return@withContext raw ?: "{}"
                 response.code == 401 -> {
                     val message = errorMessage(response, raw)
                     val token = accessToken

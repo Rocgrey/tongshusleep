@@ -268,7 +268,7 @@ object IwownSdkManager : IDataReceiveHandler {
         _lastEvent.value = "${nowText()} $message"
     }
 
-    private fun currentDeviceId(): String =
+    internal fun currentDeviceId(): String =
         lastAddress ?: _deviceInfo.value?.mac ?: "iwown-unknown"
 
     private fun isSignedIn(): Boolean =

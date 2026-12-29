@@ -18,12 +18,7 @@ class AppContainer(app: Application) {
 
     private val appContext = app.applicationContext
 
-    val apiClient: ApiClient = ApiClient(
-        baseUrl = com.rocgrey.sleeptongshu.BuildConfig.SLEEP_API_BASE_URL,
-        gatewayCode = com.rocgrey.sleeptongshu.BuildConfig.SLEEP_GATEWAY_SHARE_CODE,
-        accessToken = null,
-        onUnauthorized = { _, msg -> accountStore.invalidate(msg) },
-    )
+    val apiClient: ApiClient get() = accountStore.client
 
     val contentStore: ContentStore = ContentStore(appContext) { apiClient }
 }

@@ -47,19 +47,66 @@ object WhiteNoisePlayer {
     private var totalSeconds: Int? = null
     private var elapsedMs: Double = 0.0
     private var fading = false
+    private var deadline = 0L
+    private var smartDeadline = Long.MAX_VALUE
+    private var listeningSince = 0L
+    private var listenId: String? = null
+    private val sdk = com.rocgrey.sleeptongshu.core.ble.IwownSdkManager
+    private val _smart = MutableStateFlow(false)
+    val smart: StateFlow<Boolean> = _smart
+    private val _smartStatus = MutableStateFlow("")
+    val smartStatus: StateFlow<String> = _smartStatus
+    private val _duration = MutableStateFlow(30)
+    val duration: StateFlow<Int> = _duration
+    fun configure(context: Context, enabled: Boolean? = null) {
+        val prefs = context.getSharedPreferences("noise_timer",0)
+        if (enabled != null) prefs.edit().putBoolean("smart",enabled).apply()
+        _smart.value = enabled ?: prefs.getBoolean("smart",false)
+        if (enabled != null) { listenId=null; smartDeadline=Long.MAX_VALUE; player?.setVolume(1f,1f) }
+    }
+    private fun resetTimer(minutes: Int?) {
+        _duration.value=minutes ?: 30
+        totalSeconds=minutes?.times(60)
+        deadline=totalSeconds?.let { android.os.SystemClock.elapsedRealtime()+it*1000L } ?: Long.MAX_VALUE
+        smartDeadline=Long.MAX_VALUE; listenId=null; _smartStatus.value=""
+        _remainingSeconds.value=totalSeconds
+    }
+    private fun updateListener() {
+        if (!_smart.value || !_isPlaying.value || smartDeadline!=Long.MAX_VALUE) return
+        val id=if (sdk.connectionState.value in setOf("connected","syncing")) sdk.currentDeviceId().takeUnless { it=="iwown-unknown" } else null
+        if (id!=listenId) { listenId=id; listeningSince=System.currentTimeMillis() }
+        _smartStatus.value=if (id==null) "未连接支持的设备，按定时停止" else "等待本次睡眠分期，信号不足时按定时停止"
+    }
+    fun observeStages(device:String, segments:List<com.rocgrey.sleeptongshu.core.sleep.SleepSegment>) {
+        handler.post {
+            updateListener()
+            if (!_isPlaying.value || !_smart.value || listenId!=device || smartDeadline!=Long.MAX_VALUE) return@post
+            val now=System.currentTimeMillis()
+            var first=0L; var end=0L
+            for (s in segments.sortedBy { it.start }) {
+                val a=maxOf(listeningSince,s.start); val b=minOf(now,s.end)
+                if (b<=a) continue
+                if (s.stageEnum.name !in setOf("LIGHT","DEEP","REM")) { first=0L;end=0L;continue }
+                if (a>end) first=a
+                end=maxOf(end,b)
+            }
+            if (first>0 && end-first>=300000L && now-end<=60000L) {
+                smartDeadline=android.os.SystemClock.elapsedRealtime()+180000L
+                _smartStatus.value="已收到连续睡眠分期，声音正在渐弱"
+            }
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
             val total = totalSeconds
             if (player == null) return
-            elapsedMs += TICK_MS
-            val remaining = total?.let { it - (elapsedMs / 1000.0) }
-            _remainingSeconds.value = remaining?.let { it.coerceAtLeast(0.0).toInt() }
-            if (remaining != null && remaining <= FADE_SECONDS) {
-                fading = true
-                val fraction = (remaining / FADE_SECONDS).coerceIn(0.0, 1.0)
-                player?.setVolume(fraction.toFloat(), fraction.toFloat())
-            }
+            updateListener()
+            val now=android.os.SystemClock.elapsedRealtime()
+            val remaining = if (total==null && smartDeadline==Long.MAX_VALUE) null else (minOf(deadline,smartDeadline)-now)/1000.0
+            _remainingSeconds.value = remaining?.let { kotlin.math.ceil(it.coerceAtLeast(0.0)).toInt() }
+            val fraction = minOf((deadline-now)/10000.0,(smartDeadline-now)/180000.0).coerceIn(0.0,1.0).toFloat()
+            if (fraction < 1f) player?.setVolume(fraction,fraction)
             if (remaining != null && remaining <= 0.0) {
                 stop()
                 return
@@ -83,10 +130,10 @@ object WhiteNoisePlayer {
             return
         }
         val appContext = context.applicationContext
-        totalSeconds = minutes
+        resetTimer(minutes)
         elapsedMs = 0.0
         fading = false
-        _remainingSeconds.value = minutes
+        _remainingSeconds.value = totalSeconds
         _isPlaying.value = false
         scope.launch {
             try {
@@ -121,9 +168,8 @@ object WhiteNoisePlayer {
                 mp.prepare()
                 mp.setOnCompletionListener { stop() }
                 mp.start()
+                resetTimer(minutes)
                 _isPlaying.value = true
-                elapsedMs = 0.0
-                totalSeconds = minutes
                 handler.removeCallbacks(tick)
                 handler.post(tick)
             } catch (_: Exception) {
@@ -133,10 +179,10 @@ object WhiteNoisePlayer {
     }
 
     private fun restartTimer(context: Context, minutes: Int?) {
-        totalSeconds = minutes
+        resetTimer(minutes)
         elapsedMs = 0.0
         fading = false
-        _remainingSeconds.value = minutes
+        _remainingSeconds.value = totalSeconds
         player?.setVolume(1f, 1f)
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -163,6 +209,7 @@ object WhiteNoisePlayer {
         }
         focusRequest = null
         audioManager = null
+        listenId=null; smartDeadline=Long.MAX_VALUE; _smartStatus.value=""
         totalSeconds = null
         elapsedMs = 0.0
         fading = false

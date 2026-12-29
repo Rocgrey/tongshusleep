@@ -1,5 +1,11 @@
 package com.rocgrey.sleeptongshu.ui.opening
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material.icons.filled.Layers
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -77,9 +83,9 @@ enum class CanopyStory(
     WATER("水球落下", 9600),
 }
 
-private val CREAM = Color(0xFFFDF9EE)
-private val INK_LINE = Color(0xFF24383E)
-private val LIGHT_BLOCK = Color(0xFFDCE8E6)
+private val CREAM = Color(0xFFF0DEBD)
+private val INK_LINE = Color(0xFF101613)
+private val LIGHT_BLOCK = Color(0xFF889079)
 
 /** 与 iOS CanopyMotion.value 一致的关键帧插值。 */
 private fun motion(t: Double, keys: List<Pair<Double, Double>>): Double {
@@ -105,267 +111,101 @@ private val WATER_Y_KEYS = listOf(
     0.32 to 0.0, 0.38 to -5.0, 0.44 to 0.0, 1.0 to 0.0,
 )
 
-/**
- * 与 iOS CanopyOpeningView 对齐的开机开场页。
- * 显示「晚上好」品牌标题、柔和动画场景、开场音与进入按钮。
- */
 @Composable
-fun CanopyOpeningScreen(
-    needsOnboarding: Boolean = false,
-    onFinish: (String?) -> Unit,
-) {
+fun CanopyOpeningScreen(onFinish: (String?) -> Unit) {
     val palette = LocalSleepPalette.current
-    var story by remember { mutableStateOf(CanopyStory.BREATHING) }
-    var soundOn by remember { mutableStateOf(true) }
-    // 与 iOS 一致：每次启动先播动画(step=-1)，播完自动进入引导或目的选择
-    var step by remember { mutableStateOf(-1) }
-
-    androidx.compose.runtime.LaunchedEffect(story, needsOnboarding) {
-        if (step != -1) return@LaunchedEffect
-        kotlinx.coroutines.delay(story.durationMs.toLong())
-        if (step == -1) step = if (needsOnboarding) 0 else 2
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("canopy_opening",0) }
+    var story by remember { mutableStateOf(CanopyStory.entries.firstOrNull { it.name == prefs.getString("story",null) } ?: CanopyStory.BREATHING) }
+    var sound by remember { mutableStateOf(prefs.getBoolean("sound",true)) }
+    var choices by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var replay by remember { mutableStateOf(0) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val phase by owner.lifecycle.currentStateFlow.collectAsState()
+    val active = phase == androidx.lifecycle.Lifecycle.State.RESUMED
+    val still = !android.animation.ValueAnimator.areAnimatorsEnabled()
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(replay, active, choices) {
+        if (!active || choices) return@LaunchedEffect
+        progress.snapTo(0f)
+        if (still) kotlinx.coroutines.delay(350) else progress.animateTo(1f, tween(story.durationMs, easing = androidx.compose.animation.core.LinearEasing))
+        choices = true
     }
-
-    val infinite = rememberInfiniteTransition(label = "canopy")
-    val progress by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = story.durationMs),
-        ),
-        label = "storyProgress",
-    )
-
-    // 开场五声音阶（与 iOS CanopyOpeningTone 一致的音高序列）
-    DisposableEffect(story, soundOn) {
-        val player = if (soundOn) playOpeningTone() else null
-        onDispose { player?.release() }
+    DisposableEffect(replay, sound, active) {
+        val track = if (active && sound) playOpeningTone() else null
+        onDispose { track?.release() }
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.background),
-    ) {
-        // 柔和径向光斑（对齐 iOS CanopyBackdrop 氛围）
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val p = palette
-            val side = max(size.width, size.height) * 1.15f
-            val spots = listOf(
-                Offset(size.width * 0.0f, size.height * 0.05f) to p.mint,
-                Offset(size.width * 0.7f, size.height * 0.45f) to p.teal,
-                Offset(size.width * 0.25f, size.height * 0.95f) to p.rose,
-            )
-            spots.forEach { (center, tint) ->
-                drawCircle(
-                    color = tint.copy(alpha = 0.14f),
-                    radius = side / 2,
-                    center = center,
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // 顶部：故事切换 + 跳过
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = story.title,
-                    color = palette.ink,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(palette.surface)
-                        .clickable {
-                            val next = CanopyStory.entries[(story.ordinal + 1) % CanopyStory.entries.size]
-                            story = next
-                            step = -1
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-                Text(
-                    text = "跳过",
-                    color = palette.muted,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onFinish(null) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            // 中央动画场景（对齐 iOS CanopyStoryScene）
-            if (step < 0) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp),
-                ) {
-                    drawStory(story, progress.toDouble())
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(if (step == 0) 150.dp else 100.dp)
-                        .clip(CircleShape)
-                        .background(palette.teal.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = when (step) {
-                            0 -> Icons.Filled.School
-                            else -> Icons.Filled.SelfImprovement
-                        },
-                        contentDescription = null,
-                        tint = palette.teal,
-                        modifier = Modifier.size(if (step == 0) 64.dp else 44.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                text = "晚上好",
-                color = palette.ink,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = when (step) {
-                    1 -> "选一份今晚的声音"
-                    2 -> "你今天，想从哪里开始？"
-                    else -> "让每个夜晚，都被温柔接住"
-                },
-                color = palette.muted,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            // 引导步骤指示器
-            if (step >= 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (0..2).forEach { i ->
-                        Box(
-                            modifier = Modifier
-                                .size(
-                                    width = if (i == step) 28.dp else 8.dp,
-                                    height = 5.dp,
-                                )
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(if (i == step) palette.teal else palette.line),
-                        )
+    BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(palette.background, androidx.compose.ui.graphics.lerp(palette.background, palette.teal, .09f),palette.background))).safeDrawingPadding(),contentAlignment=Alignment.TopCenter) {
+        val available = maxHeight
+        val scroll = rememberScrollState()
+        androidx.compose.runtime.LaunchedEffect(replay) { scroll.scrollTo(0) }
+        Column(Modifier.widthIn(max=560.dp).fillMaxWidth().verticalScroll(scroll).heightIn(min=available).padding(horizontal=24.dp,vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Box {
+                    androidx.compose.material3.TextButton(onClick={menu=true}) {
+                        Icon(Icons.Filled.Layers,null,Modifier.size(19.dp));Spacer(Modifier.size(7.dp));Text(story.title,fontSize=15.sp)
                     }
-                }
-                Spacer(Modifier.height(16.dp))
-                when (step) {
-                    0 -> Text(
-                        "每天留一点时间，认识睡眠，也放松自己。",
-                        color = palette.muted,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    1 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("晚安白噪音", "雨夜轻眠", "林间晚风").forEach { label ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.surface)
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(label, color = palette.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = palette.teal)
-                            }
+                    androidx.compose.material3.DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                        CanopyStory.entries.forEach { item ->
+                            androidx.compose.material3.DropdownMenuItem(text={Text(item.title)},onClick={
+                                story=item; prefs.edit().putString("story",item.name).apply(); choices=false; replay++;menu=false
+                            })
                         }
                     }
-                    2 -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PurposeButton("了解睡眠", Icons.Filled.School, palette) { onFinish("classroom") }
-                        PurposeButton("改善睡眠", Icons.Filled.SelfImprovement, palette) { onFinish("relax") }
-                        PurposeButton("睡眠自测", Icons.Filled.Quiz, palette) { onFinish("assessment") }
-                    }
                 }
-                if (step < 2) {
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = { step += 1 },
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.teal),
-                        shape = RoundedCornerShape(24.dp),
-                    ) {
-                        Text("继续", color = Color.White)
+                Spacer(Modifier.weight(1f));TextButtonLight("跳过",palette) { onFinish(null) }
+            }
+            Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                val sceneHeight by androidx.compose.animation.core.animateDpAsState(if(choices) minOf(180.dp,available*.21f) else minOf(350.dp,available*.46f),tween(300),label="scene")
+                Canvas(Modifier.fillMaxWidth().height(sceneHeight).clipToBounds()) { drawStory(story,if (choices || still) .75 else progress.value.toDouble()) }
+                Text("晚上好",fontSize=34.sp,lineHeight=42.sp,fontWeight=FontWeight.SemiBold,color=palette.ink)
+                Text(if(choices) "今天想从哪里开始？" else "让每个夜晚，都被温柔接住",fontSize=17.sp,fontWeight=FontWeight.Medium,color=palette.muted,textAlign=TextAlign.Center)
+                androidx.compose.animation.AnimatedVisibility(visible=choices,enter=androidx.compose.animation.fadeIn(tween(300)),exit=androidx.compose.animation.fadeOut(tween(100))) {
+                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        PurposeButton("了解睡眠",1,palette) { onFinish("classroom") }
+                        PurposeButton("改善睡眠",3,palette) { onFinish("relax") }
+                        PurposeButton("睡眠自测",2,palette) { onFinish("assessment") }
                     }
                 }
             }
-
-            Spacer(Modifier.weight(1f))
-
-            // 底部：开场音开关 + 进入
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = { soundOn = !soundOn }) {
-                    Icon(
-                        imageVector = if (soundOn) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                        contentDescription = if (soundOn) "关闭开场音" else "轻听开场音",
-                        tint = palette.muted,
-                    )
+            Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                androidx.compose.material3.TextButton(onClick={ sound=!sound; prefs.edit().putBoolean("sound",sound).apply() }) {
+                    Icon(if(sound) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,null,Modifier.size(18.dp));Spacer(Modifier.size(6.dp));Text(if(sound) "关闭开场音" else "轻听开场音",fontSize=12.sp)
                 }
-                if (step < 0) {
-                    Button(
-                        onClick = { step = if (needsOnboarding) 0 else 2 },
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.teal),
-                        shape = RoundedCornerShape(24.dp),
-                    ) {
-                        Text("进入", color = Color.White)
-                        Spacer(Modifier.size(6.dp))
-                        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                } else {
-                    TextButtonLight("直接进入", palette) { onFinish(null) }
-                }
+                Spacer(Modifier.weight(1f))
+                if (!choices) TextButtonLight("选择起点",palette) { choices=true }
             }
         }
     }
 }
 
 @Composable
-private fun PurposeButton(
-    title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    palette: com.rocgrey.sleeptongshu.ui.theme.SleepPalette,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(palette.surface)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = palette.teal, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.size(12.dp))
-        Text(title, color = palette.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Icon(Icons.Filled.ArrowForward, contentDescription = null, tint = palette.teal, modifier = Modifier.size(18.dp))
+internal fun CanopyIcon(kind:Int, purpose:Boolean=false, selected:Boolean=true) {
+    Canvas(Modifier.size(if(purpose) 36.dp else 30.dp)) {
+        val u=size.width/32f
+        val base=if(selected) Color(0xff161e18) else Color(0xff465047)
+        val main=Color(0xff81917b)
+        fun block(x:Float,y:Float,w:Float,h:Float,r:Float,c:Color) = drawRoundRect(c,Offset(x*u,y*u),Size(w*u,h*u),CornerRadius(r*u))
+        block(1f,1f,30f,30f,9f,base)
+        when(kind) {
+            0 -> { block(7f,7f,18f,18f,9f,main);block(14f,4f,14f,14f,7f,base);block(22f,8f,4f,4f,2f,CREAM) }
+            1 -> { block(6f,7f,10f,18f,3f,main);block(18f,if(purpose) 11f else 9f,8f,if(purpose) 14f else 16f,3f,CREAM) }
+            2 -> if(purpose) { drawArc(main,6f,281f,false,Offset(6.5f*u,6.5f*u),Size(19*u,19*u));drawCircle(CREAM,2.5f*u,Offset(23*u,9*u)) } else { block(6f,11f,20f,10f,4f,main);block(12f,6f,8f,20f,4f,CREAM) }
+            3 -> if(purpose) { block(6f,14f,20f,12f,6f,main);block(11f,5f,10f,10f,5f,CREAM) } else rotate(-22.5f) { block(6f,8f,20f,7f,3.5f,main);block(9f,18f,14f,7f,3.5f,CREAM) }
+            else -> { block(11f,5f,10f,10f,5f,CREAM);block(6f,18f,20f,9f,4.5f,main) }
+        }
+    }
+}
+
+@Composable
+private fun PurposeButton(title:String, kind:Int, palette:com.rocgrey.sleeptongshu.ui.theme.SleepPalette,onClick:()->Unit) {
+    androidx.compose.material3.Surface(onClick=onClick, shape=RoundedCornerShape(14.dp), color=palette.surface, border=androidx.compose.foundation.BorderStroke(1.dp,palette.line)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+            CanopyIcon(kind,purpose=true);Spacer(Modifier.size(12.dp))
+            Text(title,Modifier.weight(1f),color=palette.teal,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+            Icon(Icons.Filled.ArrowForward,null,Modifier.size(20.dp),tint=palette.teal)
+        }
     }
 }
 

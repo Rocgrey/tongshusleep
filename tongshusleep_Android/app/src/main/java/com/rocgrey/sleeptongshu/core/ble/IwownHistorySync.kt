@@ -549,6 +549,7 @@ class IwownHistorySync(
                 metadata = SleepMetadata(externalSource = "iwown-bio", externalId = id, bioNight = true),
             )
             AppDatabase.get(context).sleepRecordDao().upsert(SleepRecordMapper.toEntity(record))
+            com.rocgrey.sleeptongshu.core.audio.WhiteNoisePlayer.observeStages(deviceIdProvider(),recordSegments)
             saved++
             if (signedIn()) {
                 val api = client() ?: return@forEach

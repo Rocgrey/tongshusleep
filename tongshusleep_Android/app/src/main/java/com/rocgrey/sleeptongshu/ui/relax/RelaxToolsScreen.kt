@@ -68,7 +68,7 @@ fun RelaxToolsScreen() {
 
         RelaxCard(
             title = "音乐与白噪音",
-            subtitle = "24 段声音",
+            subtitle = "白噪音 · 定时与入睡停播",
             icon = { Icon(Icons.Filled.PlayCircle, contentDescription = null, tint = palette.rem) },
             trailing = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = palette.muted) },
             palette = palette,

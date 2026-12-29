@@ -72,14 +72,17 @@ class AccountStore(private val sessionStore: SessionStore) {
 
     suspend fun login(phone: String?, email: String?, password: String): MeUser {
         val response = client.post<LoginResponse>("auth/login", LoginRequest(phone.blankToNull(), email.blankToNull(), password))
-        val me = client.get<MeResponse>("auth/me")
+        client.updateToken(response.accessToken)
+        val me = try { client.get<MeResponse>("auth/me") } catch (e: Exception) {
+            client.updateToken(null)
+            throw e
+        }
         val session = SavedSession(
             user = MeUser(me.id, me.username, me.email, me.phone, me.createdAt),
             accessToken = response.accessToken,
             expiresAt = response.expireAt,
         )
         sessionStore.save(SessionStore.SERVICE_ID, session)
-        client.updateToken(response.accessToken)
         _state.value = AccountState.SignedIn(session)
         return session.user
     }

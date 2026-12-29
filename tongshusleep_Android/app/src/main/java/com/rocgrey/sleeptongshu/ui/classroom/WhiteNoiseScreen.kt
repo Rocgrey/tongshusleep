@@ -1,6 +1,8 @@
 package com.rocgrey.sleeptongshu.ui.classroom
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,16 +42,20 @@ fun WhiteNoiseScreen() {
     val isPlaying by WhiteNoisePlayer.isPlaying.collectAsStateWithLifecycle()
     val remainingSeconds by WhiteNoisePlayer.remainingSeconds.collectAsStateWithLifecycle()
 
+    val smart by WhiteNoisePlayer.smart.collectAsStateWithLifecycle()
+    val status by WhiteNoisePlayer.smartStatus.collectAsStateWithLifecycle()
+    val minutesNow by WhiteNoisePlayer.duration.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { WhiteNoisePlayer.configure(context) }
     val durationOptions = listOf(5, 15, 30, 45, 60, 90)
-    var selectedMinutes by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(30) }
+    var selectedMinutes by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(minutesNow) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
-            .padding(24.dp),
+            .verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("白噪音", style = MaterialTheme.typography.titleLarge, color = palette.ink)
         Text(
@@ -106,6 +112,15 @@ fun WhiteNoiseScreen() {
             }
         }
 
+        androidx.compose.material3.Surface(color=palette.surface,shape=RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("智能入睡停播",Modifier.weight(1f),color=palette.ink,style=MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.Switch(checked=smart,onCheckedChange={ WhiteNoisePlayer.configure(context,it) })
+                }
+                Text(if (smart && isPlaying && status.isNotEmpty()) status else "收到本次连续 5 分钟的设备睡眠分期后，3 分钟内渐弱。无有效分期时按定时停止。",style=MaterialTheme.typography.bodySmall,color=palette.muted)
+            }
+        }
         // 时长选择
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("定时停止", style = MaterialTheme.typography.titleSmall, color = palette.ink)
