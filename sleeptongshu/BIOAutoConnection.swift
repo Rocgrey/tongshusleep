@@ -30,11 +30,9 @@ struct BIOAutoConnectionPolicy {
         }.max { $0.lastConnected < $1.lastConnected }
     }
 
-    func accepts(id: UUID, name: String, remembered: [RememberedDevice], manualSearch: Bool = false, now: Date = .now) -> Bool {
+    func accepts(id: UUID, remembered: [RememberedDevice], now: Date = .now) -> Bool {
         guard !isPaused, !excluded.contains(id), retryDates[id].map({ $0 <= now }) ?? true else { return false }
-        // Manual searches must leave the user free to switch bands, even if the old one advertises first.
-        if let saved = preferred(in: remembered) { return !manualSearch && saved.id == id }
-        return Self.recognizes(name)
+        return preferred(in: remembered)?.id == id
     }
 
     mutating func pause() { isPaused = true }

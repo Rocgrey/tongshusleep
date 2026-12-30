@@ -290,6 +290,8 @@ struct MonitoringView: View {
             } else if scanner.connectingID != nil {
                 ProgressView("连接中…")
                 Button("取消连接") { scanner.disconnect() }
+            } else if scanner.pendingReconnect != nil {
+                Button("取消重连") { scanner.stopScan() }
             } else {
                 Button { scanner.isScanning ? scanner.stopScan() : scanner.scan() } label: {
                     Label(scanner.isScanning ? "停止搜索" : "搜索蓝牙", systemImage: scanner.isScanning ? "stop.fill" : "magnifyingglass")
@@ -297,10 +299,12 @@ struct MonitoringView: View {
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
                 }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("scanBluetooth")
             }
-            if scanner.connectedName == nil && !ring.isBusy && !encryptedBand.isBusy && !scanner.isHandingOff {
+            if !ring.isBusy && !encryptedBand.isBusy && !scanner.isHandingOff {
               if !scanner.rememberedDevices.isEmpty {
-                SectionHeading(title: "已连接过的设备", subtitle: "点击直接重连，无需再次搜索")
+                SectionHeading(title: "已连接过的设备", subtitle: "选择要连接的手环")
                 ForEach(scanner.rememberedDevices) { device in
+                    let isCurrent = scanner.connectedDeviceID == device.id
+                    let isPending = scanner.connectingID == device.id || scanner.pendingReconnect?.id == device.id
                     HStack {
                         Button { scanner.reconnect(device) } label: {
                             HStack(spacing: 12) {
@@ -310,9 +314,15 @@ struct MonitoringView: View {
                                     Text("上次连接 \(device.lastConnected.formatted(.dateTime.month().day().hour().minute()))").font(.system(size: 11)).foregroundStyle(SleepPalette.muted)
                                 }
                                 Spacer()
-                                Image(systemName: "arrow.triangle.2.circlepath")
+                                if isCurrent {
+                                    Label("已连接", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(SleepPalette.teal)
+                                } else if isPending {
+                                    ProgressView().accessibilityLabel("正在重连")
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                }
                             }.contentShape(Rectangle())
-                        }.buttonStyle(GrovePressStyle()).disabled(scanner.connectingID != nil)
+                        }.buttonStyle(GrovePressStyle()).disabled(isCurrent || isPending)
                         Menu {
                             Button("忘记此设备", role: .destructive) { scanner.forget(device) }
                         } label: { Image(systemName: "ellipsis").frame(width: 40, height: 40) }
@@ -321,6 +331,7 @@ struct MonitoringView: View {
                     Divider()
                 }
               }
+              if scanner.connectedName == nil {
               ForEach(scanner.devices) { device in
                 Button { scanner.connect(device) } label: {
                     HStack {
@@ -332,8 +343,9 @@ struct MonitoringView: View {
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 12))
                     }.padding(.vertical, 8).contentShape(Rectangle())
-                }.buttonStyle(GrovePressStyle()).disabled(scanner.connectedName != nil || scanner.connectingID != nil || ring.isBusy)
+                }.buttonStyle(GrovePressStyle()).disabled(scanner.connectingID != nil || scanner.pendingReconnect != nil)
                 Divider()
+              }
               }
             }
             SectionHeading(title: "设备提供什么，就展示什么", subtitle: "兼容性取决于开放协议与数据权限")

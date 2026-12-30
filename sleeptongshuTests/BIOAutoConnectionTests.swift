@@ -8,21 +8,20 @@ final class BIOAutoConnectionTests: XCTestCase {
         RememberedDevice(id: id, name: name, lastConnected: now.addingTimeInterval(offset), verifiedConnection: true)
     }
 
-    func testFirstDiscoveryMatchesOnlyTheRequestedBIOName() {
+    func testFirstDiscoveryHasNoDefaultDevice() {
         let policy = BIOAutoConnectionPolicy()
-        for name in ["BIO-7349", " bio-7349 \n", "BIO7349"] {
-            XCTAssertTrue(policy.accepts(id: UUID(), name: name, remembered: [], now: now))
-        }
-        for name in ["BIO-73490", "BIO-7350", "BIO", "BIO-7349-other", "L03", "耳机", ""] {
-            XCTAssertFalse(policy.accepts(id: UUID(), name: name, remembered: [], now: now))
+        for name in ["BIO-7349", "KB06", "KB09", "HK50", "HK90"] {
+            let unverified = RememberedDevice(id: UUID(), name: name, lastConnected: now)
+            XCTAssertFalse(policy.accepts(id: unverified.id, remembered: [], now: now))
+            XCTAssertFalse(policy.accepts(id: unverified.id, remembered: [unverified], now: now))
         }
     }
 
     func testSavedIdentifierWinsOverAnotherSameNameAndSurvivesMissingAdvertisementName() {
         let device = saved()
         let policy = BIOAutoConnectionPolicy()
-        XCTAssertTrue(policy.accepts(id: device.id, name: "", remembered: [device], now: now))
-        XCTAssertFalse(policy.accepts(id: UUID(), name: "BIO-7349", remembered: [device], now: now))
+        XCTAssertTrue(policy.accepts(id: device.id, remembered: [device], now: now))
+        XCTAssertFalse(policy.accepts(id: UUID(), remembered: [device], now: now))
     }
 
     func testMostRecentVerifiedBIOTakesPriorityWithoutSelectingOtherWearables() {
@@ -33,13 +32,13 @@ final class BIOAutoConnectionTests: XCTestCase {
         let devices = [ring, unverified, older, latest]
         let policy = BIOAutoConnectionPolicy()
         XCTAssertEqual(policy.preferred(in: devices)?.id, latest.id)
-        XCTAssertTrue(policy.accepts(id: latest.id, name: "BIO-7349", remembered: devices, now: now))
-        XCTAssertFalse(policy.accepts(id: older.id, name: "BIO-7349", remembered: devices, now: now))
+        XCTAssertTrue(policy.accepts(id: latest.id, remembered: devices, now: now))
+        XCTAssertFalse(policy.accepts(id: older.id, remembered: devices, now: now))
         XCTAssertNil(policy.preferred(in: [ring, unverified]))
     }
 
     func testLastConnectedBandWinsRegardlessOfFamilyOrAdvertisementOrder() {
-        let names = ["KB09", "BIO-7349", "HK50_1234", "HK90_4B04", "E910"]
+        let names = ["KB06", "KB09", "BIO-7349", "HK50_1234", "HK90_4B04", "E910"]
         let policy = BIOAutoConnectionPolicy()
         for name in names {
             let target = saved(name: name)
@@ -49,10 +48,9 @@ final class BIOAutoConnectionTests: XCTestCase {
             let history = others + [target]
             XCTAssertEqual(policy.preferred(in: history)?.id, target.id)
             for other in others {
-                XCTAssertFalse(policy.accepts(id: other.id, name: other.name, remembered: history))
+                XCTAssertFalse(policy.accepts(id: other.id, remembered: history))
             }
-            XCTAssertTrue(policy.accepts(id: target.id, name: "", remembered: history))
-            XCTAssertFalse(policy.accepts(id: target.id, name: name, remembered: history, manualSearch: true))
+            XCTAssertTrue(policy.accepts(id: target.id, remembered: history))
         }
     }
 
@@ -68,25 +66,30 @@ final class BIOAutoConnectionTests: XCTestCase {
         var policy = BIOAutoConnectionPolicy()
         XCTAssertEqual(policy.preferred(in: devices)?.id, latest.id)
         policy.failed(latest.id, now: now)
-        XCTAssertFalse(policy.accepts(id: prior.id, name: prior.name, remembered: devices, now: now))
-        XCTAssertFalse(policy.accepts(id: latest.id, name: latest.name, remembered: devices, now: now))
-        XCTAssertTrue(policy.accepts(id: latest.id, name: latest.name, remembered: devices, now: now.addingTimeInterval(6)))
+        XCTAssertFalse(policy.accepts(id: prior.id, remembered: devices, now: now))
+        XCTAssertFalse(policy.accepts(id: latest.id, remembered: devices, now: now))
+        XCTAssertTrue(policy.accepts(id: latest.id, remembered: devices, now: now.addingTimeInterval(6)))
         policy.pause()
-        XCTAssertFalse(policy.accepts(id: latest.id, name: latest.name, remembered: devices, now: now.addingTimeInterval(60)))
+        XCTAssertFalse(policy.accepts(id: latest.id, remembered: devices, now: now.addingTimeInterval(60)))
         policy.excluded.insert(latest.id)
         policy.resume()
         XCTAssertEqual(policy.preferred(in: devices)?.id, prior.id)
-        XCTAssertFalse(policy.accepts(id: latest.id, name: latest.name, remembered: devices))
+        XCTAssertFalse(policy.accepts(id: latest.id, remembered: devices))
     }
 
-    func testManualDisconnectPausesEvenAfterCooldownAndExplicitSearchResumes() {
-        let id = UUID()
+    func testManualSwitchSuppressesPreviousDeviceUntilNewConnectionSucceeds() {
+        let old = saved(name: "KB06")
+        let prior = saved(name: "HK90_4B04", offset: -20)
+        let selected = saved(prior.id, name: prior.name, offset: 20)
         var policy = BIOAutoConnectionPolicy()
-        policy.failed(id, now: now)
+        XCTAssertTrue(policy.accepts(id: old.id, remembered: [old, prior], now: now))
+        policy.failed(old.id, now: now)
         policy.pause()
-        XCTAssertFalse(policy.accepts(id: id, name: "BIO-7349", remembered: [], now: now.addingTimeInterval(3600)))
+        XCTAssertFalse(policy.accepts(id: old.id, remembered: [old, prior], now: now.addingTimeInterval(3600)))
+        XCTAssertFalse(policy.accepts(id: prior.id, remembered: [old, prior], now: now))
         policy.resume()
-        XCTAssertTrue(policy.accepts(id: id, name: "BIO-7349", remembered: [], now: now))
+        XCTAssertTrue(policy.accepts(id: selected.id, remembered: [old, selected], now: now))
+        XCTAssertFalse(policy.accepts(id: old.id, remembered: [old, selected], now: now))
     }
 
     func testRepeatedFailuresBackOffAndDuplicateAdvertisementsCannotBypassCooldown() {
@@ -96,21 +99,22 @@ final class BIOAutoConnectionTests: XCTestCase {
         for expected: TimeInterval in [5, 15, 60, 300, 300] {
             XCTAssertEqual(policy.failed(device.id, now: time), expected)
             for _ in 0..<5 {
-                XCTAssertFalse(policy.accepts(id: device.id, name: device.name, remembered: [device], now: time))
+                XCTAssertFalse(policy.accepts(id: device.id, remembered: [device], now: time))
             }
-            XCTAssertFalse(policy.accepts(id: device.id, name: device.name, remembered: [device], now: time.addingTimeInterval(expected - 0.1)))
+            XCTAssertFalse(policy.accepts(id: device.id, remembered: [device], now: time.addingTimeInterval(expected - 0.1)))
             time = time.addingTimeInterval(expected)
-            XCTAssertTrue(policy.accepts(id: device.id, name: device.name, remembered: [device], now: time))
+            XCTAssertTrue(policy.accepts(id: device.id, remembered: [device], now: time))
         }
     }
 
     func testSuccessfulConnectionResetsFailureBackoff() {
-        let id = UUID()
+        let device = saved()
+        let id = device.id
         var policy = BIOAutoConnectionPolicy()
         policy.failed(id, now: now)
         policy.failed(id, now: now)
         policy.succeeded(id)
-        XCTAssertTrue(policy.accepts(id: id, name: "BIO-7349", remembered: [], now: now))
+        XCTAssertTrue(policy.accepts(id: id, remembered: [device], now: now))
         XCTAssertEqual(policy.failed(id, now: now), 5)
     }
 
@@ -120,8 +124,8 @@ final class BIOAutoConnectionTests: XCTestCase {
         XCTAssertTrue(policy.canRetrieve(device.id))
         policy.failed(device.id, now: now)
         XCTAssertFalse(policy.canRetrieve(device.id))
-        XCTAssertTrue(policy.accepts(id: device.id, name: "", remembered: [device], now: now.addingTimeInterval(6)))
-        XCTAssertFalse(policy.accepts(id: UUID(), name: "BIO-7349", remembered: [device], now: now.addingTimeInterval(6)))
+        XCTAssertTrue(policy.accepts(id: device.id, remembered: [device], now: now.addingTimeInterval(6)))
+        XCTAssertFalse(policy.accepts(id: UUID(), remembered: [device], now: now.addingTimeInterval(6)))
         policy.succeeded(device.id)
         XCTAssertTrue(policy.canRetrieve(device.id))
     }
@@ -136,13 +140,13 @@ final class BIOAutoConnectionTests: XCTestCase {
         storage.saveBIOAutoExclusions([device.id])
         var restored = BIOAutoConnectionPolicy(excluded: storage.loadBIOAutoExclusions())
         XCTAssertNil(restored.preferred(in: storage.load()))
-        XCTAssertFalse(restored.accepts(id: device.id, name: device.name, remembered: [], now: now))
+        XCTAssertFalse(restored.accepts(id: device.id, remembered: [device], now: now))
         restored.resume()
-        XCTAssertFalse(restored.accepts(id: device.id, name: device.name, remembered: [], now: now))
+        XCTAssertFalse(restored.accepts(id: device.id, remembered: [device], now: now))
         restored.excluded.remove(device.id)
         storage.saveBIOAutoExclusions(restored.excluded)
         XCTAssertTrue(storage.loadBIOAutoExclusions().isEmpty)
-        XCTAssertTrue(restored.accepts(id: device.id, name: device.name, remembered: [], now: now))
+        XCTAssertTrue(restored.accepts(id: device.id, remembered: [device], now: now))
     }
 
     func testExistingSavedWearableRecordsNeedNoMigration() throws {

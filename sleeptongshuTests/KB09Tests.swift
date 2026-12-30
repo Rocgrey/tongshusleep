@@ -110,12 +110,12 @@ final class KB09Tests: XCTestCase {
         }
         XCTAssertEqual(DevicePresentation.family("KB090"), .other)
         var policy = BIOAutoConnectionPolicy()
-        XCTAssertFalse(policy.accepts(id: device, name: deviceName, remembered: []))
+        XCTAssertFalse(policy.accepts(id: device, remembered: []))
         let saved = RememberedDevice(id: device, name: deviceName, lastConnected: now, verifiedConnection: true)
-        XCTAssertTrue(policy.accepts(id: device, name: "", remembered: [saved]))
-        XCTAssertFalse(policy.accepts(id: UUID(), name: deviceName, remembered: [saved]))
+        XCTAssertTrue(policy.accepts(id: device, remembered: [saved]))
+        XCTAssertFalse(policy.accepts(id: UUID(), remembered: [saved]))
         policy.excluded.insert(device)
-        XCTAssertFalse(policy.accepts(id: device, name: deviceName, remembered: [saved]))
+        XCTAssertFalse(policy.accepts(id: device, remembered: [saved]))
     }
 
     func testNightTracksOnlyMatchingAsleepReadingsAndUsesStableUploadKey() throws {
