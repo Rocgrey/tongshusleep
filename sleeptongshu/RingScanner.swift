@@ -240,6 +240,14 @@ final class RingScanner: NSObject, ObservableObject {
         beginScanIfReady()
     }
 
+    private func handleLostPairing(_ error: Error?) -> Bool {
+        guard (error as? CBError)?.code == .peerRemovedPairingInformation else { return false }
+        let name = selectedName ?? connectedName ?? "手环"
+        disconnect()
+        status = "\(name) 的配对已失效。请在 iPhone「设置 → 蓝牙」中忽略此设备，再回 App 重新连接。"
+        return true
+    }
+
     func forget(_ device: RememberedDevice) {
         do { try encryptedBand.forget(device.id) }
         catch { status = "设备凭证未能移除，请重试。"; return }
@@ -966,6 +974,7 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         guard connected?.identifier == peripheral.identifier else { return }
+        if handleLostPairing(error) { return }
         connectionTimeout?.cancel()
         let saved = cachedReconnect
         cachedReconnect = nil
@@ -981,6 +990,7 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard connected?.identifier == peripheral.identifier else { return }
+        if handleLostPairing(error) { return }
         let saved = cachedReconnect
         disconnect(userInitiated: false)
         if let saved { searchForSavedDevice(saved); return }
