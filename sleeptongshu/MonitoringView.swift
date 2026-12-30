@@ -38,7 +38,6 @@ struct MonitoringView: View {
             VStack(alignment: .leading, spacing: 26) {
                 if mode == nil {
                     monitoringModeCards
-                    HeadphoneConnectionEntry()
                     Button { showsLocalData = true } label: {
                         HStack {
                             Label("本地数据与睡眠目标", systemImage: "externaldrive")
@@ -109,8 +108,9 @@ struct MonitoringView: View {
                 DeviceEntryLabel(title: "手机监测", subtitle: "麦克风 · 体动", symbol: "iphone", tint: SleepPalette.teal)
             }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("monitorModePhone")
             NavigationLink { MonitoringView(mode: .wearable) } label: {
-                DeviceEntryLabel(title: "设备监测", subtitle: "手环 · 戒指", symbol: "sensor.fill", tint: SleepPalette.deep)
+                DeviceEntryLabel(title: "设备监测", subtitle: "手环", symbol: "applewatch", tint: SleepPalette.deep)
             }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("monitorModeDevice")
+            HeadphoneConnectionEntry()
         }
     }
 

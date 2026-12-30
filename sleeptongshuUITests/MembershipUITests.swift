@@ -22,6 +22,12 @@ final class MembershipUITests: XCTestCase {
         app.revealElement(paid); paid.tap()
         XCTAssertTrue(app.buttons["courseMembershipEntry"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.otherElements["classroomVideoPlayer"].exists)
+        app.buttons["courseMembershipEntry"].tap()
+        let back = app.buttons["courseMembershipBack"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        capture("course-membership-back", app)
+        back.tap()
+        XCTAssertTrue(app.buttons["courseMembershipEntry"].waitForExistence(timeout: 10))
         let free = app.buttons["playLesson-course-l1"]
         app.revealElement(free); free.tap()
         XCTAssertTrue(app.otherElements["classroomVideoPlayer"].waitForExistence(timeout: 10))

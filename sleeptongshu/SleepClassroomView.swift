@@ -349,7 +349,20 @@ struct ClassroomVideoView: View {
             .task(id: "\(currentLesson.id)|\(account.client.serviceID)|\(account.session?.user.id.description ?? "guest")") {
                 stop(); active = true; await load()
             }
-            .sheet(isPresented: $showsMembership, onDismiss: { Task { stop(); await load() } }) { NavigationStack { MembershipView() } }
+            .sheet(isPresented: $showsMembership, onDismiss: { Task { stop(); await load() } }) {
+                NavigationStack {
+                    MembershipView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button { showsMembership = false } label: {
+                                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                                }
+                                .accessibilityLabel("返回课程播放")
+                                .accessibilityIdentifier("courseMembershipBack")
+                            }
+                        }
+                }
+            }
             .onChange(of: membership.status?.isActive) { _, value in
                 if value != true && currentLesson.requiresMembership { stop(); needsMembership = true; message = "此课程需要有效会员，首讲仍可完整观看。" }
             }

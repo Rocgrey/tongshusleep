@@ -268,7 +268,7 @@ struct WhiteNoiseView: View {
     @EnvironmentObject private var scanner: RingScanner
     @StateObject private var audio = WhiteNoisePlayer.shared
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var minutes = 30
+    @AppStorage("noiseTimerMinutes") private var minutes = 30
     @State private var selection = 0
     @State private var category: GroveNoise.Category?
     @State private var need: SleepSoundNeed?
@@ -281,7 +281,7 @@ struct WhiteNoiseView: View {
                     Text("选一段，慢慢入夜").font(.title2.bold())
                     Spacer(minLength: 0)
                     Button {
-                        help = MetricHelp(title: "音乐与自然声", body: "轻缓纯音乐、真实自然录音，以及柔和粉噪与棕噪。按个人感受选择即可，不作为疗效推荐。\n\n默认 30 分钟后渐弱停止，每次换曲重新定时。开始手机录音会自动停止音乐。请保持舒适音量。")
+                        help = MetricHelp(title: "音乐与自然声", body: "轻缓纯音乐、真实自然录音，以及柔和粉噪与棕噪。按个人感受选择即可，不作为疗效推荐。\n\n首次定时为 30 分钟，之后记住上次选择的时长。换曲会重新计时，开始手机录音会自动停止音乐。请保持舒适音量。")
                     } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }.accessibilityLabel("声音与定时说明")
                 }
                 Picker("声音分类", selection: $category) {
@@ -343,7 +343,7 @@ struct WhiteNoiseView: View {
                 Button { audio.stop() } label: { Label("停止", systemImage: "stop.fill").frame(minHeight: 32) }.buttonStyle(GroveButtonStyle(.secondary)).accessibilityIdentifier("noiseStop")
             }
             HStack { Image(systemName: "speaker.wave.1"); Slider(value: $audio.volume, in: 0...1).accessibilityLabel("音量"); Image(systemName: "speaker.wave.3") }.tint(GroveColor.coral.tint)
-            Picker(selection: $minutes) { ForEach([5,15,30,45,60,90], id: \.self) { Text("\($0) 分钟").tag($0) } } label: { Label("关闭定时", systemImage: "timer") }
+            Picker(selection: $minutes) { ForEach([5,15,30,45,60,90], id: \.self) { Text("\($0) 分钟").tag($0) } } label: { Label("定时停播", systemImage: "timer") }
                 .pickerStyle(.menu).disabled(audio.deadline != nil).accessibilityIdentifier("noiseTimer")
             if let end = audio.deadline {
                 Label((audio.smartStop ? "最晚 " : "") + end.formatted(date: .omitted, time: .shortened) + " 停止", systemImage: "timer")

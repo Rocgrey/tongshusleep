@@ -131,13 +131,14 @@ struct GroveRelaxView: View {
                     TonightSleepCard(compact: true)
                     NavigationLink { WhiteNoiseView() } label: {
                         HStack(spacing: 18) {
-                            NoiseArtwork(sound: GroveNoise.library[0]).frame(width: 96, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
+                            NoiseArtwork(sound: GroveNoise.library[0]).frame(width: 76, height: 76).clipShape(RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("音乐与白噪音").font(.headline)
+                                Text("音乐与白噪音").font(.title3.weight(.semibold))
                                 Text("24 段声音").font(.caption).foregroundStyle(SleepPalette.muted)
                             }
-                            Spacer(minLength: 0); Image(systemName: "arrow.right")
-                        }.foregroundStyle(SleepPalette.ink)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.right").font(.title3)
+                        }.foregroundStyle(SleepPalette.ink).padding(18).background { CanopyCardSurface() }
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveNoise")
                     SleepSoundSuggestions()
                     SleepPlanEntry()
@@ -223,7 +224,6 @@ struct GroveCenterView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    CenterDeviceBatteryView(wearable: scanner.wearable)
                     Button { account.open(.profile) } label: {
                         GroveFeatureRow(title: account.session?.user.username ?? "我的账号", subtitle: "账号资料与健康记录同步", icon: "person.crop.circle.fill").groveWash(.mint)
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("groveAccount")

@@ -114,11 +114,21 @@ final class GoodEveningUITests: XCTestCase {
     func testPhoneMonitoringAndGoodnightHeadphonesReturnToTheirOwnPage() {
         let app = launch(["-ui-testing-light"])
         app.tabBars.buttons["用户中心"].tap()
+        XCTAssertTrue(app.buttons["groveAccount"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.otherElements["centerDeviceBattery"].exists)
+        XCTAssertLessThan(app.buttons["groveAccount"].frame.minY, app.buttons["groveMonitoring"].frame.minY)
+        shot(app, "account-first")
         app.revealElement(app.buttons["groveMonitoring"])
         app.buttons["groveMonitoring"].tap()
         let phone = app.buttons["monitorModePhone"], device = app.buttons["monitorModeDevice"]
         XCTAssertTrue(phone.waitForExistence(timeout: 5))
         XCTAssertLessThan(phone.frame.minY, device.frame.minY)
+        let headset = app.buttons["headphoneConnectionEntry"]
+        XCTAssertTrue(headset.waitForExistence(timeout: 5))
+        XCTAssertEqual(device.frame.minY - phone.frame.maxY, headset.frame.minY - device.frame.maxY, accuracy: 1)
+        XCTAssertTrue(device.label.contains("手环"))
+        XCTAssertFalse(device.label.contains("戒指"))
+        shot(app, "monitoring-cards")
         device.tap()
         let deviceBar = app.navigationBars["设备监测"]
         XCTAssertTrue(deviceBar.waitForExistence(timeout: 5))

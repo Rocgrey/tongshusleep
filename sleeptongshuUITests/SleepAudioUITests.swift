@@ -1,6 +1,35 @@
 import XCTest
 
 final class SleepAudioUITests: XCTestCase {
+    func testTimerChoicePersistsAcrossLaunches() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-ui-testing-dark"]
+        app.launch()
+        app.tabBars.buttons["助眠工具"].tap()
+        let music = app.buttons["groveNoise"]
+        app.revealElement(music)
+        let tonight = app.buttons["openTonightCard"]
+        XCTAssertEqual(music.frame.width, tonight.frame.width, accuracy: 1)
+        XCTAssertEqual(music.frame.height, tonight.frame.height, accuracy: 1)
+        let cards = XCTAttachment(screenshot: app.screenshot())
+        cards.name = "music-card"; cards.lifetime = .keepAlways; add(cards)
+        music.tap()
+        let timer = app.buttons["noiseTimer"]
+        XCTAssertTrue(timer.waitForExistence(timeout: 5))
+        timer.tap()
+        app.buttons["15 分钟"].tap()
+        app.terminate()
+        app.launchArguments += ["-ui-testing-notification-route", "noise"]
+        app.launch()
+        XCTAssertTrue(timer.waitForExistence(timeout: 8))
+        XCTAssertTrue(timer.label.contains("15") || (timer.value as? String)?.contains("15") == true)
+        XCTAssertTrue(app.buttons["noisePlayPause"].label.contains("播放"))
+        timer.tap()
+        app.buttons["30 分钟"].tap()
+        app.terminate()
+    }
+
     func testSoundPlaybackAndPurposeFiltersInLightAndDark() {
         continueAfterFailure = false
         for mode in ["light", "dark"] {
