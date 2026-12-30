@@ -108,7 +108,7 @@ struct BIONightMetricGrid: View {
                     Button { selected = kind } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Label(kind.title, systemImage: kind.nightSymbol).font(.caption.weight(.semibold))
+                                Label(latest.metricTitle, systemImage: kind.nightSymbol).font(.caption.weight(.semibold))
                                 Spacer(minLength: 0)
                                 Image(systemName: "arrow.up.right").font(.caption2)
                             }
@@ -121,7 +121,7 @@ struct BIONightMetricGrid: View {
                         }.foregroundStyle(kind.nightTint).padding(14).frame(maxWidth: .infinity, alignment: .leading)
                             .background { CanopyCardSurface(tint: kind.nightTint) }
                     }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("nightMetric-" + kind.rawValue)
-                        .accessibilityLabel(kind.title + "，最近值 " + VitalInsights.number(latest.value) + latest.displayUnit + "，查看本晚记录")
+                        .accessibilityLabel(latest.metricTitle + "，最近值 " + VitalInsights.number(latest.value) + latest.displayUnit + "，查看本晚记录")
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         Label(kind.title, systemImage: kind.nightSymbol).font(.caption.weight(.semibold))
@@ -205,7 +205,7 @@ struct BIONightMetricDetail: View {
                         .font(.system(size: 12)).foregroundStyle(SleepPalette.muted)
                 }.padding(22).frame(maxWidth: 680).frame(maxWidth: .infinity)
             }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
-                .navigationTitle(kind.title).navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(series.samples.last?.metricTitle ?? kind.title).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("关闭") { dismiss() } } }
         }.presentationDragIndicator(.visible)
     }

@@ -82,13 +82,14 @@ final class RingScanner: NSObject, ObservableObject {
     #if canImport(HwBluetoothSDK)
     private lazy var kb09 = KB09Client()
     #endif
+    var kbModel: String { DevicePresentation.family(connectedName).title }
     var kb09Key: String? {
         #if DEBUG
         if connectedName == "KB09 · 界面测试", ProcessInfo.processInfo.arguments.contains("-ui-testing") {
             return WearableVital.deviceKey("ui-testing-kb09")
         }
         #endif
-        guard DevicePresentation.family(connectedName) == .kb09, let connected else { return nil }
+        guard DevicePresentation.family(connectedName).isKB, let connected else { return nil }
         return WearableVital.deviceKey(connected.identifier.uuidString)
     }
     @Published private(set) var encryptedBandChannelDetected = false
@@ -134,7 +135,7 @@ final class RingScanner: NSObject, ObservableObject {
             if ProcessInfo.processInfo.arguments.contains("-ui-testing-bio-connected") { connectedName = "BIO-7349" }
             else if ProcessInfo.processInfo.arguments.contains("-ui-testing-kb09-connected") {
                 connectedName = "KB09 · 界面测试"
-                status = "已连接 · KB09"
+                status = "已连接 · \(kbModel)"
             }
             else if let model = QCBandSleep.testConnection {
                 connectedName = model + " · 界面测试"
@@ -239,7 +240,7 @@ final class RingScanner: NSObject, ObservableObject {
     var diagnosticReport: String {
         if kb09Key != nil {
             let version = kb09Protocol.map(String.init) ?? "未返回"
-            return ["KB09 · 华沃 SDK", "协议版本：\(version)", status, kb09Summary].compactMap { $0 }.joined(separator: "\n")
+            return ["\(kbModel) · 华沃 SDK", "协议版本：\(version)", status, kb09Summary].compactMap { $0 }.joined(separator: "\n")
         }
         var lines = ["sleeptongshu · 蓝牙读取诊断", "设备：\(connectedName ?? "未连接")",
                      "检查时间：\(inspectedAt?.formatted(date: .numeric, time: .standard) ?? "尚未检查")",
@@ -414,7 +415,7 @@ final class RingScanner: NSObject, ObservableObject {
         connected = device.peripheral
         selectedName = device.name
         status = "正在连接 \(device.name)…"
-        if DevicePresentation.family(device.name) == .kb09 {
+        if DevicePresentation.family(device.name).isKB {
             connectKB09(device)
             return
         }
@@ -431,7 +432,7 @@ final class RingScanner: NSObject, ObservableObject {
 
     func disconnect(userInitiated: Bool = true) {
         stopPlaybackWatch()
-        let usingKB09 = DevicePresentation.family(selectedName) == .kb09
+        let usingKB09 = DevicePresentation.family(selectedName).isKB
         kb09Task?.cancel()
         kb09Task = nil
         #if canImport(HwBluetoothSDK)
@@ -478,7 +479,8 @@ final class RingScanner: NSObject, ObservableObject {
 
     private func connectKB09(_ device: NearbyRing) {
         #if canImport(HwBluetoothSDK)
-        kb09.disconnected = { [weak self] in self?.kb09Failed(device.id, "KB09 已断开连接") }
+        let model = DevicePresentation.family(device.name).title
+        kb09.disconnected = { [weak self] in self?.kb09Failed(device.id, "\(model) 已断开连接") }
         kb09Task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -487,7 +489,7 @@ final class RingScanner: NSObject, ObservableObject {
                 connectingID = nil
                 isAutomaticConnection = false
                 connectedName = device.name
-                status = "已连接 · KB09"
+                status = "已连接 · \(kbModel)"
                 syncKB09()
             } catch {
                 guard !Task.isCancelled else { return }
@@ -496,7 +498,7 @@ final class RingScanner: NSObject, ObservableObject {
         }
         #else
         disconnect()
-        status = "此安装包未包含 KB09 SDK"
+        status = "此安装包未包含 KB 系列 SDK"
         #endif
     }
 
@@ -514,7 +516,7 @@ final class RingScanner: NSObject, ObservableObject {
               let saveQCBandSleep, let saveQCBandVitals, let saveDeviceSteps else { return }
         isReadingKB09 = true
         kb09Summary = nil
-        status = bind ? "请在手环上确认绑定" : "正在读取 KB09 设备信息"
+        status = bind ? "请在手环上确认绑定" : "正在读取 \(kbModel) 设备信息"
         kb09Task = Task { [weak self] in
             guard let self else { return }
             defer { if !Task.isCancelled { isReadingKB09 = false } }
@@ -527,17 +529,17 @@ final class RingScanner: NSObject, ObservableObject {
                 kb09NeedsBinding = info.needsBinding
                 kb09Protocol = info.version > 0 ? info.version : nil
                 #if DEBUG
-                print("KB09: protocol=\(info.version), needsBinding=\(info.needsBinding)")
+                print("\(kbModel): protocol=\(info.version), needsBinding=\(info.needsBinding)")
                 #endif
-                if info.needsBinding { status = "请先绑定 KB09"; return }
+                if info.needsBinding { status = "请先绑定 \(kbModel)"; return }
                 automaticConnection.succeeded(id)
                 rememberedDevices.removeAll { $0.id == id }
                 rememberedDevices.insert(RememberedDevice(id: id, name: name, lastConnected: .now, verifiedConnection: true), at: 0)
                 rememberedStorage.save(rememberedDevices)
-                let history = try await kb09.read(version: info.version) { self.status = "正在同步 KB09 · " + $0 }
+                let history = try await kb09.read(version: info.version, model: kbModel) { self.status = "正在同步 \(self.kbModel) · " + $0 }
                 let batch = await Task.detached(priority: .utility) { history.decode(deviceID: id, name: name) }.value
                 guard !Task.isCancelled, connected?.identifier == id else { return }
-                status = "已连接 · KB09"
+                status = "已连接 · \(kbModel)"
                 var failures: [String] = []
                 if !batch.sleep.isEmpty {
                     do { try saveQCBandSleep(batch.sleep) } catch { failures.append("睡眠") }
@@ -550,7 +552,7 @@ final class RingScanner: NSObject, ObservableObject {
                 }
                 kb09Summary = failures.isEmpty ? batch.summary : "未能保存：" + failures.joined(separator: "、")
                 #if DEBUG
-                print("KB09: sync complete, sleep=\(!batch.sleep.isEmpty), vitals=\(!batch.vitals.isEmpty), steps=\(!batch.days.isEmpty), errors=\(failures + batch.issues)")
+                print("\(kbModel): sync complete, sleep=\(!batch.sleep.isEmpty), vitals=\(!batch.vitals.isEmpty), steps=\(!batch.days.isEmpty), errors=\(failures + batch.issues)")
                 #endif
             } catch {
                 guard !Task.isCancelled else { return }

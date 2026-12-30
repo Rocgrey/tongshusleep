@@ -13,14 +13,14 @@ import HwBluetoothSDK
     var disconnected: (() -> Void)?
 
     enum Failure: String, LocalizedError {
-        case bluetooth = "KB09 蓝牙尚未就绪，请重新连接"
-        case notFound = "未找到所选 KB09，请靠近手环后重试"
-        case connection = "KB09 连接失败，请检查手环是否正连接其他 App"
-        case binding = "KB09 未完成绑定，请在手环上确认后重试"
-        case upgrade = "KB09 正在升级，请先完成设备升级"
-        case timeout = "KB09 等待超时，请重新连接"
-        case unavailable = "KB09 未返回有效数据"
-        case sdk = "安装包缺少 KB09 数据接口，请更新 App"
+        case bluetooth = "手环 蓝牙尚未就绪，请重新连接"
+        case notFound = "未找到所选手环，请靠近手环后重试"
+        case connection = "手环 连接失败，请检查手环是否正连接其他 App"
+        case binding = "手环 未完成绑定，请在手环上确认后重试"
+        case upgrade = "手环 正在升级，请先完成设备升级"
+        case timeout = "手环 等待超时，请重新连接"
+        case unavailable = "手环 未返回有效数据"
+        case sdk = "安装包缺少 KB 系列 数据接口，请更新 App"
         var errorDescription: String? { rawValue }
     }
 
@@ -132,7 +132,7 @@ import HwBluetoothSDK
         try await request { done in send { values, error in done(values ?? [], error) } }
     }
 
-    func read(version: Int, progress: (String) -> Void) async throws -> KB09History {
+    func read(version: Int, model: String, progress: (String) -> Void) async throws -> KB09History {
         var data = KB09History()
         func optional<T>(_ label: String, _ send: (@escaping ([T]?, Error?) -> Void) -> Void) async throws -> [T] {
             try Task.checkCancellation()
@@ -140,7 +140,7 @@ import HwBluetoothSDK
             do {
                 let values = try await rows(send)
                 #if DEBUG
-                print("KB09: \(label) rows=\(values.count)")
+                print("KB: \(label) rows=\(values.count)")
                 #endif
                 return values
             }
@@ -148,7 +148,7 @@ import HwBluetoothSDK
                 try Task.checkCancellation()
                 guard sdk.connected() else { throw Failure.connection }
                 #if DEBUG
-                print("KB09: \(label) error=\((error as NSError).code)")
+                print("KB: \(label) error=\((error as NSError).code)")
                 #endif
                 if (error as NSError).code != 256 { data.issues.append(label) }
                 return []
@@ -170,13 +170,13 @@ import HwBluetoothSDK
                 if steps.isEmpty { steps = try await optional("活动记录") { center.getSportDetailBigData(callback: $0) } }
                 continue
             }
-            guard nights.isEmpty || heart.isEmpty || steps.isEmpty else { continue }
+            guard nights.isEmpty || heart.isEmpty || steps.isEmpty || model == "KB06" else { continue }
             let counts: Counts? = try? await request { done in
                 sdk.getHealthDataCount { a, s, h, f, error in done((a, s, h, f), error) }
             }
             guard let counts else { continue }
             #if DEBUG
-            print("KB09: legacy counts \(counts)")
+            print("KB: legacy counts \(counts)")
             #endif
             if nights.isEmpty, counts.sleep > 0 { nights = try await optional("睡眠") { sdk.getSleeps(counts.sleep, callback: $0) } }
             if heart.isEmpty, counts.heart > 0 { heart = try await optional("心率") { sdk.getHeartrates(counts.heart, callback: $0) } }
@@ -212,8 +212,16 @@ import HwBluetoothSDK
         for row in hrv { data.readings.append((row.time, .hrv, Double(row.hrv))) }
         let breaths: [HwBreaths] = try await optional("呼吸率") { center.getBreathsBigData(callback: $0) }
         for row in breaths { data.readings.append((row.time, .respiration, Double(row.rpmVal))) }
-        let temperature: [HwTemperature] = try await optional("体温") { center.getBodyTemperatureBigData(callback: $0) }
-        for row in temperature { data.readings.append((row.time, .temperature, Double(row.temperature))) }
+        if model == "KB06", center.responds(to: NSSelectorFromString("getSkinTemperatureBigDataWithCallback:")) {
+            let skin: [HwTemperature] = try await optional("皮肤温度") { center.getSkinTemperatureBigData(callback: $0) }
+            let window = KB09History.historyWindow(now: .now)
+            data.skinTemperatures = skin.filter { window.contains($0.time) && VitalKind.temperature.accepts(Double($0.temperature)) }
+                .map { ($0.time, Double($0.temperature)) }
+        }
+        if data.skinTemperatures.isEmpty {
+            let temperature: [HwTemperature] = try await optional("体温") { center.getBodyTemperatureBigData(callback: $0) }
+            for row in temperature { data.readings.append((row.time, .temperature, Double(row.temperature))) }
+        }
         let pressures: [HwBloodPressure] = try await optional("血压") { sdk.getBpsWithCallback($0) }
         for row in pressures where row.systolic > row.diastolic {
             data.readings.append((row.time, .systolic, Double(row.systolic)))
@@ -233,7 +241,7 @@ import HwBluetoothSDK
             if stress == false { data.disabled.append("压力") }
             if hrv == false { data.disabled.append("HRV") }
             #if DEBUG
-            print("KB09: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitorFlagsRead=\([interval != nil, oxygen != nil, stress != nil, hrv != nil]), off=\(data.disabled)")
+            print("KB: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitorFlagsRead=\([interval != nil, oxygen != nil, stress != nil, hrv != nil]), off=\(data.disabled)")
             #endif
         }
         try Task.checkCancellation()

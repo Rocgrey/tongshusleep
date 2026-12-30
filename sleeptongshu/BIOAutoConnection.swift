@@ -20,7 +20,7 @@ struct BIOAutoConnectionPolicy {
         devices.filter {
             guard !excluded.contains($0.id) else { return false }
             switch DevicePresentation.family($0.name) {
-            case .bio7349, .kb09, .hk50, .hk90:
+            case .bio7349, .kb06, .kb09, .hk50, .hk90:
                 return $0.verifiedConnection == true || $0.verifiedWearable == true
             case .e910:
                 return $0.verifiedRing == true || $0.verifiedConnection == true

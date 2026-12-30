@@ -39,7 +39,7 @@ struct SleepDashboardView: View {
         let deviceKey = source == .device ? scanner.dashboardDeviceKey : nil
         let records = source.records(storedRecords, connectedKB09: scanner.kb09Key, connectedHKBand: scanner.hkBandKey)
         let selected = selectedRecord(in: records, source: source)
-        let hkBand = hkBandSource(for: selected, source: source)
+        let hkBand = bandSignalSource(for: selected, source: source)
         let selectedIndex = records.firstIndex { $0.id == selected?.id } ?? 0
         let systemSleepSelected = source == .health
         NavigationStack {
@@ -84,19 +84,12 @@ struct SleepDashboardView: View {
                         SleepDashboardCard(identifier: "sleepSignalsCard") {
                             let history = QCBandSleep.nightSignals(record: record, samples: deviceVitals.samples)
                             let signals = history ?? record.nightPresentation
-                            let expectsHKBand = record.metadata?.externalID?.hasPrefix("qcband:") == true
+                            let day = selectedID == record.id ? StepDates.format(record.end) : nil
                             vitals(record, signals: signals, hasDeviceHistory: history != nil)
                             if let hkBand {
-                                HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: selectedID == record.id ? StepDates.format(record.end) : nil)
+                                HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: day)
                             }
-                            if expectsHKBand || !signals.available.isEmpty {
-                                DisclosureGroup("更多体征") {
-                                    BIONightMetricGrid(record: record, presentation: signals,
-                                                       expected: expectsHKBand ? [.heart, .hrv] : [])
-                                        .id(record.id).padding(.top, 12)
-                                }
-                                    .font(.subheadline).accessibilityIdentifier("sleepMoreVitals")
-                            }
+                            moreVitals(hkBand, day: day, record: record, signals: signals)
                         }
                         trendCard(record, records: records)
                     } else if NightlySleepPolicy.showsExample(source: source, records: records) {
@@ -106,7 +99,7 @@ struct SleepDashboardView: View {
                             missingChart
                             if deviceKey != nil {
                                 Label(scanner.connectedName ?? "手环", systemImage: "applewatch")
-                                    .font(.subheadline.weight(.semibold)).accessibilityIdentifier(hkBand == nil ? "kb09SleepSource" : scanner.hkModel.lowercased() + "SleepSource")
+                                    .font(.subheadline.weight(.semibold)).accessibilityIdentifier(hkBand == nil ? "kb09SleepSource" : (hkBand?.model ?? scanner.hkModel).lowercased() + "SleepSource")
                                 Text(scanner.isReadingKB09 || scanner.kb09NeedsBinding ? scanner.status : "这台手环还没有同步到睡眠记录")
                                     .font(.caption).foregroundStyle(SleepPalette.muted)
                             } else if source == .health { SystemHealthReadButton() }
@@ -118,7 +111,10 @@ struct SleepDashboardView: View {
                         }
                         SleepDashboardCard(identifier: "sleepSignalsCard") {
                             Text("身体信号").font(.headline)
-                            if let hkBand { HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: nil) }
+                            if let hkBand {
+                                HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: nil)
+                                moreVitals(hkBand, day: nil)
+                            }
                             else { missingChart }
                         }
                         trendCard(nil, records: [])
@@ -199,18 +195,56 @@ struct SleepDashboardView: View {
         }
     }
 
-    private func hkBandSource(for record: SleepRecord?, source: SleepDashboardSource) -> (key: String, model: String)? {
+    @ViewBuilder private func moreVitals(_ band: (key: String, model: String)?, day: String?,
+                                         record: SleepRecord? = nil, signals: BIONightPresentation? = nil) -> some View {
+        let expectsHKBand = record?.metadata?.externalID?.hasPrefix("qcband:") == true
+        let showGrid = expectsHKBand || signals?.available.isEmpty == false
+        let temperature = band?.model == "KB06" && signals?.series[.temperature] == nil
+            ? deviceVitals.visibleSamples.last {
+                $0.device == band?.key && $0.kind == .temperature && $0.kind.accepts($0.value) &&
+                    $0.date <= .now && (day == nil || StepDates.format($0.date) == day)
+            } : nil
+        if showGrid || temperature != nil {
+            DisclosureGroup("更多体征") {
+                if showGrid, let record, let signals {
+                    BIONightMetricGrid(record: record, presentation: signals, expected: expectsHKBand ? [.heart, .hrv] : [])
+                        .id(record.id).padding(.top, 12)
+                }
+                if let temperature {
+                    NavigationLink { HKBandSignalDetail(sample: temperature) } label: {
+                        HStack {
+                            Label(temperature.metricTitle, systemImage: temperature.kind.nightSymbol)
+                            Spacer()
+                            VStack(alignment: .trailing) {
+                                Text(VitalInsights.number(temperature.value) + temperature.displayUnit)
+                                Text(temperature.date.formatted(.dateTime.month().day().hour().minute())).font(.caption)
+                            }
+                            Image(systemName: "chevron.right").font(.caption)
+                        }.foregroundStyle(temperature.kind.nightTint).padding(.vertical, 8)
+                    }.buttonStyle(GrovePressStyle())
+                }
+            }.font(.subheadline).accessibilityIdentifier("sleepMoreVitals")
+        }
+    }
+
+    private func bandSignalSource(for record: SleepRecord?, source: SleepDashboardSource) -> (key: String, model: String)? {
         guard source != .health else { return nil }
         if let record {
+            if record.metadata?.externalID?.hasPrefix("kb06:") == true {
+                return QCBandSleep.deviceKey(record.metadata?.externalID).map { ($0, "KB06") }
+            }
             guard record.metadata?.externalID?.hasPrefix("qcband:") == true else { return nil }
             return QCBandSleep.deviceKey(record.metadata?.externalID).map { ($0, QCBandSleep.model(record.metadata?.externalSource)) }
         }
+        if let key = scanner.kb09Key, scanner.kbModel == "KB06" { return (key, scanner.kbModel) }
         if scanner.dashboardDeviceKey != nil { return scanner.hkBandKey.map { ($0, scanner.hkModel) } }
-        if let last = deviceSteps.latest, DevicePresentation.family(last.deviceName).isHKBand {
-            return (last.device, QCBandSleep.model(last.deviceName))
+        if let last = deviceSteps.latest {
+            let family = DevicePresentation.family(last.deviceName)
+            if family.isHKBand || family == .kb06 { return (last.device, family.title) }
         }
-        if let last = deviceVitals.visibleSamples.last, DevicePresentation.family(last.deviceLabel).isHKBand {
-            return (last.device, QCBandSleep.model(last.deviceLabel))
+        if let last = deviceVitals.visibleSamples.last {
+            let family = DevicePresentation.family(last.deviceLabel)
+            if family.isHKBand || family == .kb06 { return (last.device, family.title) }
         }
         return nil
     }
@@ -344,7 +378,7 @@ struct SleepDashboardView: View {
 
     private func stageValue(_ stage: SleepStage, record: SleepRecord) -> String {
         let reportsObservedStagesOnly = record.source == .healthKit || record.metadata?.bioNight != nil ||
-            record.metadata?.externalID?.hasPrefix("qcband:") == true || record.metadata?.externalID?.hasPrefix("kb09:") == true
+            record.metadata?.externalID?.hasPrefix("qcband:") == true || record.metadata?.externalID?.hasPrefix("kb09:") == true || record.metadata?.externalID?.hasPrefix("kb06:") == true
         let unavailable = stage == .awake && record.awakeMinutes == nil ||
             reportsObservedStagesOnly && !record.segments.contains { $0.stage == stage }
         return unavailable ? "—" : "\(record.minutes(stage)) 分"
@@ -357,7 +391,7 @@ struct SleepDashboardView: View {
     }
 
     private func vitals(_ record: SleepRecord, signals: BIONightPresentation, hasDeviceHistory: Bool) -> some View {
-        let hkBand = record.metadata?.externalID?.hasPrefix("qcband:") == true
+        let hkBand = record.metadata?.externalID?.hasPrefix("qcband:") == true || record.metadata?.externalID?.hasPrefix("kb06:") == true
         let heart = signals.series[.heart]?.samples.map { HeartSample(date: $0.date, bpm: $0.value) } ?? record.heartSamples
         return VStack(alignment: .leading, spacing: 16) {
             Text("身体信号").font(.headline)
@@ -508,7 +542,7 @@ struct TrendsView: View {
 
     @ViewBuilder private var sleepTrends: some View {
         Picker("数据来源", selection: $sourceFilter) {
-            Text(scanner.dashboardDeviceKey == nil ? "自动选择来源" : "当前设备 · " + (scanner.hkBandKey == nil ? "KB09" : scanner.hkModel)).tag(nil as String?)
+            Text(scanner.dashboardDeviceKey == nil ? "自动选择来源" : "当前设备 · " + (scanner.hkBandKey == nil ? scanner.kbModel : scanner.hkModel)).tag(nil as String?)
             ForEach(Array(Set(records.map(\.seriesKey))).sorted(), id: \.self) { key in
                 Text(records.first { $0.seriesKey == key }?.seriesLabel ?? key).tag(Optional(key))
             }

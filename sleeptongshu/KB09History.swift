@@ -10,6 +10,7 @@ struct KB09History {
 
     var nights: [Night] = []
     var readings: [(time: Double, kind: VitalKind, value: Double)] = []
+    var skinTemperatures: [(time: Double, value: Double)] = []
     var activities: [(time: Double, count: UInt)] = []
     var issues: [String] = []
     var receivedSleepPoints = false
@@ -36,7 +37,7 @@ struct KB09History {
             if !days.isEmpty { parts.append("步数 \(days.count) 天") }
             let counts = Dictionary(grouping: vitals, by: \.kind)
             for kind in VitalKind.allCases {
-                if let rows = counts[kind] { parts.append("\(kind.title) \(rows.count) 条") }
+                if let rows = counts[kind], let first = rows.first { parts.append("\(first.metricTitle) \(rows.count) 条") }
             }
             var lines = parts.isEmpty ? [] : ["已同步 " + parts.joined(separator: " · ")]
             lines += notes
@@ -45,24 +46,33 @@ struct KB09History {
         }
     }
 
+    static func historyWindow(now: Date) -> ClosedRange<Double> {
+        let lower = StepDates.calendar.startOfDay(for: now).addingTimeInterval(-6 * 86400)
+        return lower.timeIntervalSince1970...now.timeIntervalSince1970
+    }
+
     func decode(deviceID: UUID, name: String, now: Date = .now) -> Batch {
         let key = WearableVital.deviceKey(deviceID.uuidString)
+        let model = DevicePresentation.family(name).title
         let label = name + " · " + key.prefix(6)
-        let lower = StepDates.calendar.startOfDay(for: now).addingTimeInterval(-6 * 86400).timeIntervalSince1970
-        let range = lower...now.timeIntervalSince1970
+        let range = Self.historyWindow(now: now)
+        let lower = range.lowerBound
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
-        for row in readings where range.contains(row.time) && row.kind.isVisible && row.kind.accepts(row.value) {
-            let sample = WearableVital(device: key, deviceLabel: label, date: Date(timeIntervalSince1970: row.time),
-                                       kind: row.kind, value: row.value, origin: "KB09 · 设备历史")
+        func add(_ time: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false) {
+            guard range.contains(time), kind.isVisible, kind.accepts(value) else { return }
+            let sample = WearableVital(device: key, deviceLabel: label, date: Date(timeIntervalSince1970: time),
+                                       kind: kind, value: value, origin: model + (skin ? " · 皮肤温度" : " · 设备历史"))
             if let prior = samples[sample.id], prior.value != sample.value { conflicts.insert(sample.id) }
             samples[sample.id] = sample
         }
+        for row in readings { add(row.time, row.kind, row.value) }
+        for row in skinTemperatures { add(row.time, .temperature, row.value, skin: true) }
         let vitals = samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var records: [UUID: SleepPayload] = [:]
         for night in nights where range.contains(night.end) && night.start >= lower - 86400 {
             guard let segments = Self.segments(night), let start = segments.first?.start, let end = segments.last?.end else { continue }
-            let externalID = "kb09:\(key):\(Int(night.start))"
+            let externalID = "\(model.lowercased()):\(key):\(Int(night.start))"
             let id = HealthSleepNormalizer.stableID(externalID)
             let record = SleepPayload(id: id, start: start, end: end, source: .band, segments: segments,
                                       heartSamples: [], note: "", metadata: SleepMetadata(externalSource: label, externalID: externalID))
@@ -89,7 +99,7 @@ struct KB09History {
                 notes.append("收到睡眠数据，但近 7 天没有时间和分期完整的记录")
             } else if !issues.contains(where: { $0.hasPrefix("睡眠") }) {
                 notes.append(vitals.isEmpty && days.isEmpty && readings.isEmpty && activities.isEmpty && issues.isEmpty
-                    ? "已连接 KB09，手环未返回历史记录"
+                    ? "已连接 \(model)，手环未返回历史记录"
                     : "手环未返回睡眠记录")
             }
         }

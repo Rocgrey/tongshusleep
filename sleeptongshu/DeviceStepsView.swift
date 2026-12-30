@@ -96,7 +96,7 @@ struct HKBandSignals: View {
         let suffix = kind == .stress ? QCBandSleep.pressureBand(sample.value).map { QCBandSleep.pressureBands[$0].label } ?? "" : sample.displayUnit
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(kind.title, systemImage: kind.nightSymbol).font(.subheadline.weight(.semibold))
+                Label(sample.metricTitle, systemImage: kind.nightSymbol).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
                 if kind == .stress {
                     Text("当日\(pressureCount)次").font(.caption2).monospacedDigit()
@@ -117,7 +117,7 @@ struct HKBandSignals: View {
     }
 }
 
-private struct HKBandSignalDetail: View {
+struct HKBandSignalDetail: View {
     let sample: WearableVital
     @EnvironmentObject private var store: WearableVitalsStore
     @State private var period = Calendar.Component.day
@@ -138,7 +138,7 @@ private struct HKBandSignalDetail: View {
         let interval = calendar.dateInterval(of: period, for: anchor)!
         let now = Date.now
         let points = store.visibleSamples.filter {
-            $0.device == sample.device && $0.kind == sample.kind && $0.date <= now &&
+            $0.device == sample.device && $0.kind == sample.kind && $0.isSkinTemperature == sample.isSkinTemperature && $0.date <= now &&
                 $0.date >= interval.start && $0.date < interval.end && QCBandSleep.accepts($0.kind, $0.value)
         }
         ScrollView {
@@ -189,7 +189,7 @@ private struct HKBandSignalDetail: View {
                 }
             }.padding(20).padding(.bottom, 24).frame(maxWidth: 680)
         }.background { CanopyBackdrop() }.foregroundStyle(SleepPalette.ink)
-            .navigationTitle(sample.kind.title).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(sample.metricTitle).navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar).environment(\.timeZone, calendar.timeZone)
     }
 

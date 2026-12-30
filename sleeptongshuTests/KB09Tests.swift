@@ -7,6 +7,38 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06SignalsKeepDeviceAndSkinTemperatureIdentity() throws {
+        XCTAssertEqual(DevicePresentation.family("KB06_0123"), .kb06)
+        XCTAssertEqual(DevicePresentation.family("KB060"), .other)
+        var history = KB09History(nights: [.init(start: t, end: t+3600, points: [(t,1)])])
+        history.readings = [(t+60,.heart,60), (t+61,.oxygen,97), (t+62,.hrv,40), (t+64,.stress,30)]
+        history.skinTemperatures = [(t+90,33.5), (t+90,33.5), (t+91,0), (t-86400*8,34)]
+        history.activities = [(t,12), (t,12)]
+        let batch = history.decode(deviceID: device, name: "KB06_0123", now: now)
+        let other = history.decode(deviceID: UUID(), name: deviceName, now: now)
+        let key = WearableVital.deviceKey(device.uuidString)
+        let record = SleepRecord(try XCTUnwrap(batch.sleep.first))
+        XCTAssertTrue(record.metadata?.externalID?.hasPrefix("kb06:" + key + ":") == true)
+        XCTAssertEqual(try DeviceSyncRequest.sleep(record).device_id, key)
+        XCTAssertEqual(batch.days.first?.steps, 12)
+        XCTAssertEqual(DeviceSyncRequest.step(try XCTUnwrap(batch.days.first)).device_id, key)
+        XCTAssertEqual(batch.vitals.count, 5)
+        let samples = batch.vitals + other.vitals
+        XCTAssertEqual(QCBandSleep.latestReadings(samples, device: key, now: now).count, 4)
+        let signals = try XCTUnwrap(QCBandSleep.nightSignals(record: record, samples: samples))
+        XCTAssertEqual(signals.series[.temperature]?.count, 1)
+        XCTAssertEqual(signals.series[.heart]?.count, 1)
+        let upload = try XCTUnwrap(DeviceSyncRequest.vitalDays(samples).first { $0.device_id == key })
+        let skin = try XCTUnwrap(upload.vitals.first { $0.kind == "temperature" })
+        XCTAssertEqual(upload.details.skin_temperature_ids, [skin.id])
+        XCTAssertTrue(upload.device_name?.hasPrefix("KB06") == true)
+        XCTAssertTrue(batch.summary.contains("皮肤温度"))
+        history.skinTemperatures = []
+        history.readings.append((t+90,.temperature,36.5))
+        let body = history.decode(deviceID: device, name: "KB06", now: now)
+        XCTAssertNil(DeviceSyncRequest.vitalDays(body.vitals).first?.details.skin_temperature_ids)
+    }
+
     func testConnectedDeviceScopeExcludesDifferentWatchesAndLeavesExplicitSourcesAvailable() throws {
         let history = KB09History(nights: [.init(start: t, end: t+3600, points: [(t,1)])])
         let payload = try XCTUnwrap(history.decode(deviceID: device, name: deviceName, now: now).sleep.first)

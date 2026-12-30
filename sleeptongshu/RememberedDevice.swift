@@ -2,7 +2,8 @@ import Foundation
 
 enum DevicePresentation {
     enum WearableFamily {
-        case bio7349, e910, hk90, hk50, kb09, other
+        case bio7349, e910, hk90, hk50, kb06, kb09, other
+        var isKB: Bool { self == .kb06 || self == .kb09 }
         var isHKBand: Bool { self == .hk90 || self == .hk50 }
         var title: String {
             switch self {
@@ -10,6 +11,7 @@ enum DevicePresentation {
             case .e910: "E910"
             case .hk90: "HK90"
             case .hk50: "HK50"
+            case .kb06: "KB06"
             case .kb09: "KB09"
             case .other: "蓝牙设备"
             }
@@ -21,6 +23,7 @@ enum DevicePresentation {
         if value.hasPrefix("e910") { return .e910 }
         if value.hasPrefix("hk90") { return .hk90 }
         if let raw, raw.range(of: #"(?i)^\s*HK[-_ ]?50(?![0-9])"#, options: .regularExpression) != nil { return .hk50 }
+        if let raw, raw.range(of: #"(?i)^\s*KB[-_ ]?06(?![0-9])"#, options: .regularExpression) != nil { return .kb06 }
         if let raw, raw.range(of: #"(?i)^\s*KB[-_ ]?09(?![0-9])"#, options: .regularExpression) != nil { return .kb09 }
         return .other
     }

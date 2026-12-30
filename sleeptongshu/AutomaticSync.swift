@@ -31,6 +31,7 @@ struct SyncDetails: Codable {
     var average_systolic: Double? = nil
     var average_diastolic: Double? = nil
     var average_temperature: Double? = nil
+    var skin_temperature_ids: [String]? = nil
     var sleep_efficiency: Int? = nil
     var awake_minutes: Int? = nil
     var sleep_input_minutes: Int? = nil
@@ -85,7 +86,7 @@ struct DeviceSyncRequest: Codable {
     }
     private static func vendorDeviceKey(_ externalID: String?) -> String? {
         guard let parts = externalID?.split(separator: ":"), parts.count == 3,
-              ["veepoo", "qcband", "kb09"].contains(parts[0]), parts[1].utf8.count == 64,
+              ["veepoo", "qcband", "kb09", "kb06"].contains(parts[0]), parts[1].utf8.count == 64,
               parts[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
         return String(parts[1])
     }
@@ -107,9 +108,11 @@ struct DeviceSyncRequest: Codable {
         Dictionary(grouping: samples.filter { $0.kind.isVisible && $0.kind.accepts($0.value) }) { "\($0.device)|\(StepDates.format($0.date))" }
             .compactMap { key, values in
                 guard let first = values.first else { return nil }
+                let skinIDs = values.filter(\.isSkinTemperature).map { WearableVital.deviceKey($0.id) }.sorted()
                 return Self(record_key: "vitals|\(key)", kind: "vitals", record_date: StepDates.format(first.date), device_id: first.device,
                     device_name: first.deviceLabel, vitals: values.sorted { $0.id < $1.id }.map(SyncVital.init),
-                    details: SyncDetails(source: "wearable", time_zone: StepDates.timeZone.identifier))
+                    details: SyncDetails(source: "wearable", time_zone: StepDates.timeZone.identifier,
+                                         skin_temperature_ids: skinIDs.isEmpty ? nil : skinIDs))
             }
     }
 }

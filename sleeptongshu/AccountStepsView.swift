@@ -53,7 +53,7 @@ struct AccountStepsSection: View {
                 if !deviceSteps.devices.isEmpty {
                     Picker("设备", selection: Binding(get: { selectedDevice ?? initialDevice ?? deviceSteps.latest?.device ?? "" }, set: { selectedDevice = $0 })) {
                         if let initialDevice, !deviceSteps.devices.contains(where: { $0.device == initialDevice }) {
-                            Text("KB09 · 暂无记录").tag(initialDevice)
+                            Text("当前手环 · 暂无记录").tag(initialDevice)
                         }
                         ForEach(deviceSteps.devices) { Text("\($0.deviceName) · \($0.device.suffix(4))").tag($0.device) }
                     }.pickerStyle(.menu).accessibilityIdentifier("stepsDevicePicker")

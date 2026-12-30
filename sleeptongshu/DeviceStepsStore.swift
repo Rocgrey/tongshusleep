@@ -111,7 +111,7 @@ enum SleepDashboardSource: String, CaseIterable {
                 return record.metadata?.externalID?.hasPrefix("qcband:\(connectedHKBand):") == true
             }
             guard self == .device, let connectedKB09 else { return true }
-            return record.metadata?.externalID?.hasPrefix("kb09:\(connectedKB09):") == true
+            return ["kb09", "kb06"].contains { record.metadata?.externalID?.hasPrefix("\($0):\(connectedKB09):") == true }
         }
     }
 }
