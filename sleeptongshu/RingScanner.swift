@@ -76,6 +76,9 @@ final class RingScanner: NSObject, ObservableObject {
     @Published private(set) var kb09NeedsBinding = false
     @Published private(set) var isReadingKB09 = false
     @Published private(set) var kb09Summary: String?
+    @Published private(set) var kbMonitors: [KBMonitor: Bool] = [:]
+    @Published private(set) var updatingMonitor: KBMonitor?
+    @Published private(set) var monitorMessage: String?
     private var kb09Protocol: Int?
     var saveDeviceSteps: (([DeviceStepDay]) throws -> Void)?
     private var kb09Task: Task<Void, Never>?
@@ -440,6 +443,9 @@ final class RingScanner: NSObject, ObservableObject {
         #endif
         kb09NeedsBinding = false
         kb09Protocol = nil
+        kbMonitors = [:]
+        updatingMonitor = nil
+        monitorMessage = nil
         kb09Summary = nil
         isReadingKB09 = false
         cancelQCBandRead()
@@ -510,11 +516,30 @@ final class RingScanner: NSObject, ObservableObject {
         scheduleAutomaticConnection(after: delay)
     }
 
+    func updateMonitor(_ kind: KBMonitor, enabled: Bool) {
+        #if canImport(HwBluetoothSDK)
+        guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !isReadingKB09,
+              updatingMonitor == nil, let current = kbMonitors[kind], current != enabled else { return }
+        updatingMonitor = kind
+        monitorMessage = nil
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            let actual = try? await kb09.setMonitor(kind, enabled: enabled)
+            guard !Task.isCancelled, key == kb09Key else { return }
+            kbMonitors[kind] = actual
+            updatingMonitor = nil
+            if actual != enabled { monitorMessage = kind.rawValue + "设置未确认，请重新同步" }
+        }
+        #endif
+    }
+
     func syncKB09(bind: Bool = false) {
         #if canImport(HwBluetoothSDK)
-        guard kb09Key != nil, !isReadingKB09, let id = connected?.identifier, let name = connectedName,
+        guard kb09Key != nil, !isReadingKB09, updatingMonitor == nil, let id = connected?.identifier, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals, let saveDeviceSteps else { return }
         isReadingKB09 = true
+        kbMonitors = [:]
+        monitorMessage = nil
         kb09Summary = nil
         status = bind ? "请在手环上确认绑定" : "正在读取 \(kbModel) 设备信息"
         kb09Task = Task { [weak self] in
@@ -539,6 +564,7 @@ final class RingScanner: NSObject, ObservableObject {
                 let history = try await kb09.read(version: info.version, model: kbModel) { self.status = "正在同步 \(self.kbModel) · " + $0 }
                 let batch = await Task.detached(priority: .utility) { history.decode(deviceID: id, name: name) }.value
                 guard !Task.isCancelled, connected?.identifier == id else { return }
+                kbMonitors = history.monitors
                 status = "已连接 · \(kbModel)"
                 var failures: [String] = []
                 if !batch.sleep.isEmpty {

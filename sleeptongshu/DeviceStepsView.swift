@@ -7,7 +7,7 @@ struct DeviceStepsSummaryView: View {
     @EnvironmentObject private var steps: DeviceStepsStore
     @State private var days = 7
     var body: some View {
-        if let day = deviceKey == nil ? steps.latest : steps.days(for: deviceKey).first(where: { selectedDay == nil || $0.day == selectedDay }) {
+        if let day = deviceKey == nil && selectedDay == nil ? steps.latest : steps.days(for: deviceKey).first(where: { selectedDay == nil || $0.day == selectedDay }) {
             NavigationLink {
                 ScrollView {
                     VStack(spacing: 22) {
@@ -266,13 +266,14 @@ struct HKBandSignalDetail: View {
 /// Latest point readings have their own dates and never masquerade as night averages.
 struct DeviceRecentVitalsView: View {
     var deviceKey: String? = nil
+    var selectedDay: String? = nil
     @EnvironmentObject private var store: WearableVitalsStore
     @EnvironmentObject private var steps: DeviceStepsStore
     @Environment(\.dynamicTypeSize) private var dynamicType
     var body: some View {
         let visible = store.visibleSamples
         let device = deviceKey ?? steps.latest?.device ?? visible.last?.device
-        let rows = visible.filter { $0.device == device }
+        let rows = visible.filter { $0.device == device && (selectedDay == nil || StepDates.format($0.date) == selectedDay) }
         let latest = VitalKind.allCases.filter(\.isVisible).compactMap { kind in rows.last { $0.kind == kind } }
         TemperatureTrendView(summary: TemperatureSummary(rows, device: device))
         if !latest.isEmpty {

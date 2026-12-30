@@ -132,6 +132,31 @@ import HwBluetoothSDK
         try await request { done in send { values, error in done(values ?? [], error) } }
     }
 
+    private func monitorState(_ monitor: KBMonitor) async throws -> Bool {
+        switch monitor {
+        case .heart:
+            let minutes: Int = try await request(seconds: 5) { done in sdk.getHeartrateMonitoringInterval { done($0, $1) } }
+            guard minutes >= 0 else { throw Failure.unavailable }
+            return minutes > 0
+        case .oxygen: return try await request(seconds: 5) { done in sdk.getSpO2MonitorEnable { done($0, $1) } }
+        case .stress: return try await request(seconds: 5) { done in sdk.getStressMonitorEnable { done($0, $1) } }
+        case .hrv: return try await request(seconds: 5) { done in center.getAutoTrackHRV { done($0, $1) } }
+        }
+    }
+
+    func setMonitor(_ monitor: KBMonitor, enabled: Bool) async throws -> Bool {
+        let _: Bool = try await request(seconds: 10) { done in
+            let callback: (Bool, Error?) -> Void = { done($0, $1) }
+            switch monitor {
+            case .heart: sdk.setHeartrateMonitoringInterval(enabled ? 5 : 0, callback: callback)
+            case .oxygen: sdk.setSpO2MonitorEnable(enabled, callback: callback)
+            case .stress: sdk.setStressMonitorEnable(enabled, callback: callback)
+            case .hrv: center.setAutoHRVWithStatus(enabled ? 1 : 0, callback: callback)
+            }
+        }
+        return try await monitorState(monitor)
+    }
+
     func read(version: Int, model: String, progress: (String) -> Void) async throws -> KB09History {
         var data = KB09History()
         func optional<T>(_ label: String, _ send: (@escaping ([T]?, Error?) -> Void) -> Void) async throws -> [T] {
@@ -227,21 +252,18 @@ import HwBluetoothSDK
             data.readings.append((row.time, .systolic, Double(row.systolic)))
             data.readings.append((row.time, .diastolic, Double(row.diastolic)))
         }
-        if nights.isEmpty || heart.isEmpty {
+        if model == "KB06" || nights.isEmpty || heart.isEmpty {
             try Task.checkCancellation()
             progress("核对设备状态")
             let date: Date? = try? await request(seconds: 5) { done in sdk.getDeviceTime { done($0, $1) } }
             data.clockMismatch = date.map { abs($0.timeIntervalSinceNow) > 300 } ?? false
-            let interval: Int? = try? await request(seconds: 5) { done in sdk.getHeartrateMonitoringInterval { done($0, $1) } }
-            let oxygen: Bool? = try? await request(seconds: 5) { done in sdk.getSpO2MonitorEnable { done($0, $1) } }
-            let stress: Bool? = try? await request(seconds: 5) { done in sdk.getStressMonitorEnable { done($0, $1) } }
-            let hrv: Bool? = try? await request(seconds: 5) { done in center.getAutoTrackHRV { done($0, $1) } }
-            if interval == 0 { data.disabled.append("心率") }
-            if oxygen == false { data.disabled.append("血氧") }
-            if stress == false { data.disabled.append("压力") }
-            if hrv == false { data.disabled.append("HRV") }
+            for monitor in KBMonitor.allCases {
+                try Task.checkCancellation()
+                data.monitors[monitor] = try? await monitorState(monitor)
+                if model != "KB06", data.monitors[monitor] == false { data.disabled.append(monitor.rawValue) }
+            }
             #if DEBUG
-            print("KB: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitorFlagsRead=\([interval != nil, oxygen != nil, stress != nil, hrv != nil]), off=\(data.disabled)")
+            print("KB: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitorFlagsRead=\(data.monitors.count)")
             #endif
         }
         try Task.checkCancellation()

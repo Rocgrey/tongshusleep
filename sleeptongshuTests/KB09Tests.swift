@@ -7,6 +7,19 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06IncludesDecember22To24ButRejectsOlderAndFutureNights() throws {
+        let today = try XCTUnwrap(StepDates.date("2026-12-30"))
+        let nights = try ["2026-11-30", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-31"].map { date in
+            let end = try XCTUnwrap(StepDates.date(date)).timeIntervalSince1970 + 7 * 3600
+            let start = (end - 8 * 3600) * 1000
+            return KB09History.Night(start: start, end: end * 1000, points: [(start, 1)])
+        }
+        let raw = KB09History(nights: nights)
+        let result = raw.decode(deviceID: device, name: "KB06", now: today)
+        XCTAssertEqual(result.sleep.map { StepDates.format($0.end) }, ["2026-12-22", "2026-12-23", "2026-12-24"])
+        XCTAssertEqual(raw.decode(deviceID: device, name: "KB09", now: today).sleep.count, 1)
+    }
+
     func testKB06MixedTimestampsAreNormalizedBeforeFilteringAndDeduplication() throws {
         let ms = t * 1000
         let raw = KB09History(

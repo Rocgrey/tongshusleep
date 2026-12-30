@@ -19,6 +19,8 @@ struct SleepDashboardView: View {
         return sourceOverride ?? (storedRecords.allSatisfy { $0.source == .sample } && health.snapshot?.sleepReadAt == nil ? .device : SleepDashboardSource.preferred(records: storedRecords, hasDeviceData: !deviceSteps.rows.isEmpty || !deviceVitals.visibleSamples.isEmpty, hasReadHealth: health.snapshot?.sleepReadAt != nil))
     }
     @State private var selectedID: UUID?
+    @State private var selectedDate: Date?
+    @State private var calendarDate = Date.now
     @State private var showsHistory = false
     @State private var showsEditor = false
     @State private var help: MetricHelp?
@@ -38,7 +40,9 @@ struct SleepDashboardView: View {
         let source = self.source
         let deviceKey = source == .device ? scanner.dashboardDeviceKey : nil
         let records = source.records(storedRecords, connectedKB09: scanner.kb09Key, connectedHKBand: scanner.hkBandKey)
-        let selected = selectedRecord(in: records, source: source)
+        let matching = selectedDate.map { date in records.filter { Calendar.current.isDate($0.day, inSameDayAs: date) } } ?? records
+        let selected = selectedRecord(in: matching, source: source)
+        let chosenDay = selectedDate.map { $0.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()) }
         let hkBand = bandSignalSource(for: selected, source: source)
         let selectedIndex = records.firstIndex { $0.id == selected?.id } ?? 0
         let systemSleepSelected = source == .health
@@ -52,8 +56,7 @@ struct SleepDashboardView: View {
                             dateNavigation(record, records: records, selectedIndex: selectedIndex)
                         } else {
                             Spacer(minLength: 0)
-                            Image(systemName: "calendar").foregroundStyle(SleepPalette.muted)
-                            Text("—").font(.subheadline).foregroundStyle(SleepPalette.muted)
+                            calendarButton(selectedDate)
                         }
                     }.accessibilityElement(children: .contain).accessibilityIdentifier("sleepCompactControls")
                     if let record = selected {
@@ -84,7 +87,7 @@ struct SleepDashboardView: View {
                         SleepDashboardCard(identifier: "sleepSignalsCard") {
                             let history = QCBandSleep.nightSignals(record: record, samples: deviceVitals.samples)
                             let signals = history ?? record.nightPresentation
-                            let day = selectedID == record.id ? StepDates.format(record.end) : nil
+                            let day = chosenDay ?? (selectedID == record.id ? StepDates.format(record.end) : nil)
                             vitals(record, signals: signals, hasDeviceHistory: history != nil)
                             if let hkBand {
                                 HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: day)
@@ -92,7 +95,7 @@ struct SleepDashboardView: View {
                             moreVitals(hkBand, day: day, record: record, signals: signals)
                         }
                         trendCard(record, records: records)
-                    } else if NightlySleepPolicy.showsExample(source: source, records: records) {
+                    } else if NightlySleepPolicy.showsExample(source: source, records: matching) {
                         SleepDashboardCard(identifier: "sleepOverviewCard") {
                             SleepNightRatingView(rating: nil)
                             Text("一晚概览").font(.headline)
@@ -100,7 +103,7 @@ struct SleepDashboardView: View {
                             if deviceKey != nil {
                                 Label(scanner.connectedName ?? "手环", systemImage: "applewatch")
                                     .font(.subheadline.weight(.semibold)).accessibilityIdentifier(hkBand == nil ? "kb09SleepSource" : (hkBand?.model ?? scanner.hkModel).lowercased() + "SleepSource")
-                                Text(scanner.isReadingKB09 || scanner.kb09NeedsBinding ? scanner.status : "这台手环还没有同步到睡眠记录")
+                                Text(scanner.isReadingKB09 || scanner.kb09NeedsBinding ? scanner.status : (selectedDate == nil ? "这台手环还没有同步到睡眠记录" : "当天暂无睡眠记录"))
                                     .font(.caption).foregroundStyle(SleepPalette.muted)
                             } else if source == .health { SystemHealthReadButton() }
                             else {
@@ -112,12 +115,12 @@ struct SleepDashboardView: View {
                         SleepDashboardCard(identifier: "sleepSignalsCard") {
                             Text("身体信号").font(.headline)
                             if let hkBand {
-                                HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: nil)
-                                moreVitals(hkBand, day: nil)
+                                HKBandSignals(deviceKey: hkBand.key, model: hkBand.model, selectedDay: chosenDay)
+                                moreVitals(hkBand, day: chosenDay)
                             }
                             else { missingChart }
                         }
-                        trendCard(nil, records: [])
+                        trendCard(nil, records: records)
                         Button { showsEditor = true } label: { Label("添加记录", systemImage: "plus").font(.subheadline).frame(minHeight: 44) }
                             .buttonStyle(GrovePressStyle()).accessibilityIdentifier("addSleepBelowExample")
                     }
@@ -128,8 +131,8 @@ struct SleepDashboardView: View {
                     if hkBand == nil || deviceKey == nil {
                         DisclosureGroup("活动") {
                             if hkBand == nil {
-                                DeviceStepsSummaryView(deviceKey: deviceKey)
-                                if !systemSleepSelected { DeviceRecentVitalsView(deviceKey: deviceKey) }
+                                DeviceStepsSummaryView(deviceKey: deviceKey, selectedDay: chosenDay)
+                                if !systemSleepSelected { DeviceRecentVitalsView(deviceKey: deviceKey, selectedDay: chosenDay) }
                             }
                             if deviceKey == nil { GroveHealthSummary() }
                             if let deviceKey, !deviceSteps.rows.contains(where: { $0.device == deviceKey }),
@@ -157,11 +160,12 @@ struct SleepDashboardView: View {
                 let latest = target.records(storedRecords, connectedKB09: scanner.kb09Key, connectedHKBand: scanner.hkBandKey).first(where: \.hasSleepDuration)
                 sourceOverride = latest == nil ? .device : target
                 selectedID = latest?.id
+                selectedDate = nil
                 showsHistory = false
                 routes.target = nil
             }
             .onChange(of: scanner.dashboardDeviceKey) { _, key in
-                if key != nil { sourceOverride = nil; selectedID = nil; interpretation = nil }
+                if key != nil { sourceOverride = nil; selectedID = nil; selectedDate = nil; interpretation = nil }
             }
             .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await health.refreshSleepIfNeeded(in: context) } } }
             .sheet(isPresented: $showsEditor) { SleepEditorView() }
@@ -183,13 +187,22 @@ struct SleepDashboardView: View {
             .sheet(item: $module) { GroveModuleContent(module: $0) }
             .sheet(isPresented: $showsHistory) {
                 NavigationStack {
-                    List(records) { record in
-                        Button { selectedID = record.id; showsHistory = false } label: {
-                            RecordRow(record: record)
-                        }.buttonStyle(GrovePressStyle())
+                    List {
+                        DatePicker("选择日期", selection: $calendarDate, in: ...Date.now, displayedComponents: .date)
+                            .datePickerStyle(.graphical).tint(SleepPalette.teal)
+                        let nights = records.filter { Calendar.current.isDate($0.day, inSameDayAs: calendarDate) }
+                        if nights.isEmpty { Text("当天暂无睡眠记录").foregroundStyle(.secondary) }
+                        ForEach(nights) { record in
+                            Button { chooseDate(record) } label: { RecordRow(record: record) }
+                                .buttonStyle(GrovePressStyle())
+                        }
+                        Button("返回最近记录") { selectedDate = nil; selectedID = nil; showsHistory = false }
                     }
                     .navigationTitle("睡眠记录").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showsHistory = false } } }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("关闭") { showsHistory = false } }
+                        ToolbarItem(placement: .confirmationAction) { Button("查看") { chooseDate(nil) } }
+                    }
                 }.presentationDragIndicator(.visible)
             }
         }
@@ -265,7 +278,7 @@ struct SleepDashboardView: View {
     private func sourceMenu(_ source: SleepDashboardSource) -> some View {
         Menu {
             ForEach(SleepDashboardSource.allCases, id: \.self) { item in
-                Button { sourceOverride = item; selectedID = nil } label: {
+                Button { sourceOverride = item; selectedID = nil; selectedDate = nil } label: {
                     if item == source { Label(item.label, systemImage: "checkmark") } else { Text(item.label) }
                 }.accessibilityIdentifier("sleepSource-" + item.rawValue)
             }
@@ -275,20 +288,31 @@ struct SleepDashboardView: View {
         }.accessibilityLabel("睡眠来源").accessibilityValue(source.label).accessibilityIdentifier("sleepDashboardSource")
     }
 
+    private func chooseDate(_ record: SleepRecord?) {
+        selectedDate = record?.day ?? calendarDate
+        selectedID = record?.id
+        showsHistory = false
+    }
+
+    private func calendarButton(_ date: Date?) -> some View {
+        Button {
+            calendarDate = min(date ?? .now, .now)
+            showsHistory = true
+        } label: {
+            Label(date?.formatted(.dateTime.month().day()) ?? "选择日期", systemImage: "calendar")
+                .font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityLabel("选择睡眠日期").accessibilityIdentifier("sleepDatePicker")
+    }
+
     private func dateNavigation(_ record: SleepRecord, records: [SleepRecord], selectedIndex: Int) -> some View {
         HStack(spacing: 0) {
-            Button { selectedID = records[selectedIndex + 1].id } label: {
+            Button { chooseDate(records[selectedIndex + 1]) } label: {
                 Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 44, height: 44)
             }.disabled(selectedIndex + 1 >= records.count).accessibilityLabel("上一晚")
             Spacer(minLength: 0)
-            Button { showsHistory = true } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "calendar").font(.system(size: 12))
-                        Text(record.day.formatted(.dateTime.month().day())).font(.subheadline.weight(.semibold))
-                }.frame(minHeight: 44)
-            }.accessibilityLabel("选择睡眠日期").accessibilityValue(record.day.formatted(.dateTime.month().day()))
+            calendarButton(record.day)
             Spacer(minLength: 0)
-            Button { selectedID = records[selectedIndex - 1].id } label: {
+            Button { chooseDate(records[selectedIndex - 1]) } label: {
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).frame(width: 44, height: 44)
             }.disabled(selectedIndex == 0).accessibilityLabel("下一晚")
         }.foregroundStyle(SleepPalette.ink)

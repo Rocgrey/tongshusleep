@@ -1,5 +1,9 @@
 import Foundation
 
+enum KBMonitor: String, CaseIterable {
+    case heart = "心率", oxygen = "血氧", stress = "压力", hrv = "HRV"
+}
+
 /// The SDK returns timestamped status changes, not equal-length sleep epochs.
 struct KB09History {
     struct Night {
@@ -16,6 +20,7 @@ struct KB09History {
     var receivedSleepPoints = false
     var clockMismatch = false
     var disabled: [String] = []
+    var monitors: [KBMonitor: Bool] = [:]
 
     mutating func addLegacy(milliseconds: Int, stress: Int, oxygen: Int) {
         let time = Double(milliseconds) / 1000
@@ -61,7 +66,9 @@ struct KB09History {
         let model = DevicePresentation.family(name).title
         let label = name + " · " + key.prefix(6)
         let range = Self.historyWindow(now: now)
-        let lower = range.lowerBound
+        let sleepDays = model == "KB06" ? 30 : 7
+        let lower = range.lowerBound - Double(sleepDays - 7) * 86400
+        let sleepRange = lower...range.upperBound
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
         func add(_ timestamp: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false) {
@@ -76,7 +83,7 @@ struct KB09History {
         for row in skinTemperatures { add(row.time, .temperature, row.value, skin: true) }
         let vitals = samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var records: [UUID: SleepPayload] = [:]
-        for raw in nights where range.contains(Self.seconds(raw.end)) && Self.seconds(raw.start) >= lower - 86400 {
+        for raw in nights where sleepRange.contains(Self.seconds(raw.end)) && Self.seconds(raw.start) >= lower - 86400 {
             let night = Night(start: Self.seconds(raw.start), end: Self.seconds(raw.end),
                               points: raw.points.map { (Self.seconds($0.time), $0.status) })
             guard let segments = Self.segments(night), let start = segments.first?.start, let end = segments.last?.end else { continue }
@@ -106,7 +113,7 @@ struct KB09History {
         var notes: [String] = []
         if records.isEmpty {
             if receivedSleepPoints || !nights.isEmpty {
-                notes.append("收到睡眠数据，但近 7 天没有时间和分期完整的记录")
+                notes.append("收到睡眠数据，但近 \(sleepDays) 天没有时间和分期完整的记录")
             } else if !issues.contains(where: { $0.hasPrefix("睡眠") }) {
                 notes.append(vitals.isEmpty && days.isEmpty && readings.isEmpty && activities.isEmpty && issues.isEmpty
                     ? "已连接 \(model)，手环未返回历史记录"
