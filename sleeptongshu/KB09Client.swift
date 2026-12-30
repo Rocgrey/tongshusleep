@@ -265,24 +265,26 @@ import HwBluetoothSDK
         return (false, info?.protocolVersion ?? 0)
     }
 
-    private func rows<T>(_ send: (@escaping ([T]?, Error?) -> Void) -> Void) async throws -> [T] {
-        try await request { done in send { values, error in done(values ?? [], error) } }
+    private func rows<T>(seconds: Int, _ send: (@escaping ([T]?, Error?) -> Void) -> Void) async throws -> [T] {
+        try await request(seconds: seconds) { done in send { values, error in done(values ?? [], error) } }
     }
 
-    private func monitorState(_ monitor: KBMonitor) async throws -> Bool {
+    private func monitorState(_ monitor: KBMonitor) async throws -> KBMonitor.Setting {
+        let enabled: Bool
         switch monitor {
         case .heart:
             let minutes: Int = try await request(seconds: 5) { done in sdk.getHeartrateMonitoringInterval { done($0, $1) } }
             guard minutes >= 0 else { throw Failure.unavailable }
-            return minutes > 0
-        case .oxygen: return try await request(seconds: 5) { done in sdk.getSpO2MonitorEnable { done($0, $1) } }
-        case .stress: return try await request(seconds: 5) { done in sdk.getStressMonitorEnable { done($0, $1) } }
-        case .hrv: return try await request(seconds: 5) { done in center.getAutoTrackHRV { done($0, $1) } }
+            return .init(enabled: minutes > 0, minutes: minutes)
+        case .oxygen: enabled = try await request(seconds: 5) { done in sdk.getSpO2MonitorEnable { done($0, $1) } }
+        case .stress: enabled = try await request(seconds: 5) { done in sdk.getStressMonitorEnable { done($0, $1) } }
+        case .hrv: enabled = try await request(seconds: 5) { done in center.getAutoTrackHRV { done($0, $1) } }
         }
+        return .init(enabled: enabled)
     }
 
-    func setMonitor(_ monitor: KBMonitor, enabled: Bool) async throws -> Bool {
-        let _: Bool = try await request(seconds: 10) { done in
+    func setMonitor(_ monitor: KBMonitor, enabled: Bool) async throws -> KBMonitor.Setting {
+        let accepted: Bool = try await request(seconds: 10) { done in
             let callback: (Bool, Error?) -> Void = { done($0, $1) }
             switch monitor {
             case .heart: sdk.setHeartrateMonitoringInterval(enabled ? 5 : 0, callback: callback)
@@ -291,16 +293,18 @@ import HwBluetoothSDK
             case .hrv: center.setAutoHRVWithStatus(enabled ? 1 : 0, callback: callback)
             }
         }
+        guard accepted else { throw Failure.unavailable }
         return try await monitorState(monitor)
     }
 
-    func read(version: Int, model: String, progress: (String) -> Void) async throws -> KB09History {
+    func read(version: Int, model: String, vitalsOnly: Bool = false, progress: (String) -> Void) async throws -> KB09History {
         var data = KB09History()
+        let timeout = vitalsOnly ? 8 : 30
         func optional<T>(_ label: String, _ send: (@escaping ([T]?, Error?) -> Void) -> Void) async throws -> [T] {
             try Task.checkCancellation()
             progress(label)
             do {
-                let values = try await rows(send)
+                let values = try await rows(seconds: timeout, send)
                 #if DEBUG
                 print("KB: \(label) rows=\(values.count)")
                 #endif
@@ -324,31 +328,31 @@ import HwBluetoothSDK
         let isKB06 = model == "KB06"
         for bigData in [version >= 100, version < 100] {
             if bigData {
-                if nights.isEmpty {
+                if !vitalsOnly, nights.isEmpty {
                     let points: [HwSleepPoint] = try await optional("睡眠分期") { center.getSleepBigData(callback: $0) }
                     data.receivedSleepPoints = !points.isEmpty
                     if !points.isEmpty { nights = HwSleep.fromSleepPoints(points) }
                 }
                 if heart.isEmpty { heart = try await optional("心率历史") { center.getHeartRateBigData(callback: $0) } }
-                if steps.isEmpty { steps = try await optional("活动记录") { center.getSportDetailBigData(callback: $0) } }
+                if !vitalsOnly, steps.isEmpty { steps = try await optional("活动记录") { center.getSportDetailBigData(callback: $0) } }
                 continue
             }
             guard nights.isEmpty || heart.isEmpty || steps.isEmpty || model == "KB06" else { continue }
-            let counts: Counts? = try? await request { done in
+            let counts: Counts? = try? await request(seconds: timeout) { done in
                 sdk.getHealthDataCount { a, s, h, f, error in done((a, s, h, f), error) }
             }
             guard let counts else { continue }
             #if DEBUG
             print("KB: legacy counts \(counts)")
             #endif
-            if nights.isEmpty, counts.sleep > 0 { nights = try await optional("睡眠") { sdk.getSleeps(counts.sleep, callback: $0) } }
+            if !vitalsOnly, nights.isEmpty, counts.sleep > 0 { nights = try await optional("睡眠") { sdk.getSleeps(counts.sleep, callback: $0) } }
             if (heart.isEmpty || isKB06), counts.heart > 0 {
                 let legacy: [HwHeartRate] = try await optional("心率") { sdk.getHeartrates(counts.heart, callback: $0) }
                 if isKB06 {
                     data.supplemental += legacy.map { ($0.time, .heart, Double($0.bmp)) }
                 } else { heart = legacy }
             }
-            if steps.isEmpty, counts.steps > 0 { steps = try await optional("步数") { sdk.getActivities(counts.steps, callback: $0) } }
+            if !vitalsOnly, steps.isEmpty, counts.steps > 0 { steps = try await optional("步数") { sdk.getActivities(counts.steps, callback: $0) } }
             if counts.combined > 0 {
                 let combined: [HwHeartrateFatigue] = try await optional("血氧与压力") {
                     sdk.getHeartrateFatigues(counts.combined, callback: $0)
@@ -380,6 +384,10 @@ import HwBluetoothSDK
         }
         let hrv: [HwHrv] = try await optional("HRV") { center.getHrvBigData(callback: $0) }
         for row in hrv { data.readings.append((row.time, .hrv, Double(row.hrv))) }
+        if vitalsOnly {
+            try Task.checkCancellation()
+            return data
+        }
         let breaths: [HwBreaths] = try await optional("呼吸率") { center.getBreathsBigData(callback: $0) }
         for row in breaths { data.readings.append((row.time, .respiration, Double(row.rpmVal))) }
         if model == "KB06", center.responds(to: NSSelectorFromString("getSkinTemperatureBigDataWithCallback:")) {
@@ -405,7 +413,7 @@ import HwBluetoothSDK
             for monitor in KBMonitor.allCases {
                 try Task.checkCancellation()
                 data.monitors[monitor] = try? await monitorState(monitor)
-                if model != "KB06", data.monitors[monitor] == false { data.disabled.append(monitor.rawValue) }
+                if model != "KB06", data.monitors[monitor]?.enabled == false { data.disabled.append(monitor.rawValue) }
             }
             #if DEBUG
             print("KB: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitors=\(data.monitors)")

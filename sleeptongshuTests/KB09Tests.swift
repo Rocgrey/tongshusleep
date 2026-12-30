@@ -7,6 +7,73 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06PollIsForegroundOnlyAndDefersWhileBusy() {
+        var schedule = KB06PollSchedule()
+        func delay(_ seconds: Double, active: Bool = true, ready: Bool = true, busy: Bool = false) -> Double? {
+            schedule.delay(now: now.addingTimeInterval(seconds), active: active, ready: ready, busy: busy)
+        }
+        XCTAssertNil(delay(0))
+        schedule.reset(from: now)
+        XCTAssertEqual(delay(0), 300)
+        XCTAssertEqual(delay(299), 1)
+        XCTAssertNil(delay(310, active: false))
+        XCTAssertNil(delay(310, ready: false))
+        XCTAssertEqual(delay(310, busy: true), 10)
+        XCTAssertEqual(delay(320), 0)
+        schedule.reset(from: now.addingTimeInterval(320))
+        XCTAssertEqual(delay(320), 300)
+    }
+
+    func testKB06MonitorTimesExcludeManualOtherDevicesAndInvalidSamples() {
+        func sample(_ kind: VitalKind, _ seconds: Double, origin: String = "KB06 · 设备历史",
+                    key: String = "watch", value: Double = 80) -> WearableVital {
+            WearableVital(device: key, deviceLabel: "KB06", date: now.addingTimeInterval(seconds),
+                          kind: kind, value: value, origin: origin)
+        }
+        let rows = [sample(.heart, -30), sample(.heart, -300), sample(.heart, -1, origin: "KB06 · 佩戴测量"),
+                    sample(.oxygen, -10, origin: "KB06 · 佩戴测量"), sample(.oxygen, -1, key: "other"),
+                    sample(.oxygen, 10), sample(.oxygen, -10, value: 255),
+                    sample(.stress, -90), sample(.hrv, -120)]
+        let latest = KBMonitor.latestSamples(rows, device: "watch", now: now)
+        XCTAssertEqual(latest[.heart], now.addingTimeInterval(-30))
+        XCTAssertNil(latest[.oxygen])
+        XCTAssertEqual(latest[.stress], now.addingTimeInterval(-90))
+        XCTAssertEqual(latest[.hrv], now.addingTimeInterval(-120))
+        XCTAssertEqual(KBMonitor.latestSamples(rows + rows, device: "watch", now: now), latest)
+        XCTAssertEqual(KBMonitor.latestSamples([sample(.oxygen, -5, origin: "KB06 · 实时回传（手机接收时间）")],
+                                               device: "watch", now: now)[.oxygen], now.addingTimeInterval(-5))
+    }
+
+    func testKB06MonitoringUsesReturnedIntervalAndWaitsForNewSamples() {
+        let heart = KBMonitor.Setting(enabled: true, minutes: 15)
+        let oxygen = KBMonitor.Setting(enabled: true)
+        let off = KBMonitor.Setting(enabled: false, minutes: 0)
+        XCTAssertEqual(heart.intervalText, "每 15 分钟")
+        XCTAssertEqual(oxygen.intervalText, "手环控制")
+        XCTAssertEqual(off.intervalText, "已关闭")
+        XCTAssertFalse(off.waiting(last: nil, since: nil, now: now))
+        XCTAssertTrue(oxygen.waiting(last: nil, since: nil, now: now))
+        XCTAssertTrue(oxygen.waiting(last: now.addingTimeInterval(-86400), since: nil, now: now))
+        XCTAssertFalse(oxygen.waiting(last: now, since: nil, now: now))
+        XCTAssertTrue(heart.waiting(last: now.addingTimeInterval(-60), since: now, now: now))
+        XCTAssertFalse(heart.waiting(last: now.addingTimeInterval(-1799), since: nil, now: now))
+        XCTAssertTrue(heart.waiting(last: now.addingTimeInterval(-1800), since: nil, now: now))
+    }
+
+    func testKB06HistoryEchoOfManualMeasurementIsNotAnAutoSample() {
+        let manual = WearableVital(device: "kb", deviceLabel: "KB06", date: now.addingTimeInterval(-9.5),
+                                   kind: .oxygen, value: 97, origin: "KB06 · 佩戴测量")
+        var echo = manual
+        echo.origin = "KB06 · 设备历史"
+        echo.date = now.addingTimeInterval(-10)
+        var independent = echo
+        independent.kind = .heart
+        let latest = KBMonitor.latestSamples([echo, independent, manual], device: "kb", now: now)
+        XCTAssertNil(latest[.oxygen])
+        XCTAssertEqual(latest[.heart], independent.date)
+        XCTAssertEqual(KBMonitor.latestSamples([echo], device: "kb", now: now)[.oxygen], echo.date)
+    }
+
     func testKB06ManualHeartAcceptsOnlyCurrentValidResults() {
         var measurement = KB06Measurement(kind: .heart, start: now.addingTimeInterval(-10))
         measurement.receive(value: 78, timestamp: t, now: now)

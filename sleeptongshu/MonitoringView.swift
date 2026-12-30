@@ -247,21 +247,7 @@ struct MonitoringView: View {
                         if let message = scanner.kb06LocationMessage {
                             Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
                         }
-                        DisclosureGroup("自动监测") {
-                            ForEach(KBMonitor.allCases, id: \.self) { kind in
-                                if let state = scanner.kbMonitors[kind] {
-                                    Toggle(isOn: Binding(get: { state }, set: { scanner.updateMonitor(kind, enabled: $0) })) {
-                                        HStack {
-                                            Text(kind.rawValue)
-                                            if scanner.updatingMonitor == kind { ProgressView() }
-                                        }
-                                    }.disabled(scanner.kbBusy)
-                                } else {
-                                    LabeledContent(kind.rawValue, value: "未读取").foregroundStyle(SleepPalette.muted)
-                                }
-                            }
-                            if let message = scanner.monitorMessage { Text(message).font(.caption) }
-                        }.tint(SleepPalette.teal).padding(.vertical, 6)
+                        if let key = scanner.kb09Key { kb06Monitoring(device: key) }
                     }
                 }
                 if let summary = scanner.kb09Summary { Text(summary).font(.caption).foregroundStyle(SleepPalette.muted) }
@@ -443,6 +429,50 @@ struct MonitoringView: View {
                 Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
             }
         }
+    }
+
+    private func kb06Monitoring(device: String) -> some View {
+        let now = Date.now
+        let latest = KBMonitor.latestSamples(vitals.samples, device: device, now: now)
+        let waiting = KBMonitor.allCases.filter {
+            scanner.kbMonitors[$0]?.waiting(last: latest[$0.kind], since: scanner.kbEnabledSince[$0], now: now) == true
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            DisclosureGroup("自动监测") {
+                ForEach(KBMonitor.allCases, id: \.self) { kind in
+                    if let state = scanner.kbMonitors[kind] {
+                        Toggle(isOn: Binding(get: { state.enabled }, set: { scanner.updateMonitor(kind, enabled: $0) })) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(kind.rawValue).font(.subheadline.weight(.semibold))
+                                    Text(state.intervalText).font(.caption).foregroundStyle(SleepPalette.muted)
+                                    if scanner.updatingMonitor == kind { ProgressView() }
+                                }
+                                let date = latest[kind.kind]?.formatted(.dateTime.month().day().hour().minute()) ?? "—"
+                                Text("最近采样：\(date)").font(.caption).foregroundStyle(SleepPalette.muted)
+                            }
+                        }.padding(.vertical, 6).disabled(scanner.kbBusy)
+                    } else {
+                        LabeledContent(kind.rawValue, value: "未读取").foregroundStyle(SleepPalette.muted)
+                    }
+                }
+                if let message = scanner.monitorMessage { Text(message).font(.caption) }
+            }.tint(SleepPalette.teal)
+            if scanner.pollingKB06 {
+                ProgressView("正在自动同步体征…").font(.caption)
+            } else if let message = scanner.kb06PollMessage {
+                Text(message).font(.caption)
+            } else if scanner.canMeasureKB06 {
+                Label("App 在前台时每 5 分钟同步体征", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption).foregroundStyle(SleepPalette.muted)
+            }
+            if !waiting.isEmpty {
+                let names = waiting.map(\.rawValue).joined(separator: "、")
+                Text("\(names)自动监测已开启，暂未收到\(waiting.contains { latest[$0.kind] != nil } ? "新" : "")采样数据")
+                    .font(.caption).foregroundStyle(SleepPalette.ink).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("kb06WaitingForSamples")
+            }
+        }.padding(.vertical, 6)
     }
 
     @ViewBuilder private var kb06Measurement: some View {

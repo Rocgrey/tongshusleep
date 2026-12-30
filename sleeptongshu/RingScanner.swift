@@ -81,9 +81,14 @@ final class RingScanner: NSObject, ObservableObject {
     @Published private(set) var kb06Stopping = false
     @Published private(set) var kb06MeasurementMessage: String?
     var canMeasureKB06: Bool { kbModel == "KB06" && (kb09Protocol ?? 0) >= 100 && !kb09NeedsBinding }
-    var kbBusy: Bool { isReadingKB09 || isLocatingKB06 || updatingMonitor != nil || kb06Measuring != nil }
+    @Published private(set) var pollingKB06 = false
+    @Published private(set) var kb06PollMessage: String?
+    private var kb06Schedule = KB06PollSchedule()
+    private var kb06PollTask: Task<Void, Never>?
+    var kbBusy: Bool { isReadingKB09 || pollingKB06 || isLocatingKB06 || updatingMonitor != nil || kb06Measuring != nil }
     @Published private(set) var kb09Summary: String?
-    @Published private(set) var kbMonitors: [KBMonitor: Bool] = [:]
+    @Published private(set) var kbMonitors: [KBMonitor: KBMonitor.Setting] = [:]
+    @Published private(set) var kbEnabledSince: [KBMonitor: Date] = [:]
     @Published private(set) var updatingMonitor: KBMonitor?
     @Published private(set) var monitorMessage: String?
     private var kb09Protocol: Int?
@@ -166,6 +171,7 @@ final class RingScanner: NSObject, ObservableObject {
         #endif
         guard automaticConnectionActive != active else { return }
         automaticConnectionActive = active
+        scheduleKB06Poll()
         if active { resumeAutomaticConnection() }
         else {
             automaticSearchTask?.cancel()
@@ -475,6 +481,12 @@ final class RingScanner: NSObject, ObservableObject {
         let usingKB09 = DevicePresentation.family(selectedName).isKB
         kb09Task?.cancel()
         kb09Task = nil
+        kb06PollTask?.cancel()
+        kb06PollTask = nil
+        kb06Schedule = KB06PollSchedule()
+        pollingKB06 = false
+        kb06PollMessage = nil
+        kbEnabledSince = [:]
         #if canImport(HwBluetoothSDK)
         if usingKB09 { kb09.disconnected = nil; kb09.disconnect() }
         #endif
@@ -638,10 +650,59 @@ final class RingScanner: NSObject, ObservableObject {
         #endif
     }
 
+    private func scheduleKB06Poll() {
+        #if canImport(HwBluetoothSDK)
+        kb06PollTask?.cancel()
+        kb06PollTask = nil
+        guard let delay = kb06Schedule.delay(now: .now, active: automaticConnectionActive,
+                                            ready: canMeasureKB06, busy: kbBusy) else { return }
+        kb06PollTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.pollKB06()
+        }
+        #endif
+    }
+
+    #if canImport(HwBluetoothSDK)
+    private func pollKB06() {
+        guard automaticConnectionActive, canMeasureKB06, let id = connected?.identifier,
+              let name = connectedName, let version = kb09Protocol, let saveQCBandVitals else { return }
+        guard !kbBusy else { scheduleKB06Poll(); return }
+        pollingKB06 = true
+        kb06PollMessage = nil
+        kb06Schedule.reset(from: .now)
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if !Task.isCancelled {
+                    pollingKB06 = false
+                    scheduleKB06Poll()
+                }
+            }
+            do {
+                let history = try await kb09.read(version: version, model: "KB06", vitalsOnly: true) { _ in }
+                let samples = await Task.detached(priority: .utility) {
+                    history.decode(deviceID: id, name: name).vitals
+                }.value
+                guard !Task.isCancelled, connected?.identifier == id else { return }
+                if !samples.isEmpty { try saveQCBandVitals(samples) }
+                if !history.issues.isEmpty { kb06PollMessage = "部分体征未读取：" + history.issues.joined(separator: "、") }
+                #if DEBUG
+                print("KB06: foreground poll completed, samples=\(samples.count)")
+                #endif
+            } catch {
+                guard !Task.isCancelled, connected?.identifier == id else { return }
+                kb06PollMessage = "体征自动同步未完成，请稍后重试"
+            }
+        }
+    }
+    #endif
+
     func updateMonitor(_ kind: KBMonitor, enabled: Bool) {
         #if canImport(HwBluetoothSDK)
         guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !kbBusy,
-              let current = kbMonitors[kind], current != enabled else { return }
+              let current = kbMonitors[kind], current.enabled != enabled else { return }
         updatingMonitor = kind
         monitorMessage = nil
         kb09Task = Task { [weak self] in
@@ -650,7 +711,11 @@ final class RingScanner: NSObject, ObservableObject {
             guard !Task.isCancelled, key == kb09Key else { return }
             kbMonitors[kind] = actual
             updatingMonitor = nil
-            if actual != enabled { monitorMessage = kind.rawValue + "设置未确认，请重新同步" }
+            if actual?.enabled != enabled {
+                monitorMessage = kind.rawValue + "设置未确认，请重新同步"
+            } else {
+                kbEnabledSince[kind] = enabled ? .now : nil
+            }
         }
         #endif
     }
@@ -660,6 +725,7 @@ final class RingScanner: NSObject, ObservableObject {
         guard kb09Key != nil, !kbBusy, let id = connected?.identifier, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals, let saveDeviceSteps else { return }
         isReadingKB09 = true
+        kb06PollMessage = nil
         kb06LocationMessage = nil
         kbMonitors = [:]
         monitorMessage = nil
@@ -667,7 +733,15 @@ final class RingScanner: NSObject, ObservableObject {
         status = bind ? "请在手环上确认绑定" : "正在读取 \(kbModel) 设备信息"
         kb09Task = Task { [weak self] in
             guard let self else { return }
-            defer { if !Task.isCancelled { isReadingKB09 = false } }
+            defer {
+                if !Task.isCancelled {
+                    isReadingKB09 = false
+                    if canMeasureKB06 {
+                        kb06Schedule.reset(from: .now)
+                        scheduleKB06Poll()
+                    }
+                }
+            }
             do {
                 let info = try await kb09.prepare(bind: bind) { value in
                     self.battery = value

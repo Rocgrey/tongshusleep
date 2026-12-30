@@ -2,6 +2,65 @@ import Foundation
 
 enum KBMonitor: String, CaseIterable {
     case heart = "心率", oxygen = "血氧", stress = "压力", hrv = "HRV"
+
+    var kind: VitalKind {
+        switch self {
+        case .heart: .heart
+        case .oxygen: .oxygen
+        case .stress: .stress
+        case .hrv: .hrv
+        }
+    }
+
+    struct Setting: Equatable {
+        let enabled: Bool
+        var minutes: Int? = nil
+
+        var intervalText: String {
+            guard enabled else { return "已关闭" }
+            if let minutes, minutes > 0 { return "每 \(minutes) 分钟" }
+            return "手环控制"
+        }
+
+        func waiting(last: Date?, since: Date?, now: Date) -> Bool {
+            guard enabled else { return false }
+            guard let last, last >= (since ?? .distantPast) else { return true }
+            if let minutes, minutes > 0 {
+                return now.timeIntervalSince(last) >= Double(minutes) * 120
+            }
+            return !StepDates.calendar.isDate(last, inSameDayAs: now)
+        }
+    }
+
+    static func latestSamples(_ samples: [WearableVital], device: String, now: Date = .now) -> [VitalKind: Date] {
+        // KB06 can return a manual result again in history, rounded to whole seconds.
+        var manual: [VitalKind: Set<TimeInterval>] = [:]
+        for sample in samples where sample.device == device && sample.origin == "KB06 · 佩戴测量" {
+            manual[sample.kind, default: []].insert(floor(sample.date.timeIntervalSince1970))
+        }
+        var latest: [VitalKind: Date] = [:]
+        for sample in samples where sample.device == device && sample.date <= now &&
+            (sample.origin == "KB06 · 设备历史" || sample.origin == "KB06 · 实时回传（手机接收时间）") &&
+            sample.kind.accepts(sample.value) {
+            guard manual[sample.kind]?.contains(floor(sample.date.timeIntervalSince1970)) != true else { continue }
+            latest[sample.kind] = max(latest[sample.kind] ?? .distantPast, sample.date)
+        }
+        return latest
+    }
+}
+
+struct KB06PollSchedule {
+    static let interval: TimeInterval = 300
+    private(set) var due: Date?
+
+    mutating func reset(from now: Date) {
+        due = now.addingTimeInterval(Self.interval)
+    }
+
+    func delay(now: Date, active: Bool, ready: Bool, busy: Bool) -> TimeInterval? {
+        guard active, ready, let due else { return nil }
+        return max(busy ? 10 : 0, due.timeIntervalSince(now))
+    }
 }
 
 struct KB06Measurement {
@@ -44,7 +103,7 @@ struct KB09History {
     var receivedSleepPoints = false
     var clockMismatch = false
     var disabled: [String] = []
-    var monitors: [KBMonitor: Bool] = [:]
+    var monitors: [KBMonitor: KBMonitor.Setting] = [:]
 
     mutating func addLegacy(milliseconds: Int, stress: Int, oxygen: Int) {
         let time = Self.seconds(Double(milliseconds))
