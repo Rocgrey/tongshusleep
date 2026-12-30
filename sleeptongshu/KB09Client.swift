@@ -10,6 +10,9 @@ import HwBluetoothSDK
     private var cancelRequest: (() -> Void)?
     private var requestID: UUID?
     private var target: UUID?
+    private var removeListeners: (() -> Void)?
+    private var liveFallbacks: [VitalKind: Task<Void, Never>] = [:]
+    private var lastDatedSample: [VitalKind: Date] = [:]
     var disconnected: (() -> Void)?
 
     enum Failure: String, LocalizedError {
@@ -70,11 +73,69 @@ import HwBluetoothSDK
 
     func disconnect() {
         target = nil
+        removeListeners?()
+        removeListeners = nil
+        liveFallbacks.values.forEach { $0.cancel() }
+        liveFallbacks.removeAll()
+        lastDatedSample.removeAll()
         requestID = nil
         cancelRequest?()
         cancelRequest = nil
         sdk.stopScan()
         if sdk.connected() || sdk.connecting() { sdk.disconnect { _ in } }
+    }
+
+    func locate() async throws -> Bool {
+        guard target != nil, sdk.connected() else { throw Failure.connection }
+        return try await request(seconds: 8) { done in sdk.findDevice { done($0, $1) } }
+    }
+
+    // The SDK may report a live reading twice, with and without a timestamp.
+    func listenForVitals(id: UUID, receive: @escaping (KB09History.Reading, Bool) -> Void) {
+        guard target == id, removeListeners == nil else { return }
+        let deliver: (VitalKind, Double, Int) -> Void = { [weak self] kind, value, time in
+            let received = Date.now
+            DispatchQueue.main.async {
+                guard let self, self.target == id, self.sdk.connectedDevice()?.peripheral?.identifier == id,
+                      kind.accepts(value), time >= 0 else { return }
+                if time > 0 {
+                    let seconds = KB09History.seconds(Double(time))
+                    guard seconds <= received.timeIntervalSince1970 else { return }
+                    if received.timeIntervalSince1970 - seconds < 10 {
+                        self.lastDatedSample[kind] = received
+                        self.liveFallbacks.removeValue(forKey: kind)?.cancel()
+                    }
+                    receive((seconds, kind, value), false)
+                    return
+                }
+                guard self.liveFallbacks[kind] == nil,
+                      received.timeIntervalSince(self.lastDatedSample[kind] ?? .distantPast) > 2 else { return }
+                self.liveFallbacks[kind] = Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    guard let self, self.target == id else { return }
+                    self.liveFallbacks[kind] = nil
+                    guard self.sdk.connectedDevice()?.peripheral?.identifier == id else { return }
+                    receive((received.timeIntervalSince1970, kind, value), true)
+                }
+            }
+        }
+        let timed: HwTimedMeasureCallback = { type, value, time in
+            if type == .heartRate { deliver(.heart, value, time) }
+            if type == .spO2 { deliver(.oxygen, value, time) }
+        }
+        let heart: HwTimedHeartRateCallback = { value, time, _ in deliver(.heart, Double(value), time) }
+        let liveHeart: HwIntValueChangedCallback = { value in deliver(.heart, Double(value), 0) }
+        let oxygen: HwSpo2ValueChangedCallback = { value, time in deliver(.oxygen, Double(value), time) }
+        sdk.addTimedMeasureListener(timed)
+        sdk.addTimedHeartRateListener(heart)
+        sdk.addHeartrateValueChangedListener(liveHeart)
+        sdk.addSpo2ValueChangedListener(oxygen)
+        removeListeners = { [sdk] in
+            sdk.removeTimedMeasureListener(timed)
+            sdk.removeTimedHeartRateListener(heart)
+            sdk.removeHeartrateValueChangedListener(liveHeart)
+            sdk.removeSpo2ValueChangedListener(oxygen)
+        }
     }
 
     func connect(id: UUID) async throws {
@@ -184,6 +245,7 @@ import HwBluetoothSDK
         var nights: [HwSleep] = []
         var heart: [HwHeartRate] = []
         var steps: [HwActivity] = []
+        let isKB06 = model == "KB06"
         for bigData in [version >= 100, version < 100] {
             if bigData {
                 if nights.isEmpty {
@@ -204,7 +266,12 @@ import HwBluetoothSDK
             print("KB: legacy counts \(counts)")
             #endif
             if nights.isEmpty, counts.sleep > 0 { nights = try await optional("睡眠") { sdk.getSleeps(counts.sleep, callback: $0) } }
-            if heart.isEmpty, counts.heart > 0 { heart = try await optional("心率") { sdk.getHeartrates(counts.heart, callback: $0) } }
+            if (heart.isEmpty || isKB06), counts.heart > 0 {
+                let legacy: [HwHeartRate] = try await optional("心率") { sdk.getHeartrates(counts.heart, callback: $0) }
+                if isKB06 {
+                    data.supplemental += legacy.map { ($0.time, .heart, Double($0.bmp)) }
+                } else { heart = legacy }
+            }
             if steps.isEmpty, counts.steps > 0 { steps = try await optional("步数") { sdk.getActivities(counts.steps, callback: $0) } }
             if counts.combined > 0 {
                 let combined: [HwHeartrateFatigue] = try await optional("血氧与压力") {
@@ -215,9 +282,11 @@ import HwBluetoothSDK
                 }
             }
         }
-        if heart.isEmpty {
-            let newest: HwHeartRate? = try? await request { done in sdk.getNewestHeartrate { done($0, $1) } }
-            if let newest, newest.time > 0, newest.bmp > 0 { heart.append(newest) }
+        if isKB06 || heart.isEmpty {
+            let newest: HwHeartRate? = try? await request(seconds: 6) { done in sdk.getNewestHeartrate { done($0, $1) } }
+            if let newest, newest.time > 0, newest.bmp > 0 {
+                data.supplemental.append((newest.time, .heart, Double(newest.bmp)))
+            }
         }
         data.nights = nights.map { night in
             .init(start: night.startTime, end: night.endTime,
@@ -225,11 +294,11 @@ import HwBluetoothSDK
         }
         data.activities = steps.map { ($0.time, $0.step) }
         for row in heart { data.readings.append((row.time, .heart, Double(row.bmp))) }
-        if !data.readings.contains(where: { $0.kind == .oxygen }) {
+        if isKB06 || !data.supplemental.contains(where: { $0.kind == .oxygen }) {
             let oxygen: [HwSpo2] = try await optional("血氧") { center.getBloodOxygenBigData(callback: $0) }
             for row in oxygen { data.readings.append((row.time, .oxygen, Double(row.spo2))) }
         }
-        if !data.readings.contains(where: { $0.kind == .stress }) {
+        if isKB06 || !data.supplemental.contains(where: { $0.kind == .stress }) {
             let stress: [HwStress] = try await optional("压力") { center.getStressBigData(callback: $0) }
             for row in stress { data.readings.append((row.time, .stress, Double(row.stress))) }
         }
@@ -263,7 +332,7 @@ import HwBluetoothSDK
                 if model != "KB06", data.monitors[monitor] == false { data.disabled.append(monitor.rawValue) }
             }
             #if DEBUG
-            print("KB: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitorFlagsRead=\(data.monitors.count)")
+            print("KB: clockRead=\(date != nil), mismatch=\(data.clockMismatch), monitors=\(data.monitors)")
             #endif
         }
         try Task.checkCancellation()

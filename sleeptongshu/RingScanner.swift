@@ -75,6 +75,9 @@ final class RingScanner: NSObject, ObservableObject {
     private var nextPlaybackRead = Date.distantPast
     @Published private(set) var kb09NeedsBinding = false
     @Published private(set) var isReadingKB09 = false
+    @Published private(set) var isLocatingKB06 = false
+    @Published private(set) var kb06LocationMessage: String?
+    var kbBusy: Bool { isReadingKB09 || isLocatingKB06 || updatingMonitor != nil }
     @Published private(set) var kb09Summary: String?
     @Published private(set) var kbMonitors: [KBMonitor: Bool] = [:]
     @Published private(set) var updatingMonitor: KBMonitor?
@@ -478,6 +481,8 @@ final class RingScanner: NSObject, ObservableObject {
         monitorMessage = nil
         kb09Summary = nil
         isReadingKB09 = false
+        isLocatingKB06 = false
+        kb06LocationMessage = nil
         cancelQCBandRead()
         if isLocatingHKBand { qcBand.cancel() }
         isLocatingHKBand = false
@@ -550,10 +555,25 @@ final class RingScanner: NSObject, ObservableObject {
         scheduleAutomaticConnection(after: delay)
     }
 
+    func locateKB06() {
+        #if canImport(HwBluetoothSDK)
+        guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !kbBusy else { return }
+        isLocatingKB06 = true
+        kb06LocationMessage = nil
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            let sent = try? await kb09.locate()
+            guard !Task.isCancelled, key == kb09Key else { return }
+            isLocatingKB06 = false
+            kb06LocationMessage = sent == true ? "已发送查找指令，请留意手环震动" : "未收到查找确认，请靠近手环后重试"
+        }
+        #endif
+    }
+
     func updateMonitor(_ kind: KBMonitor, enabled: Bool) {
         #if canImport(HwBluetoothSDK)
-        guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !isReadingKB09,
-              updatingMonitor == nil, let current = kbMonitors[kind], current != enabled else { return }
+        guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !kbBusy,
+              let current = kbMonitors[kind], current != enabled else { return }
         updatingMonitor = kind
         monitorMessage = nil
         kb09Task = Task { [weak self] in
@@ -569,9 +589,10 @@ final class RingScanner: NSObject, ObservableObject {
 
     func syncKB09(bind: Bool = false) {
         #if canImport(HwBluetoothSDK)
-        guard kb09Key != nil, !isReadingKB09, updatingMonitor == nil, let id = connected?.identifier, let name = connectedName,
+        guard kb09Key != nil, !kbBusy, let id = connected?.identifier, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals, let saveDeviceSteps else { return }
         isReadingKB09 = true
+        kb06LocationMessage = nil
         kbMonitors = [:]
         monitorMessage = nil
         kb09Summary = nil
@@ -591,6 +612,20 @@ final class RingScanner: NSObject, ObservableObject {
                 print("\(kbModel): protocol=\(info.version), needsBinding=\(info.needsBinding)")
                 #endif
                 if info.needsBinding { status = "请先绑定 \(kbModel)"; return }
+                if kbModel == "KB06", info.version >= 100 {
+                    kb09.listenForVitals(id: id) { [weak self] reading, live in
+                        guard let self, self.connected?.identifier == id, !self.kb09NeedsBinding else { return }
+                        guard var point = KB09History(readings: [reading]).decode(deviceID: id, name: name).vitals.first else { return }
+                        if live { point.origin = "KB06 · 实时回传（手机接收时间）" }
+                        do {
+                            try saveQCBandVitals([point])
+                            #if DEBUG
+                            print("KB06: saved \(point.kind.rawValue), live=\(live)")
+                            #endif
+                        }
+                        catch { self.monitorMessage = "未能保存手环回传的体征，请重新同步" }
+                    }
+                }
                 automaticConnection.succeeded(id)
                 rememberedDevices.removeAll { $0.id == id }
                 rememberedDevices.insert(RememberedDevice(id: id, name: name, lastConnected: .now, verifiedConnection: true), at: 0)
@@ -613,6 +648,7 @@ final class RingScanner: NSObject, ObservableObject {
                 }
                 kb09Summary = failures.isEmpty ? batch.summary : "未能保存：" + failures.joined(separator: "、")
                 #if DEBUG
+                print("\(kbModel): accepted heart=\(batch.vitals.filter { $0.kind == .heart }.count), oxygen=\(batch.vitals.filter { $0.kind == .oxygen }.count)")
                 print("\(kbModel): sync complete, sleep=\(!batch.sleep.isEmpty), vitals=\(!batch.vitals.isEmpty), steps=\(!batch.days.isEmpty), errors=\(failures + batch.issues)")
                 #endif
             } catch {

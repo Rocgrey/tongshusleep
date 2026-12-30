@@ -7,6 +7,40 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06DedicatedHistoryWinsAndSupplementalFillsMissingTimes() {
+        var raw = KB09History(readings: [(t, .heart, 65), (t * 1000, .oxygen, 98), (t+10, .oxygen, 0)])
+        raw.addLegacy(milliseconds: Int(t), stress: 0, oxygen: 97)
+        raw.addLegacy(milliseconds: Int(t+10)*1000, stress: 0, oxygen: 96)
+        raw.supplemental += [(t * 1000, .heart, 66), (t+20, .heart, 72), ((t+20)*1000, .heart, 72)]
+        let batch = raw.decode(deviceID: device, name: "KB06", now: now)
+        XCTAssertEqual(batch.vitals.filter { $0.kind == .heart }.map(\.value), [65, 72])
+        XCTAssertEqual(batch.vitals.filter { $0.kind == .oxygen }.map(\.value), [98, 96])
+        let key = WearableVital.deviceKey(device.uuidString)
+        XCTAssertEqual(QCBandSleep.latestReadings(batch.vitals, device: key, now: now).map(\.value), [72, 96])
+        XCTAssertEqual(DeviceSyncRequest.vitalDays(batch.vitals).flatMap(\.vitals).count, 4)
+    }
+
+    func testKB06ConflictingStaleAndInvalidSamplesAreNotSubstituted() {
+        var history = KB09History(readings: [(t, .heart, 65), (t, .heart, 77), (t+1, .oxygen, 97)])
+        history.supplemental = [(t, .heart, 67), (t+3, .heart, 255), (t+4, .oxygen, 101),
+                                (t+5, .oxygen, 94), (t+5, .oxygen, 92), (t+4000, .heart, 66)]
+        history.addLegacy(milliseconds: Int(t-31*86400)*1000, stress: 0, oxygen: 95)
+        let samples = history.decode(deviceID: device, name: "KB06", now: now).vitals
+        XCTAssertEqual(samples.map(\.kind), [.oxygen])
+        XCTAssertEqual(samples.first?.value, 97)
+    }
+
+    func testKB06HeartAndOxygenCoverOlderNightsWithoutChangingKB09OrSteps() {
+        let earlier = t - 8 * 86400
+        let history = KB09History(readings: [(earlier, .heart, 68), (earlier*1000, .oxygen, 96),
+                                             (earlier, .stress, 35), (t-31*86400, .heart, 66)],
+                                  activities: [(earlier, 20)])
+        let result = history.decode(deviceID: device, name: "KB06", now: now)
+        XCTAssertEqual(Set(result.vitals.map(\.kind)), [.heart, .oxygen])
+        XCTAssertTrue(result.days.isEmpty)
+        XCTAssertTrue(history.decode(deviceID: device, name: deviceName, now: now).vitals.isEmpty)
+    }
+
     func testKB06IncludesDecember22To24ButRejectsOlderAndFutureNights() throws {
         let today = try XCTUnwrap(StepDates.date("2026-12-30"))
         let nights = try ["2026-11-30", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-31"].map { date in

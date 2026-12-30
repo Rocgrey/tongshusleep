@@ -231,8 +231,16 @@ struct MonitoringView: View {
                     Button { scanner.syncKB09() } label: {
                         Label("同步数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                     }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("syncKB09")
-                        .disabled(scanner.updatingMonitor != nil)
+                        .disabled(scanner.kbBusy)
                     if scanner.kbModel == "KB06" {
+                        Button { scanner.locateKB06() } label: {
+                            Label(scanner.isLocatingKB06 ? "正在查找…" : "查找设备", systemImage: "wave.3.right.circle")
+                                .frame(maxWidth: .infinity)
+                        }.buttonStyle(GroveButtonStyle(.secondary)).disabled(scanner.kbBusy)
+                            .accessibilityIdentifier("locateKB06")
+                        if let message = scanner.kb06LocationMessage {
+                            Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
+                        }
                         DisclosureGroup("自动监测") {
                             ForEach(KBMonitor.allCases, id: \.self) { kind in
                                 if let state = scanner.kbMonitors[kind] {
@@ -241,7 +249,7 @@ struct MonitoringView: View {
                                             Text(kind.rawValue)
                                             if scanner.updatingMonitor == kind { ProgressView() }
                                         }
-                                    }.disabled(scanner.updatingMonitor != nil)
+                                    }.disabled(scanner.kbBusy)
                                 } else {
                                     LabeledContent(kind.rawValue, value: "未读取").foregroundStyle(SleepPalette.muted)
                                 }

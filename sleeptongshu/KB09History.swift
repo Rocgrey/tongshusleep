@@ -13,7 +13,9 @@ struct KB09History {
     }
 
     var nights: [Night] = []
-    var readings: [(time: Double, kind: VitalKind, value: Double)] = []
+    typealias Reading = (time: Double, kind: VitalKind, value: Double)
+    var readings: [Reading] = []
+    var supplemental: [Reading] = []
     var skinTemperatures: [(time: Double, value: Double)] = []
     var activities: [(time: Double, count: UInt)] = []
     var issues: [String] = []
@@ -23,10 +25,10 @@ struct KB09History {
     var monitors: [KBMonitor: Bool] = [:]
 
     mutating func addLegacy(milliseconds: Int, stress: Int, oxygen: Int) {
-        let time = Double(milliseconds) / 1000
+        let time = Self.seconds(Double(milliseconds))
         // The legacy fatigue field is reserved; only HwHrv carries HRV.
-        if stress > 0 { readings.append((time, .stress, Double(stress))) }
-        if oxygen > 0 { readings.append((time, .oxygen, Double(oxygen))) }
+        if stress > 0 { supplemental.append((time, .stress, Double(stress))) }
+        if oxygen > 0 { supplemental.append((time, .oxygen, Double(oxygen))) }
     }
 
     struct Batch {
@@ -71,16 +73,22 @@ struct KB09History {
         let sleepRange = lower...range.upperBound
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
-        func add(_ timestamp: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false) {
+        var primaryIDs: Set<String> = []
+        func add(_ timestamp: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false, fallback: Bool = false) {
             let time = Self.seconds(timestamp)
-            guard range.contains(time), kind.isVisible, kind.accepts(value) else { return }
+            let window = kind == .heart || kind == .oxygen ? sleepRange : range
+            guard window.contains(time), kind.isVisible, kind.accepts(value) else { return }
             let sample = WearableVital(device: key, deviceLabel: label, date: Date(timeIntervalSince1970: time),
                                        kind: kind, value: value, origin: model + (skin ? " · 皮肤温度" : " · 设备历史"))
+            // Only fill gaps in the dedicated history. Conflicts within one source remain excluded.
+            if fallback && primaryIDs.contains(sample.id) { return }
+            if !fallback { primaryIDs.insert(sample.id) }
             if let prior = samples[sample.id], prior.value != sample.value { conflicts.insert(sample.id) }
             samples[sample.id] = sample
         }
         for row in readings { add(row.time, row.kind, row.value) }
         for row in skinTemperatures { add(row.time, .temperature, row.value, skin: true) }
+        for row in supplemental { add(row.time, row.kind, row.value, fallback: true) }
         let vitals = samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var records: [UUID: SleepPayload] = [:]
         for raw in nights where sleepRange.contains(Self.seconds(raw.end)) && Self.seconds(raw.start) >= lower - 86400 {
@@ -115,13 +123,13 @@ struct KB09History {
             if receivedSleepPoints || !nights.isEmpty {
                 notes.append("收到睡眠数据，但近 \(sleepDays) 天没有时间和分期完整的记录")
             } else if !issues.contains(where: { $0.hasPrefix("睡眠") }) {
-                notes.append(vitals.isEmpty && days.isEmpty && readings.isEmpty && activities.isEmpty && issues.isEmpty
+                notes.append(vitals.isEmpty && days.isEmpty && readings.isEmpty && supplemental.isEmpty && activities.isEmpty && issues.isEmpty
                     ? "已连接 \(model)，手环未返回历史记录"
                     : "手环未返回睡眠记录")
             }
         }
-        if (!readings.isEmpty || !activities.isEmpty) && vitals.isEmpty && days.isEmpty {
-            notes.append("收到的步数或体征不在近 7 天内或数值无效")
+        if (!readings.isEmpty || !supplemental.isEmpty || !activities.isEmpty) && vitals.isEmpty && days.isEmpty {
+            notes.append("收到的步数或体征超出同步范围或数值无效")
         }
         if clockMismatch { notes.append("手环与手机时间不一致，请检查手环时间") }
         if !disabled.isEmpty { notes.append("自动监测已关闭：" + disabled.joined(separator: "、")) }
