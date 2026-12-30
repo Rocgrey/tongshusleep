@@ -215,7 +215,7 @@ import HwBluetoothSDK
         if model == "KB06", center.responds(to: NSSelectorFromString("getSkinTemperatureBigDataWithCallback:")) {
             let skin: [HwTemperature] = try await optional("皮肤温度") { center.getSkinTemperatureBigData(callback: $0) }
             let window = KB09History.historyWindow(now: .now)
-            data.skinTemperatures = skin.filter { window.contains($0.time) && VitalKind.temperature.accepts(Double($0.temperature)) }
+            data.skinTemperatures = skin.filter { window.contains(KB09History.seconds($0.time)) && VitalKind.temperature.accepts(Double($0.temperature)) }
                 .map { ($0.time, Double($0.temperature)) }
         }
         if data.skinTemperatures.isEmpty {

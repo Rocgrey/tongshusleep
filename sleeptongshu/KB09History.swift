@@ -1,6 +1,6 @@
 import Foundation
 
-/// The SDK returns status changes in Unix seconds, not equal-length sleep epochs.
+/// The SDK returns timestamped status changes, not equal-length sleep epochs.
 struct KB09History {
     struct Night {
         let start: Double
@@ -46,6 +46,11 @@ struct KB09History {
         }
     }
 
+    // KB06 protocol 101 returns milliseconds for some histories despite the seconds specification.
+    static func seconds(_ timestamp: Double) -> Double {
+        timestamp >= 1_000_000_000_000 ? timestamp / 1000 : timestamp
+    }
+
     static func historyWindow(now: Date) -> ClosedRange<Double> {
         let lower = StepDates.calendar.startOfDay(for: now).addingTimeInterval(-6 * 86400)
         return lower.timeIntervalSince1970...now.timeIntervalSince1970
@@ -59,7 +64,8 @@ struct KB09History {
         let lower = range.lowerBound
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
-        func add(_ time: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false) {
+        func add(_ timestamp: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false) {
+            let time = Self.seconds(timestamp)
             guard range.contains(time), kind.isVisible, kind.accepts(value) else { return }
             let sample = WearableVital(device: key, deviceLabel: label, date: Date(timeIntervalSince1970: time),
                                        kind: kind, value: value, origin: model + (skin ? " · 皮肤温度" : " · 设备历史"))
@@ -70,7 +76,9 @@ struct KB09History {
         for row in skinTemperatures { add(row.time, .temperature, row.value, skin: true) }
         let vitals = samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var records: [UUID: SleepPayload] = [:]
-        for night in nights where range.contains(night.end) && night.start >= lower - 86400 {
+        for raw in nights where range.contains(Self.seconds(raw.end)) && Self.seconds(raw.start) >= lower - 86400 {
+            let night = Night(start: Self.seconds(raw.start), end: Self.seconds(raw.end),
+                              points: raw.points.map { (Self.seconds($0.time), $0.status) })
             guard let segments = Self.segments(night), let start = segments.first?.start, let end = segments.last?.end else { continue }
             let externalID = "\(model.lowercased()):\(key):\(Int(night.start))"
             let id = HealthSleepNormalizer.stableID(externalID)
@@ -82,10 +90,12 @@ struct KB09History {
         // Activity points are interval counts. Re-reading an interval must not add it twice.
         var intervals: [Double: Int] = [:]
         var invalidDays: Set<String> = []
-        for row in activities where range.contains(row.time) {
-            if row.count > 200_000 || intervals[row.time].map({ $0 != row.count }) == true {
-                invalidDays.insert(StepDates.format(Date(timeIntervalSince1970: row.time)))
-            } else { intervals[row.time] = Int(row.count) }
+        for row in activities {
+            let time = Self.seconds(row.time)
+            guard range.contains(time) else { continue }
+            if row.count > 200_000 || intervals[time].map({ $0 != row.count }) == true {
+                invalidDays.insert(StepDates.format(Date(timeIntervalSince1970: time)))
+            } else { intervals[time] = Int(row.count) }
         }
         let grouped = Dictionary(grouping: intervals) { StepDates.format(Date(timeIntervalSince1970: $0.key)) }
         let days = grouped.compactMap { day, rows -> DeviceStepDay? in

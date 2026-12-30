@@ -7,6 +7,22 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06MixedTimestampsAreNormalizedBeforeFilteringAndDeduplication() throws {
+        let ms = t * 1000
+        let raw = KB09History(
+            nights: [.init(start: ms, end: ms+3600000, points: [(ms,1), (ms+600000,0)]),
+                     .init(start: t, end: t+3600, points: [(t,1), (t+600,0)])],
+            readings: [(ms+60000,.heart,65), (t+60,.heart,65), (ms+4000000,.stress,35)],
+            skinTemperatures: [(ms+120000,33.5)],
+            activities: [(ms,25), (t,25), (ms+300000,10), (ms-86400000*8,50)])
+        let result = raw.decode(deviceID: device, name: "KB06", now: now)
+        XCTAssertEqual(result.days.map(\.steps), [35])
+        XCTAssertEqual(result.sleep.count, 1)
+        XCTAssertEqual(result.sleep.first?.segments.count, 2)
+        XCTAssertEqual(result.vitals.map(\.kind), [.heart, .temperature])
+        XCTAssertEqual(result.vitals.first?.date.timeIntervalSince1970, t+60)
+    }
+
     func testKB06SignalsKeepDeviceAndSkinTemperatureIdentity() throws {
         XCTAssertEqual(DevicePresentation.family("KB06_0123"), .kb06)
         XCTAssertEqual(DevicePresentation.family("KB060"), .other)
