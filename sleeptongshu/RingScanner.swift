@@ -77,7 +77,11 @@ final class RingScanner: NSObject, ObservableObject {
     @Published private(set) var isReadingKB09 = false
     @Published private(set) var isLocatingKB06 = false
     @Published private(set) var kb06LocationMessage: String?
-    var kbBusy: Bool { isReadingKB09 || isLocatingKB06 || updatingMonitor != nil }
+    @Published private(set) var kb06Measuring: VitalKind?
+    @Published private(set) var kb06Stopping = false
+    @Published private(set) var kb06MeasurementMessage: String?
+    var canMeasureKB06: Bool { kbModel == "KB06" && (kb09Protocol ?? 0) >= 100 && !kb09NeedsBinding }
+    var kbBusy: Bool { isReadingKB09 || isLocatingKB06 || updatingMonitor != nil || kb06Measuring != nil }
     @Published private(set) var kb09Summary: String?
     @Published private(set) var kbMonitors: [KBMonitor: Bool] = [:]
     @Published private(set) var updatingMonitor: KBMonitor?
@@ -483,6 +487,9 @@ final class RingScanner: NSObject, ObservableObject {
         isReadingKB09 = false
         isLocatingKB06 = false
         kb06LocationMessage = nil
+        kb06Measuring = nil
+        kb06Stopping = false
+        kb06MeasurementMessage = nil
         cancelQCBandRead()
         if isLocatingHKBand { qcBand.cancel() }
         isLocatingHKBand = false
@@ -553,6 +560,67 @@ final class RingScanner: NSObject, ObservableObject {
         status = message
         let delay = automaticConnection.failed(id)
         scheduleAutomaticConnection(after: delay)
+    }
+
+    func measureKB06() {
+        #if canImport(HwBluetoothSDK)
+        guard canMeasureKB06, !kbBusy, let key = kb09Key, let name = connectedName, let saveQCBandVitals else { return }
+        kb06Measuring = .heart
+        kb06LocationMessage = nil
+        kb06MeasurementMessage = nil
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            var messages: [String] = []
+            for kind in [VitalKind.heart, .oxygen] {
+                guard !Task.isCancelled, kb09Key == key else { return }
+                kb06Measuring = kind
+                do {
+                    let measured = try await kb09.measure(kind)
+                    guard !Task.isCancelled, kb09Key == key else { return }
+                    if let result = measured.result {
+                        let point = WearableVital(device: key, deviceLabel: name + " · " + key.prefix(6),
+                                                  date: result.date, kind: kind, value: result.value, origin: "KB06 · 佩戴测量")
+                        do {
+                            try saveQCBandVitals([point])
+                            messages.append(kind.title + "已保存")
+                            #if DEBUG
+                            print("KB06: manual saved \(kind.rawValue)")
+                            #endif
+                        } catch { messages.append(kind.title + "保存失败") }
+                    } else { messages.append(kind.title + "未返回有效值") }
+                } catch {
+                    guard !Task.isCancelled, kb09Key == key else { return }
+                    kb06MeasurementMessage = (messages + [kind.title + "：" + error.localizedDescription]).joined(separator: " · ")
+                    if error as? KB09Client.Failure != .stop { kb06Measuring = nil }
+                    return
+                }
+                kb06MeasurementMessage = messages.joined(separator: " · ")
+                if kind == .heart { try? await Task.sleep(for: .seconds(1)) }
+            }
+            if !Task.isCancelled { kb06Measuring = nil }
+        }
+        #endif
+    }
+
+    func stopKB06Measurement() {
+        #if canImport(HwBluetoothSDK)
+        guard kb06Measuring != nil, !kb06Stopping, let key = kb09Key else { return }
+        kb06Stopping = true
+        kb09Task?.cancel()
+        kb09.interruptMeasurement()
+        kb09Task = Task { [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { kb06Stopping = false } }
+            do {
+                try await kb09.stopMeasurement()
+                guard !Task.isCancelled, kb09Key == key else { return }
+                kb06Measuring = nil
+                kb06MeasurementMessage = "已停止测量"
+            } catch {
+                if !Task.isCancelled, kb09Key == key { kb06MeasurementMessage = error.localizedDescription }
+            }
+        }
+        #endif
     }
 
     func locateKB06() {

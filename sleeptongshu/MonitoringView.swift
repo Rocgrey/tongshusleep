@@ -8,6 +8,7 @@ struct MonitoringView: View {
     @EnvironmentObject private var vitals: WearableVitalsStore
     @EnvironmentObject private var encryptedBand: EncryptedBandStore
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var records: [SleepRecord]
     // Keep the SDK client alive when this module is dismissed during a read.
     @EnvironmentObject private var ring: VeepooRingClient
@@ -82,8 +83,12 @@ struct MonitoringView: View {
             .confirmationDialog("舍弃本次采集？", isPresented: $showDiscard, titleVisibility: .visible) {
                 Button("舍弃采集", role: .destructive) { phone.discard() }
             }
+            .onChange(of: scenePhase) { _, phase in
+                if mode == .wearable, phase == .background { scanner.stopKB06Measurement() }
+            }
             .onDisappear {
                 if mode == .wearable {
+                    scanner.stopKB06Measurement()
                     ring.validationEnabled = false
                     scanner.stopScan(userInitiated: false)
                 }
@@ -233,6 +238,7 @@ struct MonitoringView: View {
                     }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("syncKB09")
                         .disabled(scanner.kbBusy)
                     if scanner.kbModel == "KB06" {
+                        if scanner.canMeasureKB06 { kb06Measurement }
                         Button { scanner.locateKB06() } label: {
                             Label(scanner.isLocatingKB06 ? "正在查找…" : "查找设备", systemImage: "wave.3.right.circle")
                                 .frame(maxWidth: .infinity)
@@ -436,6 +442,21 @@ struct MonitoringView: View {
             if let message = scanner.hkBandMeasurementMessage {
                 Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
             }
+        }
+    }
+
+    @ViewBuilder private var kb06Measurement: some View {
+        if let kind = scanner.kb06Measuring {
+            ProgressView(scanner.kb06Stopping ? "正在停止…" : "正在测量" + kind.title + "，请保持静止")
+            Button("停止测量") { scanner.stopKB06Measurement() }.disabled(scanner.kb06Stopping)
+        } else {
+            Button { scanner.measureKB06() } label: {
+                Label("佩戴测量", systemImage: "waveform.path.ecg").frame(maxWidth: .infinity)
+            }.buttonStyle(GroveButtonStyle(.secondary)).disabled(scanner.kbBusy)
+                .accessibilityHint("依次测量心率和血氧").accessibilityIdentifier("measureKB06")
+        }
+        if let message = scanner.kb06MeasurementMessage {
+            Text(message).font(.caption).foregroundStyle(SleepPalette.muted)
         }
     }
 

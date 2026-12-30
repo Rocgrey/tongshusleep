@@ -13,6 +13,9 @@ import HwBluetoothSDK
     private var removeListeners: (() -> Void)?
     private var liveFallbacks: [VitalKind: Task<Void, Never>] = [:]
     private var lastDatedSample: [VitalKind: Date] = [:]
+    private var measurement: KB06Measurement?
+    private var measurementEnded = false
+    private var notWorn = false
     var disconnected: (() -> Void)?
 
     enum Failure: String, LocalizedError {
@@ -23,6 +26,8 @@ import HwBluetoothSDK
         case upgrade = "手环 正在升级，请先完成设备升级"
         case timeout = "手环 等待超时，请重新连接"
         case unavailable = "手环 未返回有效数据"
+        case wear = "请戴紧手环，保持静止后重试"
+        case stop = "未确认停止，请重试停止测量或断开设备"
         case sdk = "安装包缺少 KB 系列 数据接口，请更新 App"
         var errorDescription: String? { rawValue }
     }
@@ -72,6 +77,10 @@ import HwBluetoothSDK
     }
 
     func disconnect() {
+        if let measurement, !measurementEnded, sdk.connectedDevice()?.peripheral?.identifier == target {
+            sdk.stopMonitoring(with: measurement.kind == .heart ? .heartRate : .spO2, callback: nil)
+        }
+        measurement = nil
         target = nil
         removeListeners?()
         removeListeners = nil
@@ -98,6 +107,10 @@ import HwBluetoothSDK
             DispatchQueue.main.async {
                 guard let self, self.target == id, self.sdk.connectedDevice()?.peripheral?.identifier == id,
                       kind.accepts(value), time >= 0 else { return }
+                if self.measurement?.kind == kind {
+                    self.measurement?.receive(value: value, timestamp: Double(time), now: received)
+                    return
+                }
                 if time > 0 {
                     let seconds = KB09History.seconds(Double(time))
                     guard seconds <= received.timeIntervalSince1970 else { return }
@@ -136,6 +149,69 @@ import HwBluetoothSDK
             sdk.removeHeartrateValueChangedListener(liveHeart)
             sdk.removeSpo2ValueChangedListener(oxygen)
         }
+    }
+
+    func measure(_ kind: VitalKind) async throws -> KB06Measurement {
+        guard let target, removeListeners != nil, measurement == nil,
+              kind == .heart || kind == .oxygen else { throw Failure.unavailable }
+        let type: HwMonitorDataType = kind == .heart ? .heartRate : .spO2
+        let session = KB06Measurement(kind: kind)
+        measurement = session
+        measurementEnded = false
+        notWorn = false
+        let wear: HwNotProperlyWornCallback = { [weak self] in
+            DispatchQueue.main.async {
+                guard self?.measurement?.start == session.start else { return }
+                self?.notWorn = true
+            }
+        }
+        let ended: HwMonitorStateChangedCallback = { [weak self] finished in
+            guard finished == type else { return }
+            DispatchQueue.main.async {
+                guard self?.measurement?.start == session.start else { return }
+                self?.measurementEnded = true
+            }
+        }
+        sdk.addNotProperlyWornCallback(wear)
+        sdk.addMonitorStateChangedCallback(ended)
+        defer {
+            sdk.removeNotProperlyWornCallback(wear)
+            sdk.removeMonitorStateChangedCallback(ended)
+        }
+        let started: Bool? = try? await request(seconds: 10) { done in
+            sdk.startMonitoring(with: type) { done($0, $1) }
+        }
+        try Task.checkCancellation()
+        guard self.target == target else { throw Failure.connection }
+        if started == false { measurement = nil; throw Failure.unavailable }
+        // Keep the last valid value, not every transient update during a single measurement.
+        while started == true, !measurementEnded, !notWorn, Date.now.timeIntervalSince(session.start) < 60 {
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        guard let current = measurement, current.start == session.start else { throw CancellationError() }
+        if measurementEnded { measurement = nil }
+        else { try await stopMeasurement() }
+        if notWorn { throw Failure.wear }
+        guard started == true else { throw Failure.timeout }
+        return current
+    }
+
+    func stopMeasurement() async throws {
+        guard let measurement else { return }
+        let type: HwMonitorDataType = measurement.kind == .heart ? .heartRate : .spO2
+        let stopped: Bool? = try? await request(seconds: 8) { done in
+            sdk.stopMonitoring(with: type) { done($0, $1) }
+        }
+        try Task.checkCancellation()
+        guard stopped == true || measurementEnded else { throw Failure.stop }
+        self.measurement = nil
+    }
+
+    func interruptMeasurement() {
+        guard measurement != nil else { return }
+        requestID = nil
+        cancelRequest?()
+        cancelRequest = nil
     }
 
     func connect(id: UUID) async throws {

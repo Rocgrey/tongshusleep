@@ -4,6 +4,28 @@ enum KBMonitor: String, CaseIterable {
     case heart = "心率", oxygen = "血氧", stress = "压力", hrv = "HRV"
 }
 
+struct KB06Measurement {
+    let kind: VitalKind
+    let start: Date
+    private(set) var result: (date: Date, value: Double)?
+
+    init(kind: VitalKind, start: Date = .now) {
+        self.kind = kind
+        self.start = start
+    }
+
+    mutating func receive(value: Double, timestamp: Double, now: Date = .now) {
+        let time = timestamp == 0 ? now.timeIntervalSince1970 : KB09History.seconds(timestamp)
+        guard time >= floor(start.timeIntervalSince1970), time <= now.timeIntervalSince1970,
+              time >= (result?.date.timeIntervalSince1970 ?? 0) else { return }
+        switch kind {
+        case .heart where (30...220).contains(value), .oxygen where (50...100).contains(value):
+            result = (Date(timeIntervalSince1970: time), value)
+        default: break
+        }
+    }
+}
+
 /// The SDK returns timestamped status changes, not equal-length sleep epochs.
 struct KB09History {
     struct Night {

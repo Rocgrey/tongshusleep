@@ -7,6 +7,28 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06ManualHeartAcceptsOnlyCurrentValidResults() {
+        var measurement = KB06Measurement(kind: .heart, start: now.addingTimeInterval(-10))
+        measurement.receive(value: 78, timestamp: t, now: now)
+        measurement.receive(value: 66, timestamp: t+3601, now: now)
+        measurement.receive(value: 255, timestamp: 0, now: now)
+        XCTAssertNil(measurement.result)
+        measurement.receive(value: 70, timestamp: (t+3599)*1000, now: now)
+        measurement.receive(value: 60, timestamp: t+3595, now: now)
+        XCTAssertEqual(measurement.result?.value, 70)
+        measurement.receive(value: 72, timestamp: 0, now: now)
+        XCTAssertEqual(measurement.result?.date, now)
+        XCTAssertEqual(measurement.result?.value, 72)
+    }
+
+    func testKB06ManualOxygenRejectsInvalidAndMissingReadings() {
+        var measurement = KB06Measurement(kind: .oxygen, start: now)
+        for value in [Double.nan, 0, 1, 49, 101, 255] { measurement.receive(value: value, timestamp: 0, now: now) }
+        XCTAssertNil(measurement.result)
+        measurement.receive(value: 98, timestamp: now.timeIntervalSince1970, now: now)
+        XCTAssertEqual(measurement.result?.value, 98)
+    }
+
     func testKB06DedicatedHistoryWinsAndSupplementalFillsMissingTimes() {
         var raw = KB09History(readings: [(t, .heart, 65), (t * 1000, .oxygen, 98), (t+10, .oxygen, 0)])
         raw.addLegacy(milliseconds: Int(t), stress: 0, oxygen: 97)
