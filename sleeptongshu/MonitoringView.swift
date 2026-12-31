@@ -115,7 +115,7 @@ struct MonitoringView: View {
             NavigationLink { MonitoringView(mode: .wearable) } label: {
                 DeviceEntryLabel(title: "设备监测", subtitle: "手环", symbol: "applewatch", tint: SleepPalette.deep)
             }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("monitorModeDevice")
-            HeadphoneConnectionEntry()
+            HeadphoneConnectionEntry(showsNearbyDevices: false)
         }
     }
 

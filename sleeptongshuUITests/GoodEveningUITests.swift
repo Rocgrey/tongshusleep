@@ -55,19 +55,33 @@ final class GoodEveningUITests: XCTestCase {
         XCTAssertFalse(app.buttons["forgetL6"].exists)
         XCTAssertTrue(app.staticTexts["systemConnectedL6"].label.contains("未选为输出"))
         XCTAssertEqual(app.staticTexts["headphoneCurrentOutput"].label, "iPhone")
-        XCTAssertEqual(app.buttons["headphoneRescan"].label, "扫描设备")
+        XCTAssertFalse(app.buttons["headphoneRescan"].exists)
+        XCTAssertFalse(app.staticTexts["附近蓝牙设备"].exists)
         XCTAssertFalse(app.staticTexts["headphoneScanStatus"].exists)
         shot(app, "headphone-simulated-input-only")
         app.revealElement(app.buttons["headphonePairingArt"])
         app.buttons["headphonePairingArt"].tap()
         XCTAssertTrue(app.navigationBars["L6 配对步骤"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["4 · 返回 APP，查看 L6 是否为当前声音输出"].waitForExistence(timeout: 5))
         shot(app, "headphone-pairing-guide")
     }
-    func testL6DiscoveryConfirmationAndForget() {
+    func testMonitoringHeadphonesDoNotStartNearbyScan() {
         let app = launch(["-ui-testing-light", "-ui-testing-l6-scan"])
         app.tabBars.buttons["用户中心"].tap()
         app.revealElement(app.buttons["groveMonitoring"])
         app.buttons["groveMonitoring"].tap()
+        app.buttons["headphoneConnectionEntry"].tap()
+        XCTAssertTrue(app.buttons["headphonePairingArt"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["headphoneRescan"].exists)
+        XCTAssertFalse(app.staticTexts["L6 已找到"].exists)
+        XCTAssertFalse(app.staticTexts["卧室音箱"].exists)
+    }
+    func testL6DiscoveryConfirmationAndForget() {
+        let app = launch(["-ui-testing-light", "-ui-testing-l6-scan"])
+        app.tabBars.buttons["助眠工具"].tap()
+        app.revealElement(app.buttons["openTonightCard"])
+        app.buttons["openTonightCard"].tap()
+        app.revealElement(app.buttons["headphoneConnectionEntry"])
         app.buttons["headphoneConnectionEntry"].tap()
         let prompt = app.staticTexts["L6 已找到"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 5))

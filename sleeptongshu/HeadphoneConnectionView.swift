@@ -147,7 +147,7 @@ final class HeadphoneBLEScanner: NSObject, ObservableObject {
         guard central.state == .poweredOn else { updateUnavailable(central.state); return }
         let id = rememberedBLE.id
         guard let peripheral = central.retrievePeripherals(withIdentifiers: [id]).first else {
-            status = "未找到上次的 BLE 设备，请重新扫描"
+            status = "未找到上次的 BLE 设备，请确认耳机已开机并靠近手机"
             return
         }
         peripherals[id] = peripheral
@@ -251,8 +251,10 @@ extension HeadphoneBLEScanner: @preconcurrency CBCentralManagerDelegate {
 }
 
 struct HeadphoneConnectionEntry: View {
+    var showsNearbyDevices = true
+
     var body: some View {
-        NavigationLink { HeadphoneConnectionView() } label: {
+        NavigationLink { HeadphoneConnectionView(showsNearbyDevices: showsNearbyDevices) } label: {
             DeviceEntryLabel(title: "连接蓝牙耳机", subtitle: "选择耳机与声音输出", symbol: "headphones", tint: SleepPalette.rem)
         }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("headphoneConnectionEntry")
     }
@@ -281,6 +283,8 @@ struct DeviceEntryLabel: View {
 
 /// iOS owns Bluetooth audio pairing; a BLE GATT connection is not an audio route.
 struct HeadphoneConnectionView: View {
+    let showsNearbyDevices: Bool
+
     private enum Panel: Identifiable {
         case pairing, audio, connect(NearbyHeadphone)
         var id: String {
@@ -314,8 +318,9 @@ struct HeadphoneConnectionView: View {
                         SystemAudioRoutePicker().frame(width: 60, height: 60)
                             .accessibilityIdentifier("headphoneRoutePicker")
                     }
+                    if !showsNearbyDevices { l6Controls }
                 }.padding(20).background { CanopyCardSurface(tint: SleepPalette.rem) }
-                scanPanel
+                if showsNearbyDevices { scanPanel }
                 Button { panel = .pairing } label: {
                     DeviceEntryLabel(title: "L6 蓝牙耳机", subtitle: "首次音频配对", symbol: "headphones", tint: SleepPalette.rem)
                 }.buttonStyle(GrovePressStyle()).accessibilityIdentifier("headphonePairingArt")
@@ -352,7 +357,7 @@ struct HeadphoneConnectionView: View {
                 Button("解除绑定", role: .destructive) {
                     offeredL6 = true
                     scanner.forgetL6()
-                    scanner.startScan()
+                    if showsNearbyDevices { scanner.startScan() }
                 }
             } message: {
                 Text("将清除 App 内的 L6 记录。iPhone 的蓝牙配对和声音输出不会改变。")
@@ -398,7 +403,7 @@ struct HeadphoneConnectionView: View {
 
     private func refreshAndScanIfNeeded() {
         refreshOutput()
-        if !scanner.hasBinding, systemL6 == nil || scanner.forgotL6 {
+        if showsNearbyDevices, !scanner.hasBinding, systemL6 == nil || scanner.forgotL6 {
             scanner.startScan()
         }
     }
@@ -414,6 +419,21 @@ struct HeadphoneConnectionView: View {
                 }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
                     .disabled(busy).accessibilityIdentifier("headphoneRescan")
             }
+            l6Controls
+            Text("BLE 仅用于数据连接，耳机声音由 iPhone 选择输出。")
+                .font(.caption).foregroundStyle(SleepPalette.muted)
+            LazyVStack(spacing: 0) {
+                ForEach(scanner.devices) { device in
+                    Divider()
+                    deviceRow(device)
+                }
+            }
+        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background { CanopyCardSurface(tint: SleepPalette.teal) }
+    }
+
+    private var l6Controls: some View {
+        Group {
             if let systemL6 {
                 Label(systemL6, systemImage: "headphones")
                     .font(.subheadline.weight(.medium)).foregroundStyle(SleepPalette.teal)
@@ -453,16 +473,7 @@ struct HeadphoneConnectionView: View {
             } else if let l6Output, scanner.forgotL6 {
                 Button("重新记住 L6") { scanner.rememberAudio(l6Output, explicit: true) }.frame(minHeight: 44)
             }
-            Text("BLE 仅用于数据连接，耳机声音由 iPhone 选择输出。")
-                .font(.caption).foregroundStyle(SleepPalette.muted)
-            LazyVStack(spacing: 0) {
-                ForEach(scanner.devices) { device in
-                    Divider()
-                    deviceRow(device)
-                }
-            }
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            .background { CanopyCardSurface(tint: SleepPalette.teal) }
+        }
     }
 
     private func deviceRow(_ device: NearbyHeadphone) -> some View {
@@ -549,7 +560,7 @@ private struct HeadphonePairingGuide: View {
                     step("1", symbol: "power", text: "按耳机说明，让 L6 进入配对状态")
                     step("2", symbol: "gearshape", text: "打开 iPhone「设置 → 蓝牙」")
                     step("3", symbol: "hand.tap", text: "在其他设备中点选 L6 完成配对")
-                    step("4", symbol: "airplay.audio", text: "返回 App，选择 L6 为声音输出")
+                    step("4", symbol: "airplay.audio", text: "返回 APP，查看 L6 是否为当前声音输出")
                     Text("iOS 由系统管理耳机扫描与音频配对，App 不能直接扫描并配对普通蓝牙音频耳机。完成一次配对后，后续连接由耳机与系统管理。")
                         .font(.footnote).foregroundStyle(SleepPalette.muted)
                 }.padding(24)
