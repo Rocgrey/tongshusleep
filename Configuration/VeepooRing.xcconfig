@@ -1,11 +1,12 @@
-// Experimental hardware build, intentionally separate from the main project.
+// Device build with wearable SDKs.
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos
 ARCHS = arm64
 SUPPORTS_MACCATALYST = NO
 IPHONEOS_DEPLOYMENT_TARGET = 17.0
 SWIFT_VERSION = 5.0
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG SLEEP_VEEPOO
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = SLEEP_VEEPOO
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG SLEEP_VEEPOO
 SWIFT_OBJC_BRIDGING_HEADER = sleeptongshu/AppBridge.h
 GCC_PREPROCESSOR_DEFINITIONS = $(inherited) SLEEP_VEEPOO=1
 CLANG_ENABLE_MODULES = YES
@@ -23,11 +24,13 @@ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 #include "HealthKit.xcconfig"
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
-MARKETING_VERSION = 0.6.44
-CURRENT_PROJECT_VERSION = 78
+// The production API does not use the local development gateway.
+SLEEP_GATEWAY_SHARE_CODE[config=Release] =
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 79
 PRODUCT_BUNDLE_IDENTIFIER = com.rocgrey.sleeptongshu
 PRODUCT_NAME = sleeptongshu
 TARGETED_DEVICE_FAMILY = 1,2

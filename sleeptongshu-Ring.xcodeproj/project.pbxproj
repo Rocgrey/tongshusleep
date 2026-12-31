@@ -182,7 +182,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = C10000000000000000000007 /* Configuration/VeepooRing.xcconfig */;
 			buildSettings = {
-				DEVELOPMENT_TEAM = PJXSPDSXYW;
+				DEVELOPMENT_TEAM = UK5QWCMS6X;
 			};
 			name = Release;
 		};

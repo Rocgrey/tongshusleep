@@ -24,6 +24,15 @@ for name in GRDFUSDK ZipZap JLDialUnit ABParTool; do
         xcrun lipo "$binary" -thin arm64 -output "$objects/$name"
         cp "$objects/$name" "$binary"
     fi
+    if [[ "$CONFIGURATION" == Release ]]; then
+        # Strip legacy bitcode only from the embedded copy, before signing.
+        if xcrun otool -l "$binary" | grep 'segname __LLVM' >/dev/null; then
+            xcrun bitcode_strip "$binary" -r -o "$objects/$name.stripped"
+            cp "$objects/$name.stripped" "$binary"
+        fi
+        rm -rf "$destination/Headers" "$destination/Modules"
+        chmod 755 "$binary"
+    fi
     if [[ "${CODE_SIGNING_ALLOWED:-NO}" == YES && -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]]; then
         /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$destination"
     fi
