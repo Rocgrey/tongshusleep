@@ -85,6 +85,18 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
 }
 #endif
 
+- (void)prepareBand:(CBPeripheral *)peripheral completed:(void (^)(BOOL))completed {
+#if SLEEP_QCBAND
+    [self performCommandOn:peripheral timeout:15 send:^(STQCReply reply) {
+        [QCSDKCmdCreator setTime:NSDate.date success:^(NSDictionary *features) {
+            reply(@YES, NO);
+        } failed:^{ reply(nil, NO); }];
+    } completed:^(NSNumber *ok, BOOL unused) { completed(ok.boolValue); }];
+#else
+    completed(NO);
+#endif
+}
+
 - (void)readBatteryForPeripheral:(CBPeripheral *)peripheral completed:(void (^)(NSNumber * _Nullable, BOOL))completed {
 #if SLEEP_QCBAND
     [self performCommandOn:peripheral timeout:8 send:^(STQCReply reply) {
@@ -150,7 +162,43 @@ typedef void (^STQCReply)(NSNumber * _Nullable, BOOL);
 }
 
 #if SLEEP_QCBAND
-static NSArray *STSleepRows(NSDictionary *days, NSInteger oldest, BOOL includeNaps) {
+// Preserve the SDK's day buckets, including gaps. A V2 summary can carry a
+// run-length encoded night instead of one dated model per segment.
+static NSArray *STV2Segments(QCSleepModel *model, NSInteger day) {
+    NSArray<NSString *> *types = [model.dataTypes componentsSeparatedByString:@","];
+    NSArray<NSString *> *minutes = [model.dataMinutes componentsSeparatedByString:@","];
+    if (!types.count || types.count != minutes.count || types.count > 1440) return @[];
+    NSDateFormatter *clock = [NSDateFormatter new];
+    clock.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    clock.timeZone = NSTimeZone.localTimeZone;
+    clock.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+    NSDate *end = model.endTime.length ? [clock dateFromString:model.endTime] : nil;
+    if (!end) {
+        if (model.end < 0 || model.end >= 1440) return @[];
+        NSCalendar *calendar = NSCalendar.currentCalendar;
+        NSDate *date = [calendar dateByAddingUnit:NSCalendarUnitDay value:-day toDate:NSDate.date options:0];
+        end = [calendar dateBySettingHour:model.end / 60 minute:model.end % 60 second:0 ofDate:date options:0];
+    }
+    if (!end) return @[];
+    NSMutableArray *rows = [NSMutableArray array];
+    NSInteger duration = 0;
+    NSCharacterSet *invalid = NSCharacterSet.decimalDigitCharacterSet.invertedSet;
+    for (NSInteger i = (NSInteger)types.count - 1; i >= 0; i--) {
+        if (!types[i].length || types[i].length > 3 || !minutes[i].length || minutes[i].length > 4 ||
+            [types[i] rangeOfCharacterFromSet:invalid].location != NSNotFound ||
+            [minutes[i] rangeOfCharacterFromSet:invalid].location != NSNotFound) return @[];
+        NSInteger span = minutes[i].integerValue;
+        duration += span;
+        if (span < 1 || duration > 1440) return @[];
+        NSDate *begin = [end dateByAddingTimeInterval:-60 * span];
+        [rows addObject:@{@"start": [clock stringFromDate:begin], @"end": [clock stringFromDate:end],
+                          @"type": @([QCSleepModel typeForSleepV2:types[i].integerValue])}];
+        end = begin;
+    }
+    return rows.reverseObjectEnumerator.allObjects;
+}
+
+static NSArray *STSleepRows(NSDictionary *days, NSInteger oldest, BOOL includeNaps, BOOL v2) {
     NSMutableArray *rows = [NSMutableArray array];
     for (NSInteger day = 0; day <= oldest; day++) {
         NSArray<QCSleepModel *> *night = days[@(day).stringValue];
@@ -159,11 +207,18 @@ static NSArray *STSleepRows(NSDictionary *days, NSInteger oldest, BOOL includeNa
         if (night.count <= 1440) {
             for (QCSleepModel *segment in night) {
                 if (!includeNaps && segment.isMidday) continue;
+                if (v2 && segment.dataTypes.length && segment.dataMinutes.length &&
+                    (!segment.happenDate.length || !segment.endTime.length || segment.dataTypes.length > 1 || !segment.type)) {
+                    NSArray *parts = STV2Segments(segment, day);
+                    if (!parts.count) { [segments removeAllObjects]; break; }
+                    [segments addObjectsFromArray:parts];
+                    continue;
+                }
                 [segments addObject:@{@"start": segment.happenDate ?: @"", @"end": segment.endTime ?: @"",
                                       @"type": @(segment.type)}];
             }
         }
-        [rows addObject:segments];
+        if (segments.count || night.count > 1440) [rows addObject:segments];
     }
     return rows;
 }
@@ -224,12 +279,12 @@ static NSArray *STSleepRows(NSDictionary *days, NSInteger oldest, BOOL includeNa
         dispatch_async(dispatch_get_main_queue(), ^{
             if (weakSelf.sleepQuery != query) return;
             [QCSDKCmdCreator getSleepDetailDataFromDay:1 sleepDatas:^(NSDictionary *days) {
-                finish(STSleepRows(days, 1, YES));
+                finish(STSleepRows(days, 1, YES, NO));
             } fail:^{ finish(nil); }];
         });
     };
     [QCSDKCmdCreator getFulldaySleepDetailDataFromDay:1 sleepDatas:^(NSDictionary *days, NSDictionary *naps) {
-        NSArray *rows = [STSleepRows(days, 1, YES) arrayByAddingObjectsFromArray:STSleepRows(naps, 1, YES)];
+        NSArray *rows = [STSleepRows(days, 1, YES, NO) arrayByAddingObjectsFromArray:STSleepRows(naps, 1, YES, NO)];
         if (rows.count) finish(rows);
         else fallback();
     } fail:fallback];
@@ -267,25 +322,61 @@ static NSArray *STSleepRows(NSDictionary *days, NSInteger oldest, BOOL includeNa
         dispatch_async(dispatch_get_main_queue(), ^{
             if (weakSelf.operation != operation) return;
             if (!ready) { finish(nil, @"手环数据通道未就绪，请重新连接。"); return; }
-            void (^fallback)(BOOL) = ^(BOOL fullDayAnswered) {
+            __block NSArray *primary = @[];
+            __block BOOL answered = NO;
+            __block BOOL legacyStarted = NO;
+            void (^complete)(void) = ^{
+                finish(answered ? primary : nil, answered ? nil : @"手环未能读取睡眠历史，请重试。");
+            };
+            void (^legacy)(void) = ^{
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (weakSelf.operation != operation) return;
+                    if (legacyStarted) return;
+                    legacyStarted = YES;
+                    if (primary.count) { complete(); return; }
                     [QCSDKCmdCreator getSleepDetailDataFromDay:6 sleepDatas:^(NSDictionary *details) {
-                        finish(STSleepRows(details, 6, NO), nil);
-                    } fail:^{
-                        if (fullDayAnswered) finish(@[], nil);
-                        else finish(nil, @"手环未能读取睡眠历史，请重试。");
-                    }];
+#if DEBUG
+                        printf("HKSync legacy sleep days=%lu\n", (unsigned long)details.count);
+#endif
+                        finish(STSleepRows(details, 6, NO, NO), nil);
+                    } fail:complete];
                 });
             };
-            [QCSDKCmdCreator getFulldaySleepDetailDataFromDay:6
-                sleepDatas:^(NSDictionary<NSString *, NSArray<QCSleepModel *> *> *sleeps,
-                             NSDictionary<NSString *, NSArray<QCSleepModel *> *> *naps) {
-                    (void)naps;
-                    NSArray *rows = STSleepRows(sleeps, 6, NO);
-                    if (rows.count) { finish(rows, nil); return; }
-                    fallback(YES);
-                } fail:^{ fallback(NO); }];
+            void (^supplement)(NSDictionary *) = ^(NSDictionary *sleeps) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (weakSelf.operation != operation) return;
+                    answered = sleeps != nil;
+                    primary = STSleepRows(sleeps, 6, NO, NO);
+#if DEBUG
+                    printf("HKSync full sleep days=%lu answered=%d\n", (unsigned long)sleeps.count, answered);
+#endif
+                    if (![QCSDKCmdCreator respondsToSelector:@selector(getSleepDetailDataV2ByDay:sleepDatas:fail:)]) {
+                        legacy();
+                        return;
+                    }
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                        if (weakSelf.operation == operation && !legacyStarted) legacy();
+                    });
+                    [QCSDKCmdCreator getSleepDetailDataV2ByDay:6 sleepDatas:^(NSDictionary *details) {
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            if (weakSelf.operation != operation || legacyStarted) return;
+#if DEBUG
+                            printf("HKSync V2 sleep days=%lu\n", (unsigned long)details.count);
+#endif
+                            answered = YES;
+                            primary = [primary arrayByAddingObjectsFromArray:STSleepRows(details, 6, NO, YES)];
+                            legacy();
+                        });
+                    } fail:legacy];
+                });
+            };
+            [QCSDKCmdCreator getFulldaySleepDetailDataFromDay:6 sleepDatas:^(NSDictionary *sleeps, NSDictionary *naps) {
+                supplement(sleeps ?: @{});
+            } fail:^{ supplement(nil); }];
+            // A firmware that never answers V2 must not discard a successful first read.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                if (weakSelf.operation == operation && primary.count) complete();
+            });
         });
     }];
 #else

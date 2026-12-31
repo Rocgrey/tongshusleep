@@ -22,6 +22,7 @@ import HwBluetoothSDK
         case bluetooth = "手环 蓝牙尚未就绪，请重新连接"
         case notFound = "未找到所选手环，请靠近手环后重试"
         case connection = "手环 连接失败，请检查手环是否正连接其他 App"
+        case clock = "校准手环时间失败，请重新连接"
         case binding = "手环 未完成绑定，请在手环上确认后重试"
         case upgrade = "手环 正在升级，请先完成设备升级"
         case timeout = "手环 等待超时，请重新连接"
@@ -241,28 +242,30 @@ import HwBluetoothSDK
         target = id
     }
 
-    func prepare(bind: Bool, battery: (Int) -> Void) async throws -> (needsBinding: Bool, version: Int) {
+    func prepare(battery: (Int) -> Void) async throws -> Int {
         let info: HwDeviceInfo? = try? await request { done in sdk.getDeviceInfo { done($0, $1) } }
         let level: Int? = try? await request { done in sdk.getBatteryWithCallback { done($0, $1) } }
         try Task.checkCancellation()
         if let value = level ?? info?.battery, (0...100).contains(value) { battery(value) }
         let state: HwBindState? = try? await request { done in sdk.getBindState { done($0, $1) } }
-        let binding = state ?? info?.bindState
+        guard let binding = state ?? info?.bindState else { throw Failure.binding }
         if binding == .ota { throw Failure.upgrade }
-        if binding == HwBindState.none {
-            guard bind else { return (true, info?.protocolVersion ?? 0) }
-            do {
-                let started: Bool = try await request(seconds: 60) { done in sdk.startBindDevice { done($0, $1) } }
-                guard started else { throw Failure.binding }
-                let synced: Bool = try await request { done in
-                    sdk.setDeviceTime(Date(), is24H: true) { done($0, $1) }
-                }
-                guard synced else { throw Failure.binding }
-                let ended: Bool = try await request { done in sdk.endBindDevice { done($0, $1) } }
-                guard ended else { throw Failure.binding }
-            } catch { throw Failure.binding }
+        guard binding == .none || binding == .done else { throw Failure.binding }
+        if binding == .none {
+            let started: Bool = try await request(seconds: 60) { done in sdk.startBindDevice { done($0, $1) } }
+            guard started else { throw Failure.binding }
         }
-        return (false, info?.protocolVersion ?? 0)
+        let synced: Bool = try await request(seconds: 10) { done in
+            sdk.setDeviceTime(Date(), is24H: true) { done($0, $1) }
+        }
+        guard synced else { throw Failure.clock }
+        if binding == .none {
+            let ended: Bool = try await request { done in sdk.endBindDevice { done($0, $1) } }
+            guard ended else { throw Failure.binding }
+            let confirmed: HwBindState = try await request { done in sdk.getBindState { done($0, $1) } }
+            guard confirmed == .done else { throw Failure.binding }
+        }
+        return info?.protocolVersion ?? 0
     }
 
     private func rows<T>(seconds: Int, _ send: (@escaping ([T]?, Error?) -> Void) -> Void) async throws -> [T] {
@@ -349,7 +352,10 @@ import HwBluetoothSDK
             if (heart.isEmpty || isKB06), counts.heart > 0 {
                 let legacy: [HwHeartRate] = try await optional("心率") { sdk.getHeartrates(counts.heart, callback: $0) }
                 if isKB06 {
-                    data.supplemental += legacy.map { ($0.time, .heart, Double($0.bmp)) }
+                    for row in legacy {
+                        if row.resting { data.restingHeart.append((row.time, Double(row.bmp))) }
+                        else { data.supplemental.append((row.time, .heart, Double(row.bmp))) }
+                    }
                 } else { heart = legacy }
             }
             if !vitalsOnly, steps.isEmpty, counts.steps > 0 { steps = try await optional("步数") { sdk.getActivities(counts.steps, callback: $0) } }
@@ -365,7 +371,8 @@ import HwBluetoothSDK
         if isKB06 || heart.isEmpty {
             let newest: HwHeartRate? = try? await request(seconds: 6) { done in sdk.getNewestHeartrate { done($0, $1) } }
             if let newest, newest.time > 0, newest.bmp > 0 {
-                data.supplemental.append((newest.time, .heart, Double(newest.bmp)))
+                if isKB06 && newest.resting { data.restingHeart.append((newest.time, Double(newest.bmp))) }
+                else { data.supplemental.append((newest.time, .heart, Double(newest.bmp))) }
             }
         }
         data.nights = nights.map { night in
@@ -373,7 +380,14 @@ import HwBluetoothSDK
                   points: night.sleepPoints.map { ($0.time, $0.status.rawValue) })
         }
         data.activities = steps.map { ($0.time, $0.step) }
-        for row in heart { data.readings.append((row.time, .heart, Double(row.bmp))) }
+        for row in heart {
+            if isKB06 && row.resting { data.restingHeart.append((row.time, Double(row.bmp))) }
+            else { data.readings.append((row.time, .heart, Double(row.bmp))) }
+        }
+        if isKB06, version >= 100, center.responds(to: NSSelectorFromString("getRestingHeartRateBigDataWithCallback:")) {
+            let resting: [HwHeartRate] = try await optional("静息心率") { center.getRestingHeartRateBigData(callback: $0) }
+            data.restingHeart += resting.map { ($0.time, Double($0.bmp)) }
+        }
         if isKB06 || !data.supplemental.contains(where: { $0.kind == .oxygen }) {
             let oxygen: [HwSpo2] = try await optional("血氧") { center.getBloodOxygenBigData(callback: $0) }
             for row in oxygen { data.readings.append((row.time, .oxygen, Double(row.spo2))) }

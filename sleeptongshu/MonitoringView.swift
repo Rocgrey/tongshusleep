@@ -227,11 +227,6 @@ struct MonitoringView: View {
                         ProgressView()
                         Button("取消并断开") { scanner.disconnect() }
                     }
-                } else if scanner.kb09NeedsBinding {
-                    Button { scanner.syncKB09(bind: true) } label: {
-                        Label("绑定 \(scanner.kbModel) 并同步", systemImage: "link").frame(maxWidth: .infinity)
-                    }.buttonStyle(GroveButtonStyle(.primary)).accessibilityIdentifier("bindKB09")
-                    Text("请在手环上确认绑定，同时校准设备时间。").font(.caption).foregroundStyle(SleepPalette.muted)
                 } else {
                     Button { scanner.syncKB09() } label: {
                         Label("同步数据", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)

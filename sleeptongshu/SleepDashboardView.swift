@@ -103,7 +103,7 @@ struct SleepDashboardView: View {
                             if deviceKey != nil {
                                 Label(scanner.connectedName ?? "手环", systemImage: "applewatch")
                                     .font(.subheadline.weight(.semibold)).accessibilityIdentifier(hkBand == nil ? "kb09SleepSource" : (hkBand?.model ?? scanner.hkModel).lowercased() + "SleepSource")
-                                Text(scanner.isReadingKB09 || scanner.kb09NeedsBinding ? scanner.status : (selectedDate == nil ? "这台手环还没有同步到睡眠记录" : "当天暂无睡眠记录"))
+                                Text(scanner.isReadingKB09 ? scanner.status : (selectedDate == nil ? "这台手环还没有同步到睡眠记录" : "当天暂无睡眠记录"))
                                     .font(.caption).foregroundStyle(SleepPalette.muted)
                             } else if source == .health { SystemHealthReadButton() }
                             else {

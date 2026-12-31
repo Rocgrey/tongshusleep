@@ -163,11 +163,16 @@ struct HKBandSignalDetail: View {
                 }
                 if let last = points.last {
                     let values = points.map(\.value)
+                    if sample.kind == .heart && sample.deviceLabel.hasPrefix("KB06") {
+                        let resting = points.filter(\.isRestingHeart).count
+                        Text("心率记录 \(points.count) 条 · 其中静息 \(resting) 条").font(.caption)
+                    }
                     let focus = selected.flatMap { time in
                         points.min { abs($0.date.timeIntervalSince(time)) < abs($1.date.timeIntervalSince(time)) }
                     } ?? last
                     VStack(spacing: 14) {
                         Text(focus.date.formatted(.dateTime.month().day().hour().minute())).font(.caption)
+                        if focus.isRestingHeart { Text("静息心率").font(.caption) }
                         HStack(alignment: .firstTextBaseline) {
                             Text(VitalInsights.number(focus.value)).font(.system(size: 44, weight: .semibold, design: .rounded))
                                 .foregroundStyle(tint)

@@ -73,14 +73,19 @@ final class RingScanner: NSObject, ObservableObject {
     private var playbackWatch: SmartSleepStop?
     private var playbackReadStarted: Date?
     private var nextPlaybackRead = Date.distantPast
-    @Published private(set) var kb09NeedsBinding = false
+    private var hkRefreshTask: Task<Void, Never>?
+    private var hkWatching = false
+    private var hkNextRead = Date.distantPast
+    private var hkIgnoreReportsUntil = Date.distantPast
+    private var foregroundReadPending = false
+    private var foregroundRetry: Task<Void, Never>?
     @Published private(set) var isReadingKB09 = false
     @Published private(set) var isLocatingKB06 = false
     @Published private(set) var kb06LocationMessage: String?
     @Published private(set) var kb06Measuring: VitalKind?
     @Published private(set) var kb06Stopping = false
     @Published private(set) var kb06MeasurementMessage: String?
-    var canMeasureKB06: Bool { kbModel == "KB06" && (kb09Protocol ?? 0) >= 100 && !kb09NeedsBinding }
+    var canMeasureKB06: Bool { kbModel == "KB06" && (kb09Protocol ?? 0) >= 100 }
     @Published private(set) var pollingKB06 = false
     @Published private(set) var kb06PollMessage: String?
     private var kb06Schedule = KB06PollSchedule()
@@ -171,12 +176,78 @@ final class RingScanner: NSObject, ObservableObject {
         #endif
         guard automaticConnectionActive != active else { return }
         automaticConnectionActive = active
-        scheduleKB06Poll()
-        if active { resumeAutomaticConnection() }
-        else {
+        if active {
+            resumeAutomaticConnection()
+            if connectedName != nil && (canControlHKBand || kb09Key != nil) {
+                foregroundReadPending = true
+                refreshForegroundHistory()
+            }
+        } else {
+            kb06PollTask?.cancel()
+            foregroundRetry?.cancel()
+            foregroundReadPending = false
+            hkRefreshTask?.cancel()
+            releaseHKListener()
             automaticSearchTask?.cancel()
             if isAutomaticScan { stopScan(userInitiated: false) }
             if isAutomaticConnection, connectingID != nil { disconnect(userInitiated: false) }
+        }
+    }
+
+    private func refreshForegroundHistory() {
+        guard automaticConnectionActive, foregroundReadPending else { return }
+        if kbBusy || isReadingQCBand || isLocatingHKBand || isInspecting || playbackReadStarted != nil {
+            foregroundRetry?.cancel()
+            foregroundRetry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                self?.refreshForegroundHistory()
+            }
+            return
+        }
+        foregroundReadPending = false
+        if kb09Key != nil { syncKB09() }
+        else if canControlHKBand { syncQCBand() }
+    }
+
+    private func releaseHKListener() {
+        if hkWatching {
+            hkWatching = false
+            qcBand.cancel()
+        }
+    }
+
+    private func hkSleepChanged() {
+        guard automaticConnectionActive, canControlHKBand, Date.now >= hkIgnoreReportsUntil else { return }
+        let early = Date.now.addingTimeInterval(2)
+        guard hkNextRead > early else { return }
+        hkNextRead = early
+        scheduleHKRefresh()
+    }
+
+    private func scheduleHKRefresh() {
+        hkRefreshTask?.cancel()
+        guard !foregroundReadPending, automaticConnectionActive, canControlHKBand, let peripheral = connected,
+              !isReadingQCBand, !isLocatingHKBand else { return }
+        if playbackWatch == nil && !hkWatching {
+            hkWatching = qcBand.watchSleep(peripheral: peripheral) { [weak self] event, _ in
+                guard event == .refresh, let self, self.connected === peripheral, self.hkWatching else { return }
+                self.hkSleepChanged()
+            }
+        }
+        let delay = max(1, hkNextRead.timeIntervalSinceNow)
+        hkRefreshTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, !Task.isCancelled, self.connected === peripheral,
+                  self.automaticConnectionActive, self.canControlHKBand else { return }
+            if self.playbackReadStarted != nil {
+                self.hkNextRead = Date.now.addingTimeInterval(5)
+                self.scheduleHKRefresh()
+            } else {
+                #if DEBUG
+                print("HKSync automatic refresh")
+                #endif
+                self.syncQCBand()
+            }
         }
     }
 
@@ -288,15 +359,20 @@ final class RingScanner: NSObject, ObservableObject {
             lines += (discoveredCharacteristics[service] ?? []).map { "  \($0)" }
         }
         lines += readErrors.map { "读取提示：\($0)" }
-        lines.append("仅读取已支持的标准数据及已识别通道的文档化查询；不修改新设备设置。历史记录另存于本地接入报告。")
+        if canControlHKBand {
+            lines.append("已完成本机绑定与校时。")
+            if let qcBandSummary { lines.append(qcBandSummary) }
+        } else {
+            lines.append("仅读取已支持的标准数据及已识别通道的文档化查询；不修改新设备设置。历史记录另存于本地接入报告。")
+        }
         return lines.joined(separator: "\n")
     }
 
     func inspectDevice() {
         if kb09Key != nil { syncKB09(); return }
+        if canControlHKBand { syncQCBand(); return }
         guard let connected, connected.state == .connected, !isInspecting, !isReadingQCBand, !isLocatingHKBand else { return }
         stopPlaybackWatch()
-        if canControlHKBand { didStartQCBandOnConnection = false }
         inspectionTimeout?.cancel()
         wearable.cancel()
         encryptedBandChannelDetected = false
@@ -308,7 +384,7 @@ final class RingScanner: NSObject, ObservableObject {
         discoveredServices = []; discoveredCharacteristics = [:]; readErrors = []; pendingServices = []
         veepooChannelDetected = false
         latestVitals = []
-        status = "已连接 · 正在检查可读取的数据"
+        status = connectingID == nil ? "已连接 · 正在检查可读取的数据" : "正在检查手环数据通道"
         // Inventory all services, but only read/subscribe to explicitly supported standard characteristics.
         connected.discoverServices(nil)
         inspectionTimeout = Task { [weak self] in
@@ -318,6 +394,10 @@ final class RingScanner: NSObject, ObservableObject {
             if self.batteryState == .checking || self.batteryState == .waiting { self.batteryState = .timedOut }
             if self.modelState == .checking || self.modelState == .waiting { self.modelState = .timedOut }
             if self.heartRateState == .checking || self.heartRateState == .waiting { self.heartRateState = .timedOut }
+            if self.isInspecting && DevicePresentation.family(self.selectedName).isHKBand {
+                self.failBandSetup("手环服务检查超时，请重新连接")
+                return
+            }
             if self.isInspecting { self.recordError("服务检查超时，请重新读取或重连设备。") }
             self.isInspecting = false
             if timedOut && !self.wearableChannelDetected { self.status = "已连接 · 部分数据未收到，见下方状态" }
@@ -338,12 +418,52 @@ final class RingScanner: NSObject, ObservableObject {
         }
     }
 
+    private func failBandSetup(_ message: String) {
+        let id = connected?.identifier
+        disconnect(userInitiated: false)
+        status = message
+        if let id { scheduleAutomaticConnection(after: automaticConnection.failed(id)) }
+    }
+
+    private func publishBoundBand(_ name: String, id: UUID) {
+        rememberedDevices.removeAll { $0.id == id }
+        rememberedDevices.insert(RememberedDevice(id: id, name: name, lastConnected: .now, verifiedConnection: true), at: 0)
+        rememberedStorage.save(rememberedDevices)
+        if automaticConnection.isPaused { automaticConnection.resume() }
+        automaticConnection.succeeded(id)
+        cachedReconnect = nil
+        isAutomaticConnection = false
+        connectingID = nil
+        connectedName = name
+        status = "已连接 · \(name)"
+    }
+
     private func finishInspectionIfReady() {
         guard pendingServices.isEmpty else { return }
         isInspecting = false
         if batteryState == .checking { batteryState = .unavailable }
         if modelState == .checking { modelState = .unavailable }
         if heartRateState == .checking { heartRateState = .unavailable }
+        if let name = selectedName, DevicePresentation.family(name).isHKBand, let peripheral = connected {
+            guard connectingID == peripheral.identifier else { return }
+            inspectionTimeout?.cancel()
+            guard STQCBandBridge.matches(services: discoveredServices), !wearableChannelDetected,
+                  !veepooChannelDetected, !encryptedBandChannelDetected else {
+                failBandSetup("手环数据通道不可用，未完成绑定")
+                return
+            }
+            status = "正在注册 \(name) 并校准时间"
+            qcBand.prepareBand(peripheral: peripheral) { [weak self] ready in
+                guard let self, self.connected === peripheral, self.connectingID == peripheral.identifier else { return }
+                guard ready, peripheral.state == .connected else {
+                    self.failBandSetup("手环注册或校时失败，请重新连接")
+                    return
+                }
+                self.publishBoundBand(name, id: peripheral.identifier)
+                self.syncQCBandIfNeeded()
+            }
+            return
+        }
         status = encryptedBandChannelDetected ? "已连接 · 加密设备需验证已有绑定凭证" : wearableChannelDetected ? "已连接 · 自动读取数据，进度见下方" : veepooChannelDetected ? "已连接 · 即将自动同步" : "已连接 · 未发现可用的睡眠同步通道"
         #if DEBUG
         if DevicePresentation.family(connectedName).isHKBand || canReadQCBand {
@@ -477,7 +597,14 @@ final class RingScanner: NSObject, ObservableObject {
     }
 
     func disconnect(userInitiated: Bool = true) {
-        stopPlaybackWatch()
+        foregroundReadPending = false
+        foregroundRetry?.cancel()
+        hkRefreshTask?.cancel()
+        releaseHKListener()
+        stopPlaybackWatch(resume: false)
+        hkIgnoreReportsUntil = .distantPast
+        hkNextRead = .distantPast
+        if DevicePresentation.family(selectedName).isHKBand { qcBand.cancel() }
         let usingKB09 = DevicePresentation.family(selectedName).isKB
         kb09Task?.cancel()
         kb09Task = nil
@@ -490,7 +617,6 @@ final class RingScanner: NSObject, ObservableObject {
         #if canImport(HwBluetoothSDK)
         if usingKB09 { kb09.disconnected = nil; kb09.disconnect() }
         #endif
-        kb09NeedsBinding = false
         kb09Protocol = nil
         kbMonitors = [:]
         updatingMonitor = nil
@@ -502,7 +628,7 @@ final class RingScanner: NSObject, ObservableObject {
         kb06Measuring = nil
         kb06Stopping = false
         kb06MeasurementMessage = nil
-        cancelQCBandRead()
+        cancelQCBandRead(resume: false)
         if isLocatingHKBand { qcBand.cancel() }
         isLocatingHKBand = false
         hkBandLocationMessage = nil
@@ -548,10 +674,14 @@ final class RingScanner: NSObject, ObservableObject {
                 try await kb09.connect(id: device.id)
                 guard !Task.isCancelled, connectingID == device.id else { return }
                 cachedReconnect = nil
-                connectingID = nil
-                isAutomaticConnection = false
-                connectedName = device.name
-                status = "已连接 · \(kbModel)"
+                status = "正在绑定并校时，如手环提示请确认"
+                let version = try await kb09.prepare { value in
+                    self.battery = value
+                    self.batteryState = .received
+                }
+                guard !Task.isCancelled, connectingID == device.id else { return }
+                kb09Protocol = version
+                publishBoundBand(device.name, id: device.id)
                 syncKB09()
             } catch {
                 guard !Task.isCancelled else { return }
@@ -637,7 +767,7 @@ final class RingScanner: NSObject, ObservableObject {
 
     func locateKB06() {
         #if canImport(HwBluetoothSDK)
-        guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !kbBusy else { return }
+        guard kbModel == "KB06", let key = kb09Key, !kbBusy else { return }
         isLocatingKB06 = true
         kb06LocationMessage = nil
         kb09Task = Task { [weak self] in
@@ -701,7 +831,7 @@ final class RingScanner: NSObject, ObservableObject {
 
     func updateMonitor(_ kind: KBMonitor, enabled: Bool) {
         #if canImport(HwBluetoothSDK)
-        guard kbModel == "KB06", let key = kb09Key, !kb09NeedsBinding, !kbBusy,
+        guard kbModel == "KB06", let key = kb09Key, !kbBusy,
               let current = kbMonitors[kind], current.enabled != enabled else { return }
         updatingMonitor = kind
         monitorMessage = nil
@@ -720,7 +850,7 @@ final class RingScanner: NSObject, ObservableObject {
         #endif
     }
 
-    func syncKB09(bind: Bool = false) {
+    func syncKB09() {
         #if canImport(HwBluetoothSDK)
         guard kb09Key != nil, !kbBusy, let id = connected?.identifier, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals, let saveDeviceSteps else { return }
@@ -730,7 +860,7 @@ final class RingScanner: NSObject, ObservableObject {
         kbMonitors = [:]
         monitorMessage = nil
         kb09Summary = nil
-        status = bind ? "请在手环上确认绑定" : "正在读取 \(kbModel) 设备信息"
+        status = "正在读取 \(kbModel) 设备信息"
         kb09Task = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -743,20 +873,13 @@ final class RingScanner: NSObject, ObservableObject {
                 }
             }
             do {
-                let info = try await kb09.prepare(bind: bind) { value in
-                    self.battery = value
-                    self.batteryState = .received
-                }
-                guard !Task.isCancelled else { return }
-                kb09NeedsBinding = info.needsBinding
-                kb09Protocol = info.version > 0 ? info.version : nil
+                let version = kb09Protocol ?? 0
                 #if DEBUG
-                print("\(kbModel): protocol=\(info.version), needsBinding=\(info.needsBinding)")
+                print("\(kbModel): protocol=\(version)")
                 #endif
-                if info.needsBinding { status = "请先绑定 \(kbModel)"; return }
-                if kbModel == "KB06", info.version >= 100 {
+                if kbModel == "KB06", version >= 100 {
                     kb09.listenForVitals(id: id) { [weak self] reading, live in
-                        guard let self, self.connected?.identifier == id, !self.kb09NeedsBinding else { return }
+                        guard let self, self.connected?.identifier == id else { return }
                         guard var point = KB09History(readings: [reading]).decode(deviceID: id, name: name).vitals.first else { return }
                         if live { point.origin = "KB06 · 实时回传（手机接收时间）" }
                         do {
@@ -768,12 +891,7 @@ final class RingScanner: NSObject, ObservableObject {
                         catch { self.monitorMessage = "未能保存手环回传的体征，请重新同步" }
                     }
                 }
-                automaticConnection.succeeded(id)
-                rememberedDevices.removeAll { $0.id == id }
-                rememberedDevices.insert(RememberedDevice(id: id, name: name, lastConnected: .now, verifiedConnection: true), at: 0)
-                rememberedStorage.save(rememberedDevices)
-                if automaticConnection.isPaused { automaticConnection.resume() }
-                let history = try await kb09.read(version: info.version, model: kbModel) { self.status = "正在同步 \(self.kbModel) · " + $0 }
+                let history = try await kb09.read(version: version, model: kbModel) { self.status = "正在同步 \(self.kbModel) · " + $0 }
                 let batch = await Task.detached(priority: .utility) { history.decode(deviceID: id, name: name) }.value
                 guard !Task.isCancelled, connected?.identifier == id else { return }
                 kbMonitors = history.monitors
@@ -828,12 +946,14 @@ final class RingScanner: NSObject, ObservableObject {
         }
         if playbackWatch == nil {
             guard now >= nextPlaybackRead, canControlHKBand else { return nil }
+            releaseHKListener()
             playbackWatch = SmartSleepStop(started: now)
             playbackReadStarted = now
             let watching = qcBand.watchSleep(peripheral: connected) { [weak self] event, value in
                 guard let self, self.playbackWatch != nil else { return }
                 if event == .ready || event == .refresh {
                     if event == .ready { self.playbackReadStarted = nil }
+                    if event == .refresh && self.nextPlaybackRead.timeIntervalSinceNow <= 75 { self.hkSleepChanged() }
                     // Some firmware echoes a sleep-update event in response to a read.
                     if event == .refresh && self.nextPlaybackRead.timeIntervalSinceNow > 75 { return }
                     self.readPlaybackStages(at: .now)
@@ -869,7 +989,7 @@ final class RingScanner: NSObject, ObservableObject {
         }
     }
 
-    func stopPlaybackWatch() {
+    func stopPlaybackWatch(resume: Bool = true) {
         if playbackWatch != nil {
             qcBand.cancel()
             #if DEBUG
@@ -879,16 +999,21 @@ final class RingScanner: NSObject, ObservableObject {
         playbackWatch = nil
         playbackReadStarted = nil
         nextPlaybackRead = .distantPast
+        if resume && !isReadingQCBand && !isLocatingHKBand && connectingID == nil && !hkWatching {
+            scheduleHKRefresh()
+        }
     }
 
     func locateHKBand() {
         guard canControlHKBand, !isLocatingHKBand, !isReadingQCBand, let peripheral = connected else { return }
-        stopPlaybackWatch()
         isLocatingHKBand = true
+        releaseHKListener()
+        stopPlaybackWatch()
         hkBandLocationMessage = nil
         qcBand.locate(peripheral: peripheral) { [weak self] sent in
             guard let self, self.connected === peripheral else { return }
             self.isLocatingHKBand = false
+            self.scheduleHKRefresh()
             self.hkBandLocationMessage = sent ? "已发送查找指令，请留意手环震动" : "未收到查找确认，请靠近手环后重试"
         }
     }
@@ -896,8 +1021,9 @@ final class RingScanner: NSObject, ObservableObject {
     func measureHKBand() {
         guard canControlHKBand, !isLocatingHKBand, !isReadingQCBand, let peripheral = connected,
               let name = connectedName, let saveQCBandVitals else { return }
-        stopPlaybackWatch()
         isReadingQCBand = true
+        releaseHKListener()
+        stopPlaybackWatch()
         hkBandMeasurementMessage = nil
         hkBandLocationMessage = nil
         qcBandSummary = nil
@@ -934,6 +1060,7 @@ final class RingScanner: NSObject, ObservableObject {
                     self.isReadingQCBand = false
                     self.hkBandMeasuring = nil
                     self.hkBandMeasurementMessage = messages.joined(separator: " · ")
+                    self.scheduleHKRefresh()
                 }
             }
         }
@@ -947,9 +1074,11 @@ final class RingScanner: NSObject, ObservableObject {
     func syncQCBand() {
         guard canReadQCBand, !isReadingQCBand, !isLocatingHKBand, let peripheral = connected, let name = connectedName,
               let saveQCBandSleep, let saveQCBandVitals else { return }
+        isReadingQCBand = true
+        releaseHKListener()
         stopPlaybackWatch()
         didStartQCBandOnConnection = true
-        isReadingQCBand = true
+        hkNextRead = Date.now.addingTimeInterval(300)
         qcBandSummary = nil
         hkBandMeasurementMessage = nil
         hkBandLocationMessage = nil
@@ -993,11 +1122,16 @@ final class RingScanner: NSObject, ObservableObject {
                     self.qcBandSummary = "睡眠记录未能保存"
                 }
             case .failure(let error):
+                #if DEBUG
+                print("HKSync sleep failure=\(error.localizedDescription)")
+                #endif
                 self.qcBandSummary = error.localizedDescription
             }
             self.qcBand.readVitals(peripheral: peripheral, hkBand: DevicePresentation.family(name).isHKBand) { [weak self] rows, issues in
                 guard let self, self.connected === peripheral else { return }
                 self.isReadingQCBand = false
+                self.hkIgnoreReportsUntil = Date.now.addingTimeInterval(10)
+                self.scheduleHKRefresh()
                 let samples = QCBandSleep.decodeVitals(rows, deviceID: peripheral.identifier, name: name, calendar: calendar)
                 let days = QCBandSleep.stepDays(rows, deviceID: peripheral.identifier, name: name, timeZone: calendar.timeZone)
                 #if DEBUG
@@ -1021,8 +1155,9 @@ final class RingScanner: NSObject, ObservableObject {
         }
     }
 
-    func cancelQCBandRead() {
+    func cancelQCBandRead(resume: Bool = true) {
         if isReadingQCBand {
+            defer { if resume { scheduleHKRefresh() } }
             qcBand.cancel()
             if hkBandMeasuring != nil {
                 hkBandMeasuring = nil
@@ -1133,13 +1268,20 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard connected?.identifier == peripheral.identifier else { central.cancelPeripheralConnection(peripheral); return }
         connectionTimeout?.cancel()
+        if DevicePresentation.family(selectedName).isHKBand {
+            guard connectingID == peripheral.identifier else { return }
+            cachedReconnect = nil
+            peripheral.delegate = self
+            inspectDevice()
+            return
+        }
         cachedReconnect = nil
         if !isAutomaticConnection { automaticConnection.resume() }
         connectingID = nil
         isAutomaticConnection = false
         automaticConnection.succeeded(peripheral.identifier)
         connectedName = selectedName ?? DevicePresentation.bluetoothName(advertised: nil, peripheral: peripheral.name, id: peripheral.identifier)
-        if let name = connectedName, BIOAutoConnectionPolicy.recognizes(name) || DevicePresentation.family(name).isHKBand {
+        if let name = connectedName, BIOAutoConnectionPolicy.recognizes(name) {
             let previous = rememberedDevices.first { $0.id == peripheral.identifier }
             rememberedDevices.removeAll { $0.id == peripheral.identifier }
             rememberedDevices.insert(RememberedDevice(id: peripheral.identifier, name: name, lastConnected: .now,
@@ -1184,6 +1326,10 @@ extension RingScanner: @preconcurrency CBCentralManagerDelegate, @preconcurrency
             let failure = BLEReadState.failed("服务读取失败，见设备诊断")
             batteryState = failure; modelState = failure; heartRateState = failure
             isInspecting = false
+            if DevicePresentation.family(selectedName).isHKBand {
+                failBandSetup("手环服务检查失败，未完成绑定")
+                return
+            }
             status = "已连接 · 服务检查失败"
             return
         }

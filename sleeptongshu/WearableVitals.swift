@@ -57,8 +57,9 @@ struct WearableVital: Identifiable, Codable, Equatable {
     var kind: VitalKind
     var value: Double
     var origin: String
+    var isRestingHeart: Bool { kind == .heart && origin == "KB06 · 静息心率" }
     var isSkinTemperature: Bool { kind == .temperature && origin.hasSuffix(" · 皮肤温度") }
-    var metricTitle: String { isSkinTemperature ? "皮肤温度" : kind.title }
+    var metricTitle: String { isRestingHeart ? "静息心率" : isSkinTemperature ? "皮肤温度" : kind.title }
     var displayUnit: String {
         kind == .hrv && (origin == "设备历史 · SDNN（毫秒）" || QCBandSleep.historyOrigins.contains(origin) || origin == "KB09 · 即时测量") ? "毫秒" : kind.unit
     }

@@ -2,6 +2,21 @@ import XCTest
 @testable import sleeptongshu
 
 final class QCBandSleepTests: XCTestCase {
+    func testV2FillsMissingNightsAndSkipsOverlappingCopies() throws {
+        let first = [["start": "2026-12-22 23:00:00", "end": "2026-12-23 05:00:00", "type": 3] as [String: Any]]
+        let duplicate = [["start": "2026-12-22 23:01:00", "end": "2026-12-23 05:01:00", "type": 2] as [String: Any]]
+        let second = [["start": "2026-12-23 23:00:00", "end": "2026-12-24 05:00:00", "type": 2] as [String: Any]]
+        let nights = Array(repeating: first, count: 7) + [duplicate, second]
+        let id = UUID()
+        let records = QCBandSleep.decode(nights, deviceID: id, name: "HK50", now: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(records.first?.segments.first?.stage, .deep)
+        XCTAssertEqual(records.last?.segments.first?.stage, .light)
+        XCTAssertEqual(Set(records.map(\.id)).count, 2)
+        let other = QCBandSleep.decode(nights, deviceID: UUID(), name: "HK50", now: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertTrue(Set(records.map(\.id)).isDisjoint(with: other.map(\.id)))
+    }
+
     func testHK50ModelAndRecordsAreSeparateFromHK90() throws {
         for name in ["HK50_4B04", "hk-50", "HK50-1234", "HK 50", "HK_50"] {
             XCTAssertEqual(QCBandSleep.model(name), "HK50")

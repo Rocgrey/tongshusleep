@@ -97,6 +97,7 @@ struct KB09History {
     typealias Reading = (time: Double, kind: VitalKind, value: Double)
     var readings: [Reading] = []
     var supplemental: [Reading] = []
+    var restingHeart: [(time: Double, value: Double)] = []
     var skinTemperatures: [(time: Double, value: Double)] = []
     var activities: [(time: Double, count: UInt)] = []
     var issues: [String] = []
@@ -123,7 +124,9 @@ struct KB09History {
             var parts: [String] = []
             if !sleep.isEmpty { parts.append("睡眠 \(sleep.count) 段") }
             if !days.isEmpty { parts.append("步数 \(days.count) 天") }
-            let counts = Dictionary(grouping: vitals, by: \.kind)
+            let counts = Dictionary(grouping: vitals.filter { !$0.isRestingHeart }, by: \.kind)
+            let resting = vitals.filter(\.isRestingHeart).count
+            if resting > 0 { parts.append("静息心率 \(resting) 条") }
             for kind in VitalKind.allCases {
                 if let rows = counts[kind], let first = rows.first { parts.append("\(first.metricTitle) \(rows.count) 条") }
             }
@@ -155,12 +158,12 @@ struct KB09History {
         var samples: [String: WearableVital] = [:]
         var conflicts: Set<String> = []
         var primaryIDs: Set<String> = []
-        func add(_ timestamp: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false, fallback: Bool = false) {
+        func add(_ timestamp: Double, _ kind: VitalKind, _ value: Double, skin: Bool = false, fallback: Bool = false, resting: Bool = false) {
             let time = Self.seconds(timestamp)
             let window = kind == .heart || kind == .oxygen ? sleepRange : range
             guard window.contains(time), kind.isVisible, kind.accepts(value) else { return }
             let sample = WearableVital(device: key, deviceLabel: label, date: Date(timeIntervalSince1970: time),
-                                       kind: kind, value: value, origin: model + (skin ? " · 皮肤温度" : " · 设备历史"))
+                                       kind: kind, value: value, origin: model + (skin ? " · 皮肤温度" : resting ? " · 静息心率" : " · 设备历史"))
             // Only fill gaps in the dedicated history. Conflicts within one source remain excluded.
             if fallback && primaryIDs.contains(sample.id) { return }
             if !fallback { primaryIDs.insert(sample.id) }
@@ -170,6 +173,10 @@ struct KB09History {
         for row in readings { add(row.time, row.kind, row.value) }
         for row in skinTemperatures { add(row.time, .temperature, row.value, skin: true) }
         for row in supplemental { add(row.time, row.kind, row.value, fallback: true) }
+        let regular = Set(samples.values.filter { $0.kind == .heart }.map { floor($0.date.timeIntervalSince1970) })
+        for row in restingHeart where !regular.contains(floor(Self.seconds(row.time))) {
+            add(row.time, .heart, row.value, resting: true)
+        }
         let vitals = samples.values.filter { !conflicts.contains($0.id) }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var records: [UUID: SleepPayload] = [:]
         for raw in nights where sleepRange.contains(Self.seconds(raw.end)) && Self.seconds(raw.start) >= lower - 86400 {

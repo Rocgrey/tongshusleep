@@ -215,7 +215,7 @@ enum QCBandSleep {
                        timeZone: TimeZone = .current, now: Date = .now) -> [SleepPayload] {
         let clock = stageClock(timeZone)
         var results: [UUID: SleepPayload] = [:]
-        for night in nights.prefix(7) where !night.isEmpty && night.count <= 1440 {
+        for night in nights.prefix(14) where !night.isEmpty && night.count <= 1440 {
             let intervals = night.compactMap { segment($0, clock: clock, now: now) }.sorted { $0.start < $1.start }
             guard intervals.count == night.count, let start = intervals.first?.start,
                   let end = intervals.last?.end, end.timeIntervalSince(start) <= 86400,
@@ -230,6 +230,8 @@ enum QCBandSleep {
                 cursor = segment.end
             }
             guard !overlaps else { continue }
+            // Full-day history precedes V2. Do not import overlapping copies of one night.
+            guard !results.values.contains(where: { $0.start < end && start < $0.end }) else { continue }
             let deviceKey = WearableVital.deviceKey(deviceID.uuidString)
             let externalID = "qcband:\(deviceKey):\(Int(start.timeIntervalSince1970))"
             let id = HealthSleepNormalizer.stableID(externalID)

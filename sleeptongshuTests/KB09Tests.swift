@@ -7,6 +7,21 @@ final class KB09Tests: XCTestCase {
     let t = 1_800_000_000.0
     var now: Date { Date(timeIntervalSince1970: t + 3600) }
 
+    func testKB06PreservesEachPulseAndDistinguishesRestingSamples() {
+        var raw = KB09History()
+        raw.readings = (0..<12).map { (t + Double($0) * 300, .heart, 68) }
+        raw.restingHeart = [(t * 1000, 59), ((t+90)*1000, 62), (t+90, 62), (t+100, 0)]
+        let batch = raw.decode(deviceID: device, name: "KB06", now: now)
+        XCTAssertEqual(batch.vitals.count, 13)
+        XCTAssertEqual(batch.vitals.filter(\.isRestingHeart).count, 1)
+        XCTAssertEqual(batch.vitals.first?.value, 68)
+        XCTAssertTrue(batch.summary.contains("静息心率 1 条"))
+        XCTAssertTrue(batch.summary.contains("心率 12 条"))
+        XCTAssertEqual(DeviceSyncRequest.vitalDays(batch.vitals).flatMap(\.vitals).count, 13)
+        XCTAssertEqual(KBMonitor.latestSamples(batch.vitals, device: WearableVital.deviceKey(device.uuidString), now: now)[.heart],
+                       Date(timeIntervalSince1970: t+3300))
+    }
+
     func testKB06PollIsForegroundOnlyAndDefersWhileBusy() {
         var schedule = KB06PollSchedule()
         func delay(_ seconds: Double, active: Bool = true, ready: Bool = true, busy: Bool = false) -> Double? {
