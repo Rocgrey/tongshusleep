@@ -2,3 +2,4 @@
 #include "Service.xcconfig"
 SLEEP_HEALTHKIT_ENABLED = YES
 CODE_SIGN_ENTITLEMENTS = Configuration/HealthKit.entitlements
+INFOPLIST_KEY_NSHealthUpdateUsageDescription = 晚上好仅读取你授权的睡眠、活动和体征数据，用于展示睡眠与身体信号，不会向 Apple 健康写入或修改记录。
